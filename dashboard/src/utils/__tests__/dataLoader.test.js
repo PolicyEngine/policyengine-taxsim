@@ -1,5 +1,7 @@
+import { renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FIPS_TO_STATE } from '../../constants';
+import { useHouseholdData } from '../../hooks/useHouseholdData';
 import { clearDataCache, getStateName, loadYearData } from '../dataLoader';
 
 const year = 2024;
@@ -164,6 +166,28 @@ describe('loadYearData', () => {
       ],
     });
     expect(fetchMock.mock.calls).toEqual([[summaryUrl], [reportUrl], [resultsUrl]]);
+  });
+
+  it.each([
+    ['the legacy report', stateZeroReport],
+    ['the CSV fallback', null],
+  ])('shows state-0 households in the inspector using %s', async (_label, report) => {
+    if (report) files.set(reportUrl, report);
+    files.set(resultsUrl, [
+      'taxsimid,source,state,state_code,fiitax,siitax,federal_match,state_match',
+      '1,taxsim,0,,0,0,True,True',
+      '1,policyengine,0,,0,0,True,True',
+      '2,taxsim,44,TX,0,0,True,True',
+      '2,policyengine,44,TX,0,0,True,True',
+    ].join('\n'));
+
+    const data = await loadYearData(year);
+    const state = data.summary.stateBreakdown.find(row => row.state === 'State not specified');
+    const filters = { showMatches: true, sortBy: 'taxsimid', sortOrder: 'asc' };
+    const { result } = renderHook(() => useHouseholdData(data, state?.state, filters));
+
+    expect(state).toBeDefined();
+    expect(result.current.map(({ taxsimid }) => taxsimid)).toEqual(['1']);
   });
 
   it('reuses fetched files until clearDataCache is called', async () => {

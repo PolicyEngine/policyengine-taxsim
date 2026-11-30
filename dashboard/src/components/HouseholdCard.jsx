@@ -10,8 +10,9 @@ const HouseholdCard = ({ household, inputVariables, outputVariables }) => {
   const [activeTab, setActiveTab] = useState('inputs');
   const [hideZeroValues, setHideZeroValues] = useState(true);
 
+  const householdId = cleanId(household.taxsimid);
+
   const downloadInputData = () => {
-    const householdId = cleanId(household.taxsimid);
     const csvContent = createHouseholdCSV(household, inputVariables);
     downloadCSV(csvContent, `household_${householdId}_input_data.csv`);
   };
@@ -29,7 +30,7 @@ const HouseholdCard = ({ household, inputVariables, outputVariables }) => {
             </div>
             <div>
               <div className="font-semibold text-sm text-secondary-900">
-                Household ID: {String(household.taxsimid).replace('.0', '')}
+                Household ID: {householdId}
               </div>
               <div className="text-xs text-gray-500 mt-0.5">
                 Year: {String(household.year).replace('.0', '')}

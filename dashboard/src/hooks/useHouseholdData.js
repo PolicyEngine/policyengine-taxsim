@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
-import { STATE_TO_FIPS, OUTPUT_VARIABLES, INPUT_FIELDS, MISMATCH_TOLERANCE } from '../constants';
+import { OUTPUT_VARIABLES, INPUT_FIELDS, MISMATCH_TOLERANCE } from '../constants';
+import { getRowStateName, getStateName } from '../utils/dataLoader';
 import { filterHouseholds, sortHouseholds } from '../utils/dataProcessing';
 import { cleanId } from '../utils/formatters';
 
@@ -10,30 +11,12 @@ export const useHouseholdData = (data, selectedState, householdFilters) => {
     }
 
     const { taxsimResults, policyengineResults, federalMismatches, stateMismatches } = data;
-    const fipsCode = STATE_TO_FIPS[selectedState];
-    
-    // Filter by FIPS code (numeric) or original state value
-    // Using == for numeric comparison as state can be string or number
-    const filteredTaxsim = taxsimResults.filter(item => 
-      // eslint-disable-next-line eqeqeq
-      item.state == fipsCode || item.state === selectedState
-    );
-    
-    const filteredPE = policyengineResults.filter(item => 
-      // eslint-disable-next-line eqeqeq
-      item.state == fipsCode || item.state === selectedState
-    );
-
-    // Filter mismatch data for the selected state to get input variables
-    const filteredFederalMismatches = federalMismatches?.filter(item => 
-      // eslint-disable-next-line eqeqeq
-      item.state == fipsCode || item.state === selectedState
-    ) || [];
-    
-    const filteredStateMismatches = stateMismatches?.filter(item => 
-      // eslint-disable-next-line eqeqeq
-      item.state == fipsCode || item.state === selectedState
-    ) || [];
+    const stateName = getStateName(selectedState);
+    const isSelectedState = (row) => getRowStateName(row) === stateName;
+    const filteredTaxsim = taxsimResults.filter(isSelectedState);
+    const filteredPE = policyengineResults.filter(isSelectedState);
+    const filteredFederalMismatches = federalMismatches?.filter(isSelectedState) || [];
+    const filteredStateMismatches = stateMismatches?.filter(isSelectedState) || [];
 
     // Create a combined mismatch lookup for input data
     const mismatchInputData = new Map();

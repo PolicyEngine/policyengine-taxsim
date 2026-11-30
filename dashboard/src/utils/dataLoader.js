@@ -217,8 +217,7 @@ export const loadYearData = async (year) => {
 
           // Group records by state
           taxsimResults.forEach(row => {
-            // Use state_code if available, otherwise fall back to converting numeric state
-            const state = row.state_code || getStateName(row.state);
+            const state = getRowStateName(row);
             if (!stateStats[state]) {
               stateStats[state] = {
                 households: 0,
@@ -320,8 +319,13 @@ export const loadYearData = async (year) => {
 };
 
 export const getStateName = (stateCode) => {
-  return FIPS_TO_STATE[stateCode] || stateCode;
+  const soiCode = typeof stateCode === 'string' && stateCode.trim()
+    ? Number(stateCode)
+    : stateCode;
+  return soiCode === 0 ? 'State not specified' : FIPS_TO_STATE[soiCode] || stateCode;
 };
+
+export const getRowStateName = (row) => getStateName(row.state_code || row.state);
 
 // Utility function to clear cache if needed
 export const clearDataCache = () => {
