@@ -81,3 +81,31 @@ def test_november_8_build_d1_d2_pairs_are_removed(tmp_path):
     result = TaxsimRunner.__new__(TaxsimRunner)._parse_taxsim_output(str(output))
     assert result.taxsimid.tolist() == [1, 2]
     assert result.siitax.tolist() == [20, 40]
+
+
+def test_november_8_build_d3_pairs_are_removed(tmp_path):
+    """cd2026110817 prints d1 to d4 lines with two integers before the header
+    when a run has a Montana 2005 joint record."""
+    output = tmp_path / "taxsim.csv"
+    output.write_text(
+        " d1        4275        1505\n"
+        " d2        1580        1580\n"
+        " d3        5700        1900\n"
+        " d4           0           0\n"
+        "taxsimid,fiitax,siitax\n"
+        "1,100,20\n"
+        " d3        5700        1900\n"
+        "2,200,40\n"
+    )
+    result = TaxsimRunner.__new__(TaxsimRunner)._parse_taxsim_output(str(output))
+    assert result.taxsimid.tolist() == [1, 2]
+    assert result.siitax.tolist() == [20, 40]
+
+
+def test_unknown_debug_shapes_still_fail(tmp_path):
+    """Three values, and decimals after d3, are not known diagnostics."""
+    for line in (" d3 1 2 3", " d3 1.5 2", " d4 1 2 3", " d5 1 2"):
+        output = tmp_path / "taxsim.csv"
+        output.write_text(f"taxsimid,fiitax,siitax\n{line}\n1,100,20\n")
+        result = TaxsimRunner.__new__(TaxsimRunner)._parse_taxsim_output(str(output))
+        assert len(result) == 2
