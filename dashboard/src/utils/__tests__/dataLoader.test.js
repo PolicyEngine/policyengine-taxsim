@@ -2,7 +2,7 @@ import { renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FIPS_TO_STATE } from '../../constants';
 import { useHouseholdData } from '../../hooks/useHouseholdData';
-import { clearDataCache, getStateName, loadYearData } from '../dataLoader';
+import { clearDataCache, getRowStateName, getStateName, loadYearData } from '../dataLoader';
 
 const year = 2024;
 const dataPath = `/us/taxsim/data/${year}`;
@@ -179,8 +179,8 @@ describe('loadYearData', () => {
       '1,policyengine,,,0,0,True,True',
       '2,taxsim,44,TX,0,0,True,True',
       '2,policyengine,44,TX,0,0,True,True',
-      '3,taxsim,,,0,0,True,True',
-      '3,policyengine,0,,0,0,True,True',
+      '3,taxsim,,TX,0,0,True,True',
+      '3,policyengine,44,TX,0,0,True,True',
     ].join('\n'));
 
     const data = await loadYearData(year);
@@ -246,5 +246,11 @@ describe('getStateName', () => {
     for (const [code, state] of Object.entries(FIPS_TO_STATE)) {
       expect(getStateName(code)).toBe(state);
     }
+  });
+});
+
+describe('getRowStateName', () => {
+  it('uses the postal code when a row has no raw state field', () => {
+    expect(getRowStateName({ state_code: 'TX' })).toBe('TX');
   });
 });

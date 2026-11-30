@@ -327,12 +327,13 @@ export const getStateName = (stateCode) => {
   return FIPS_TO_STATE[soiCode] || stateCode;
 };
 
-export const getRowStateName = ({ state, state_code: stateCode }) => {
-  const rawState = typeof state === 'string' ? state.trim() : state;
-  // Older exports could use the Texas calculation proxy as the state-0 label.
-  if (rawState != null && rawState !== '' && Number(rawState) === 0) return NO_STATE_LABEL;
+export const getRowStateName = (row) => {
+  const rawState = getStateName(row.state);
+  // Older exports could label explicit or blank state-0 inputs with the Texas proxy.
+  if (Object.hasOwn(row, 'state') && rawState === NO_STATE_LABEL) return rawState;
+  const { state_code: stateCode } = row;
   const postalCode = typeof stateCode === 'string' ? stateCode.trim() : stateCode;
-  return getStateName(postalCode || rawState);
+  return postalCode ? getStateName(postalCode) : rawState;
 };
 
 // Utility function to clear cache if needed

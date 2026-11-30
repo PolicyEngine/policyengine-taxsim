@@ -14,7 +14,8 @@ export const useHouseholdData = (data, selectedState, householdFilters) => {
     const stateName = getStateName(selectedState);
     const isSelectedState = (row) => getRowStateName(row) === stateName;
     const filteredTaxsim = taxsimResults.filter(isSelectedState);
-    const filteredPE = policyengineResults.filter(isSelectedState);
+    const selectedIds = new Set(filteredTaxsim.map(row => cleanId(row.taxsimid)));
+    const filteredPE = policyengineResults.filter(row => selectedIds.has(cleanId(row.taxsimid)));
     const filteredFederalMismatches = federalMismatches?.filter(isSelectedState) || [];
     const filteredStateMismatches = stateMismatches?.filter(isSelectedState) || [];
 

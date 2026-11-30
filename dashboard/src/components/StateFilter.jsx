@@ -60,7 +60,7 @@ const StateFilter = ({ selectedState, onStateChange, availableStates }) => {
     { code: 'N/A', name: 'Other/Unknown' },
   ];
 
-  const additionalStates = [...new Set([...(availableStates ?? []), selectedState])]
+  const additionalStates = [...new Set(availableStates)]
     .filter(code => code && !defaultStates.some(state => state.code === code))
     .map(code => ({ code, name: code }));
   const states = [...defaultStates, ...additionalStates];
