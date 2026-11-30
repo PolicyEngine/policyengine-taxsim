@@ -1,6 +1,7 @@
 import os
 import platform
 import re
+import stat
 import subprocess
 import tempfile
 from pathlib import Path
@@ -94,10 +95,19 @@ class TaxsimRunner(BaseTaxRunner):
         + OPTION_COLUMNS
     )
 
-    def __init__(self, input_df: pd.DataFrame, taxsim_path: str = None):
+    def __init__(self, input_df: pd.DataFrame, taxsim_path: str | Path | None = None):
         super().__init__(input_df)
-        self.taxsim_path = taxsim_path or self._detect_taxsim_executable()
-        self._validate_executable()
+        if taxsim_path is None:
+            self.taxsim_path = self._detect_taxsim_executable()
+        else:
+            # Anchor explicit paths to the working directory at construction.
+            # Windows also needs abspath to resolve drive-relative paths.
+            self.taxsim_path = (
+                Path(os.path.abspath(taxsim_path))
+                if os.name == "nt"
+                else Path(taxsim_path).absolute()
+            )
+        self._validate_executable(repair_permissions=taxsim_path is None)
 
     def _detect_taxsim_executable(self) -> Path:
         """Detect correct TAXSIM executable based on OS"""
@@ -116,8 +126,8 @@ class TaxsimRunner(BaseTaxRunner):
 
         # Try multiple locations in order of preference:
         search_paths = [
-            # 1. Relative path (for running from repo during development)
-            Path("resources") / "taxsimtest" / exe_name,
+            # 1. Source tree (for running from a checkout)
+            Path(__file__).resolve().parents[2] / "resources" / "taxsimtest" / exe_name,
             # 2. Shared data location (for pip-installed packages)
             Path(sys.prefix)
             / "share"
@@ -149,16 +159,28 @@ class TaxsimRunner(BaseTaxRunner):
         # If not found, return the first path (will fail in _validate_executable with clear error)
         return search_paths[0]
 
-    def _validate_executable(self):
-        """Validate TAXSIM executable exists and is executable"""
-        if not self.taxsim_path.exists():
+    def _validate_executable(self, *, repair_permissions: bool):
+        """Require a regular file and Unix execute access, repairing only the bundle."""
+        try:
+            mode = self.taxsim_path.stat().st_mode
+        except (FileNotFoundError, NotADirectoryError):
             raise FileNotFoundError(
                 f"TAXSIM executable not found at: {self.taxsim_path}"
-            )
+            ) from None
 
-        # Make executable on Unix-like systems
-        if platform.system().lower() != "windows":
-            os.chmod(self.taxsim_path, 0o755)
+        if stat.S_ISDIR(mode):
+            raise IsADirectoryError(f"TAXSIM path is a directory: {self.taxsim_path}")
+        if not stat.S_ISREG(mode):
+            raise ValueError(f"TAXSIM path is not a regular file: {self.taxsim_path}")
+
+        if os.name == "nt" or os.access(self.taxsim_path, os.X_OK):
+            return
+        if repair_permissions and not mode & stat.S_IXUSR:
+            self.taxsim_path.chmod(stat.S_IMODE(mode) | stat.S_IXUSR)
+            if os.access(self.taxsim_path, os.X_OK):
+                return
+
+        raise PermissionError(f"TAXSIM file is not executable: {self.taxsim_path}")
 
     def _format_input_for_taxsim(self, df: pd.DataFrame) -> pd.DataFrame:
         """Format DataFrame for TAXSIM input requirements"""
@@ -261,13 +283,8 @@ class TaxsimRunner(BaseTaxRunner):
         return temp_file.name
 
     def _execute_taxsim(self, input_file: str, output_file: str):
-        """Execute TAXSIM with proper OS-specific command"""
+        """Run TAXSIM with redirected input and output, capturing diagnostic stderr."""
         system = platform.system().lower()
-
-        if system != "windows":
-            cmd = f'cat "{input_file}" | "{str(self.taxsim_path)}" > "{output_file}"'
-        else:
-            cmd = f'cmd.exe /c "type "{input_file}" | "{str(self.taxsim_path)}" > "{output_file}""'
 
         # Set up Windows-specific flags
         creation_flags = 0
@@ -291,15 +308,29 @@ class TaxsimRunner(BaseTaxRunner):
 
             env["PATH"] = current_path
 
-        # Execute TAXSIM
-        process = subprocess.run(
-            cmd,
-            shell=True,
-            capture_output=True,
-            text=True,
-            env=env,
-            creationflags=creation_flags if system == "windows" else 0,
-        )
+        command = [str(self.taxsim_path)]
+        if system == "windows" and self.taxsim_path.suffix.lower() in {".bat", ".cmd"}:
+            # Batch files need cmd.exe. Expand the quoted path once, with delayed
+            # expansion and AutoRun disabled, so path characters stay literal.
+            env["POLICYENGINE_TAXSIM_BATCH"] = f'"{self.taxsim_path}"'
+            cmd = Path(os.environ["SystemRoot"]) / "System32" / "cmd.exe"
+            command = [str(cmd), "/d", "/v:off", "/c", "@%POLICYENGINE_TAXSIM_BATCH%"]
+
+        try:
+            with open(input_file, "rb") as source, open(output_file, "wb") as target:
+                process = subprocess.run(
+                    command,
+                    executable=command[0] if system == "windows" else None,
+                    stdin=source,
+                    stdout=target,
+                    stderr=subprocess.PIPE,
+                    shell=False,
+                    text=True,
+                    env=env,
+                    creationflags=creation_flags,
+                )
+        except OSError as error:
+            raise Exception(f"TAXSIM execution failed: {error}") from error
 
         if process.returncode != 0:
             raise Exception(f"TAXSIM execution failed: {process.stderr}")
