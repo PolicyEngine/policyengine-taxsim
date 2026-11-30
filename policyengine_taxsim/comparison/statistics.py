@@ -1,7 +1,10 @@
-from typing import Dict, Any
+from collections import Counter
+from typing import Any, Dict
+
 import pandas as pd
+
+from ..core.utils import get_state_label, validate_state_number
 from .comparator import ComparisonResults
-from ..core.utils import get_state_label
 
 
 class ComparisonStatistics:
@@ -98,27 +101,19 @@ class ComparisonStatistics:
         if self.input_data is None:
             return breakdown
 
-        # Get all states in the input data
         if "state" in self.input_data.columns:
-            state_counts = self.input_data["state"].value_counts().to_dict()
+            states = self.input_data["state"].map(validate_state_number)
+            state_counts = states.value_counts()
+            federal_counts = Counter(
+                validate_state_number(m.state) for m in self.results.federal_mismatches
+            )
+            state_tax_counts = Counter(
+                validate_state_number(m.state) for m in self.results.state_mismatches
+            )
 
             for state, total_households in state_counts.items():
-                # Count federal mismatches for this state
-                federal_mismatches = sum(
-                    1
-                    for m in self.results.federal_mismatches
-                    if hasattr(m, "state") and m.state == state
-                )
-
-                # Count state mismatches for this state
-                state_mismatches = sum(
-                    1
-                    for m in self.results.state_mismatches
-                    if hasattr(m, "state") and m.state == state
-                )
-
-                # Label by SOI state; state 0 (no state tax) gets its own row
-                # rather than colliding with a real state such as TX.
+                federal_mismatches = federal_counts[state]
+                state_mismatches = state_tax_counts[state]
                 breakdown[get_state_label(state)] = {
                     "state": state,
                     "total_households": total_households,

@@ -18,12 +18,9 @@ class ComparisonConfig:
     state_tax_col: str = "siitax"
     federal_tolerance: float = 15.0  # $15 absolute tolerance
     state_tolerance: float = 15.0  # $15 absolute tolerance
-    # Optional income-scaled tolerance: a record matches if the tax difference
-    # is within max(absolute_tolerance, relative_tolerance * |AGI|). This avoids
-    # flagging negligible differences on extreme-magnitude records (e.g. large
-    # S-corp income/losses), where PE and TAXSIM agree to a tiny fraction of
-    # income but exceed a flat $15. Default 0.0 preserves the absolute-only
-    # behavior. `agi_col` is the column used for scaling (federal AGI, v10).
+    # Optional income-scaled tolerance: a row matches within the larger of the
+    # absolute tolerance and relative_tolerance times the largest available |AGI|
+    # for the pair. Default 0.0 uses absolute tolerance. v10 is federal AGI.
     relative_tolerance: float = 0.0
     agi_col: str = "v10"
     # Score state tax net of one-time rebates: compare siitax + srebate on
@@ -92,18 +89,6 @@ class TaxComparator:
             self.config.id_col
         ).reset_index(drop=True)
 
-        # Handle duplicate taxsimids in TAXSIM results by keeping only the first occurrence
-        # This can happen when TAXSIM outputs multiple records per household
-        if self.taxsim_results[self.config.id_col].duplicated().any():
-            initial_count = len(self.taxsim_results)
-            self.taxsim_results = self.taxsim_results.drop_duplicates(
-                subset=[self.config.id_col], keep="first"
-            ).reset_index(drop=True)
-            removed_duplicates = initial_count - len(self.taxsim_results)
-            print(
-                f"Warning: Removed {removed_duplicates} duplicate TAXSIM records, keeping first occurrence of each {self.config.id_col}"
-            )
-
         # Ensure both datasets contain the same taxsimids
         taxsim_ids = set(self.taxsim_results[self.config.id_col])
         pe_ids = set(self.policyengine_results[self.config.id_col])
@@ -129,6 +114,16 @@ class TaxComparator:
             self.policyengine_results[self.config.id_col].isin(common_ids)
         ].reset_index(drop=True)
 
+        for name, results in (
+            ("TAXSIM", self.taxsim_results),
+            ("PolicyEngine", self.policyengine_results),
+        ):
+            if results[self.config.id_col].duplicated().any():
+                raise ValueError(
+                    f"Duplicate {self.config.id_col} values in {name} results for shared IDs. "
+                    "Use a unique ID for each row before comparing."
+                )
+
         print(f"Comparing {len(common_ids)} records present in both datasets")
 
         # Convert numeric columns to float
@@ -143,40 +138,44 @@ class TaxComparator:
         """Compare a specific tax column between datasets"""
         mismatches = []
 
-        if (
-            col_name not in self.taxsim_results.columns
-            or col_name not in self.policyengine_results.columns
-        ):
-            # Return empty results if column doesn't exist
-            return np.array([]), mismatches
+        taxsim_values = self.taxsim_results.get(col_name)
+        pe_values = self.policyengine_results.get(col_name)
+        missing_column = taxsim_values is None or pe_values is None
+        if taxsim_values is None:
+            taxsim_values = pd.Series(np.nan, index=self.taxsim_results.index)
+        if pe_values is None:
+            pe_values = pd.Series(np.nan, index=self.policyengine_results.index)
 
-        # Effective per-record tolerance: absolute, optionally raised to an
-        # income-scaled floor (relative_tolerance * |AGI|) so negligible
-        # differences at extreme income magnitudes are not flagged.
-        eff_tol = tolerance
-        rel = getattr(self.config, "relative_tolerance", 0.0) or 0.0
-        if rel > 0 and self.config.agi_col in self.taxsim_results.columns:
-            agi = self.taxsim_results[self.config.agi_col].abs().fillna(0)
-            eff_tol = np.maximum(tolerance, rel * agi.to_numpy())
-
-        # Values to compare. For the state column with net_of_rebates, score
-        # siitax + srebate on each side so TAXSIM's payout-year rebate
-        # convention and PE's liability-year convention cancel out.
-        taxsim_values = self.taxsim_results[col_name]
-        pe_values = self.policyengine_results[col_name]
+        # Preserve cent precision after adding back one-time rebates.
         if tax_type == "state" and getattr(self.config, "net_of_rebates", False):
-            taxsim_values = taxsim_values + self._rebate_values(self.taxsim_results)
-            pe_values = pe_values + self._rebate_values(self.policyengine_results)
+            taxsim_values = (
+                taxsim_values + self._rebate_values(self.taxsim_results)
+            ).round(2)
+            pe_values = (
+                pe_values + self._rebate_values(self.policyengine_results)
+            ).round(2)
 
-        # Compare with tolerance. np.isclose applies atol elementwise when atol
-        # is an array, giving the per-record income-scaled tolerance.
-        matches = np.isclose(
-            taxsim_values,
-            pe_values,
-            atol=eff_tol,
-            rtol=0.0,
-            equal_nan=True,
-        )
+        if missing_column:
+            # A missing column supplies no observations to compare.
+            matches = np.zeros(len(taxsim_values), dtype=bool)
+        else:
+            # Use the largest available absolute AGI so swapping engines
+            # preserves the effective tolerance.
+            eff_tol = tolerance
+            rel = getattr(self.config, "relative_tolerance", 0.0) or 0.0
+            if rel > 0:
+                for results in (self.taxsim_results, self.policyengine_results):
+                    if self.config.agi_col in results.columns:
+                        agi = results[self.config.agi_col].abs().fillna(0)
+                        eff_tol = np.maximum(eff_tol, rel * agi.to_numpy())
+
+            matches = np.isclose(
+                taxsim_values,
+                pe_values,
+                atol=eff_tol,
+                rtol=0.0,
+                equal_nan=True,
+            )
 
         # Collect mismatches
         for i, is_match in enumerate(matches):
