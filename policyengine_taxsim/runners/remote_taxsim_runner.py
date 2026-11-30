@@ -101,11 +101,11 @@ class RemoteTaxsimRunner(BaseTaxRunner):
         # Build CSV
         lines = [",".join(columns)]
 
-        for _, row in formatted_df.iterrows():
-            depx = int(row.get("depx", 0))
+        depx_column = columns.index("depx")
+        for row in formatted_df[columns].itertuples(index=False, name=None):
+            depx = int(row[depx_column])
             values = []
-            for col in columns:
-                val = row.get(col, 0)
+            for col, val in zip(columns, row):
                 if pd.isna(val):
                     val = 0
                 # For age columns: set to 10 only if this row has that dependent
