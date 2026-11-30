@@ -2,7 +2,8 @@
 
 import React, { useState } from 'react';
 import { IconCheck, IconX, IconChevronDown, IconChevronUp, IconDownload } from '@tabler/icons-react';
-import { formatCurrency, formatDifference, formatInputValue } from '../utils/formatters';
+import { createHouseholdCSV, downloadCSV } from '../utils/dataProcessing';
+import { cleanId, formatCurrency, formatDifference, formatInputValue } from '../utils/formatters';
 
 const HouseholdCard = ({ household, inputVariables, outputVariables }) => {
   const [isExpanded, setIsExpanded] = useState(false);
@@ -10,40 +11,9 @@ const HouseholdCard = ({ household, inputVariables, outputVariables }) => {
   const [hideZeroValues, setHideZeroValues] = useState(true);
 
   const downloadInputData = () => {
-    const householdId = String(household.taxsimid).replace('.0', '');
-
-    const csvData = [];
-    const headers = [];
-    const values = [];
-
-    ['taxsimid', 'year', 'state'].forEach(field => {
-      if (household.inputData[field] !== undefined) {
-        headers.push(field);
-        values.push(household.inputData[field]);
-      }
-    });
-
-    inputVariables.forEach(variable => {
-      const value = household.inputData[variable.code];
-      if (value !== undefined && value !== null && value !== '' && value !== 0) {
-        headers.push(variable.code);
-        values.push(value);
-      }
-    });
-
-    csvData.push(headers.join(','));
-    csvData.push(values.join(','));
-
-    const csvContent = csvData.join('\n');
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const link = document.createElement('a');
-    const url = URL.createObjectURL(blob);
-    link.setAttribute('href', url);
-    link.setAttribute('download', `household_${householdId}_input_data.csv`);
-    link.style.visibility = 'hidden';
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    const householdId = cleanId(household.taxsimid);
+    const csvContent = createHouseholdCSV(household, inputVariables);
+    downloadCSV(csvContent, `household_${householdId}_input_data.csv`);
   };
 
   return (

@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { STATE_TO_FIPS, OUTPUT_VARIABLES, INPUT_FIELDS, MISMATCH_TOLERANCE } from '../constants';
+import { filterHouseholds, sortHouseholds } from '../utils/dataProcessing';
 import { cleanId } from '../utils/formatters';
 
 export const useHouseholdData = (data, selectedState, householdFilters) => {
@@ -135,40 +136,7 @@ export const useHouseholdData = (data, selectedState, householdFilters) => {
       }
     });
 
-    // Apply household filters - show household if ANY of the selected criteria match
-    let filteredHouseholds = households.filter(household => {
-      const showMatch = householdFilters.showMatches && !household.hasMismatches;
-      const showFederalMismatch = householdFilters.showFederalMismatches && household.hasFederalMismatch;
-      const showStateMismatch = householdFilters.showStateMismatches && household.hasStateMismatch;
-      
-      return showMatch || showFederalMismatch || showStateMismatch;
-    });
-
-    // Sort households
-    filteredHouseholds.sort((a, b) => {
-      let aVal, bVal;
-      
-      switch (householdFilters.sortBy) {
-        case 'taxsimid':
-          aVal = parseFloat(cleanId(a.taxsimid));
-          bVal = parseFloat(cleanId(b.taxsimid));
-          break;
-        case 'mismatches':
-          aVal = a.totalMismatchAmount;
-          bVal = b.totalMismatchAmount;
-          break;
-        default:
-          aVal = a[householdFilters.sortBy];
-          bVal = b[householdFilters.sortBy];
-      }
-      
-      if (householdFilters.sortOrder === 'asc') {
-        return aVal > bVal ? 1 : -1;
-      } else {
-        return aVal < bVal ? 1 : -1;
-      }
-    });
-
-    return filteredHouseholds;
+    const filteredHouseholds = filterHouseholds(households, householdFilters);
+    return sortHouseholds(filteredHouseholds, householdFilters.sortBy, householdFilters.sortOrder);
   }, [data, selectedState, householdFilters]);
 };
