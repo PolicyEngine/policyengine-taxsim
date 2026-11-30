@@ -1,0 +1,272 @@
+import numpy as np
+import pandas as pd
+import pytest
+from hypothesis import example, given
+from hypothesis import strategies as st
+
+from policyengine_taxsim.comparison import (
+    ComparisonConfig,
+    ComparisonStatistics,
+    TaxComparator,
+)
+from policyengine_taxsim.core.utils import get_state_label
+
+TAX_TYPES = ("federal", "state")
+DOLLARS = st.integers(-100, 100)
+TAX_AMOUNT = st.integers(-10_000, 10_000).map(lambda cents: cents / 100)
+AGI = st.integers(-10_000, 10_000)
+STATE = st.integers(0, 51)
+RELATIVE_TOLERANCE = st.sampled_from([0, 0.001, 0.01])
+
+
+def _frame(ids=(1,), **columns):
+    return pd.DataFrame(
+        {
+            "taxsimid": ids,
+            "state": 1,
+            "fiitax": 0,
+            "siitax": 0,
+            "v10": 0,
+            "srebate": 0,
+            **columns,
+        }
+    )
+
+
+@st.composite
+def _pairs(draw):
+    ids = draw(st.lists(st.integers(1, 100), min_size=1, max_size=6, unique=True))
+    size = len(ids)
+    states = draw(st.lists(STATE, min_size=size, max_size=size))
+    columns = ("fiitax", "siitax", "v10", "srebate")
+    rows = st.lists(
+        st.tuples(TAX_AMOUNT, TAX_AMOUNT, AGI, TAX_AMOUNT), min_size=size, max_size=size
+    )
+    return tuple(
+        _frame(ids, state=states, **dict(zip(columns, zip(*draw(rows)), strict=True)))
+        for _ in range(2)
+    )
+
+
+def _compare(left, right, **options):
+    return TaxComparator(left, right, ComparisonConfig(**options)).compare()
+
+
+def _counts(result):
+    return tuple(getattr(result, f"{tax}_match_count") for tax in TAX_TYPES)
+
+
+def _mismatches(result, tax):
+    return getattr(result, f"{tax}_mismatches")
+
+
+def _assert_same_results(actual, expected):
+    assert actual.total_records == expected.total_records
+    assert _counts(actual) == _counts(expected)
+    for tax in TAX_TYPES:
+        assert (
+            getattr(actual, f"{tax}_matches").tolist()
+            == getattr(expected, f"{tax}_matches").tolist()
+        )
+        assert _mismatches(actual, tax) == _mismatches(expected, tax)
+
+
+@given(_pairs())
+def test_matches_and_mismatches_account_for_every_pair(frames):
+    result = _compare(*frames)
+    assert result.total_records == len(frames[0])
+    for tax, count in zip(TAX_TYPES, _counts(result), strict=True):
+        assert count + len(_mismatches(result, tax)) == result.total_records
+
+
+@given(_pairs())
+def test_self_comparison_matches_every_pair(frames):
+    for frame in frames:
+        result = _compare(frame, frame)
+        assert result.federal_match_percentage == result.state_match_percentage == 100.0
+
+
+@given(_pairs(), st.data())
+def test_shuffling_either_input_preserves_results(frames, data):
+    left, right = frames
+    expected = _compare(left, right)
+    left_order = list(data.draw(st.permutations(range(len(left)))))
+    right_order = list(data.draw(st.permutations(range(len(right)))))
+    _assert_same_results(_compare(left.iloc[left_order], right), expected)
+    _assert_same_results(_compare(left, right.iloc[right_order]), expected)
+
+
+@given(frames=_pairs(), relative=RELATIVE_TOLERANCE)
+@example(frames=(_frame(), _frame(fiitax=20, siitax=20, v10=2_000)), relative=0.01)
+@example(
+    frames=(_frame().drop(columns="v10"), _frame(fiitax=20, siitax=20, v10=2_000)),
+    relative=0.01,
+)
+def test_swapping_inputs_preserves_counts_and_reverses_differences(frames, relative):
+    left, right = frames
+    forward = _compare(left, right, relative_tolerance=relative)
+    reverse = _compare(right, left, relative_tolerance=relative)
+    assert _counts(forward) == _counts(reverse)
+    for tax in TAX_TYPES:
+        for a, b in zip(
+            _mismatches(forward, tax), _mismatches(reverse, tax), strict=True
+        ):
+            assert (a.taxsimid, a.tax_type, a.state) == (
+                b.taxsimid,
+                b.tax_type,
+                b.state,
+            )
+            assert a.taxsim_value == b.policyengine_value
+            assert a.policyengine_value == b.taxsim_value
+            assert a.difference == -b.difference
+
+
+@given(_pairs(), st.integers(0, 50), st.integers(0, 50), RELATIVE_TOLERANCE)
+def test_higher_tolerance_cannot_reduce_match_counts(
+    frames, tolerance, increase, relative
+):
+    base = _compare(*frames, federal_tolerance=tolerance, state_tolerance=tolerance)
+    higher_absolute = _compare(
+        *frames,
+        federal_tolerance=tolerance + increase,
+        state_tolerance=tolerance + increase,
+    )
+    higher_relative = _compare(
+        *frames,
+        federal_tolerance=tolerance,
+        state_tolerance=tolerance,
+        relative_tolerance=relative,
+    )
+    for lower, absolute, scaled in zip(
+        _counts(base), _counts(higher_absolute), _counts(higher_relative), strict=True
+    ):
+        assert lower <= absolute
+        assert lower <= scaled
+
+
+@given(frames=_pairs(), cents=st.integers(1, 10_000), side=st.integers(0, 1))
+@example(frames=(_frame(siitax=15.01), _frame(siitax=0.01)), cents=10_000, side=0)
+def test_moving_tax_to_rebates_preserves_net_comparison(frames, cents, side):
+    amount = cents / 100
+    expected = _compare(*frames, net_of_rebates=True)
+    updated = list(frames)
+    frame = updated[side]
+    updated[side] = frame.assign(
+        siitax=frame.siitax - amount, srebate=frame.srebate + amount
+    )
+    _assert_same_results(_compare(*updated, net_of_rebates=True), expected)
+
+
+@pytest.mark.parametrize(
+    ("tax", "column"), [("federal", "fiitax"), ("state", "siitax")]
+)
+@given(value=DOLLARS)
+def test_nan_and_missing_tax_columns_are_accounted_for(tax, column, value):
+    present = _frame(**{column: value})
+    nan = _frame(**{column: np.nan})
+    missing = present.drop(columns=column)
+    for left, right, count in (
+        (nan, nan, 1),
+        (nan, present, 0),
+        (present, nan, 0),
+        (missing, present, 0),
+        (present, missing, 0),
+        (missing, missing, 0),
+    ):
+        result = _compare(left, right, relative_tolerance=0.01)
+        assert result.total_records == 1
+        assert getattr(result, f"{tax}_match_count") == count
+        assert getattr(result, f"{tax}_match_percentage") == 100.0 * count
+        mismatches = _mismatches(result, tax)
+        assert len(mismatches) == 1 - count
+        if mismatches:
+            assert np.isnan(mismatches[0].difference)
+            assert pd.isna(mismatches[0].taxsim_value) == (left is not present)
+            assert pd.isna(mismatches[0].policyengine_value) == (right is not present)
+
+
+@pytest.mark.parametrize(("key", "keys"), [("year", [2021, 2022]), ("state", [1, 44])])
+@given(tax=st.integers(16, 100))
+def test_repeated_shared_ids_raise_a_clear_error(key, keys, tax):
+    panel = _frame((1, 1), fiitax=[0, tax], siitax=[0, tax], **{key: keys})
+    for left, right, engine in (
+        (panel, panel.iloc[::-1], "TAXSIM"),
+        (panel, panel.iloc[:1], "TAXSIM"),
+        (panel.iloc[:1], panel, "PolicyEngine"),
+    ):
+        with pytest.raises(ValueError, match=f"Duplicate taxsimid.*{engine}"):
+            _compare(left, right)
+
+
+@given(_pairs(), st.booleans())
+def test_unshared_ids_are_excluded_from_both_frames(frames, overlap):
+    left, right = frames
+    expected = _compare(left, right) if overlap else _compare(left[:0], right[:0])
+    if not overlap:
+        right = right.assign(taxsimid=right.taxsimid + 100)
+    left = pd.concat([left, _frame((201, 201), fiitax=100)])
+    right = pd.concat([_frame((202,), siitax=100), right])
+    result = _compare(left, right)
+    assert result.total_records == (len(frames[0]) if overlap else 0)
+    assert (
+        result.taxsim_results.taxsimid.tolist()
+        == expected.taxsim_results.taxsimid.tolist()
+    )
+    assert (
+        result.policyengine_results.taxsimid.tolist()
+        == expected.policyengine_results.taxsimid.tolist()
+    )
+    _assert_same_results(result, expected)
+
+
+@pytest.mark.parametrize(
+    ("input_kind", "result_kind"),
+    [
+        (int, int),
+        (float, float),
+        (str, str),
+        (str, int),
+        (float, str),
+        ("missing", "missing"),
+        ("missing", int),
+        ("mixed", "mixed"),
+    ],
+)
+@given(extra_states=st.lists(STATE, max_size=4))
+def test_state_breakdown_preserves_households_and_mismatches(
+    input_kind, result_kind, extra_states
+):
+    states = [0, 0, 44, 1, *extra_states]
+
+    def encode(kind):
+        if kind == "missing":
+            return [0, np.nan, *states[2:]]
+        if kind == "mixed":
+            return [0, "0", *states[2:]]
+        return [kind(state) for state in states]
+
+    ids = range(1, len(states) + 1)
+    inputs = _frame(ids, state=encode(input_kind))
+    left = _frame(ids, state=encode(result_kind))
+    federal_diff = [i % 2 == 1 for i in ids]
+    state_diff = [i % 3 != 0 for i in ids]
+    right = left.assign(
+        fiitax=[20 * d for d in federal_diff], siitax=[20 * d for d in state_diff]
+    )
+    result = _compare(left, right)
+    breakdown = ComparisonStatistics(result, inputs).state_breakdown()
+
+    assert sum(row["total_households"] for row in breakdown.values()) == len(inputs)
+    for tax in TAX_TYPES:
+        assert sum(row[f"{tax}_mismatches"] for row in breakdown.values()) == len(
+            _mismatches(result, tax)
+        )
+    for state in set(states):
+        row = breakdown[get_state_label(state)]
+        assert row["total_households"] == states.count(state)
+        assert row["federal_mismatches"] == sum(
+            d for s, d in zip(states, federal_diff) if s == state
+        )
+        assert row["state_mismatches"] == sum(
+            d for s, d in zip(states, state_diff) if s == state
+        )
