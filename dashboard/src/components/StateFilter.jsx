@@ -60,8 +60,10 @@ const StateFilter = ({ selectedState, onStateChange, availableStates }) => {
     { code: 'N/A', name: 'Other/Unknown' },
   ];
 
-  // If we have available states from data, make sure they're all included
-  const states = defaultStates;
+  const additionalStates = [...new Set([...(availableStates ?? []), selectedState])]
+    .filter(code => code && !defaultStates.some(state => state.code === code))
+    .map(code => ({ code, name: code }));
+  const states = [...defaultStates, ...additionalStates];
 
   return (
     <div className="flex items-center space-x-2">

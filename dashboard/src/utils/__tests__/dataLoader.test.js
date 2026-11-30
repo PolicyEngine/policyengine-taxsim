@@ -175,19 +175,26 @@ describe('loadYearData', () => {
     if (report) files.set(reportUrl, report);
     files.set(resultsUrl, [
       'taxsimid,source,state,state_code,fiitax,siitax,federal_match,state_match',
-      '1,taxsim,0,,0,0,True,True',
-      '1,policyengine,0,,0,0,True,True',
+      '1,taxsim,0.0,TX,0,0,True,True',
+      '1,policyengine,,,0,0,True,True',
       '2,taxsim,44,TX,0,0,True,True',
       '2,policyengine,44,TX,0,0,True,True',
+      '3,taxsim,,,0,0,True,True',
+      '3,policyengine,0,,0,0,True,True',
     ].join('\n'));
 
     const data = await loadYearData(year);
     const state = data.summary.stateBreakdown.find(row => row.state === 'State not specified');
     const filters = { showMatches: true, sortBy: 'taxsimid', sortOrder: 'asc' };
-    const { result } = renderHook(() => useHouseholdData(data, state?.state, filters));
+    expect(state).toMatchObject({ households: 2 });
+    const { result, rerender } = renderHook(
+      (selectedState) => useHouseholdData(data, selectedState, filters),
+      { initialProps: state.state },
+    );
 
-    expect(state).toBeDefined();
-    expect(result.current.map(({ taxsimid }) => taxsimid)).toEqual(['1']);
+    expect(result.current.map(({ taxsimid }) => taxsimid)).toEqual(['1', '3']);
+    rerender('TX');
+    expect(result.current.map(({ taxsimid }) => taxsimid)).toEqual(['2']);
   });
 
   it('reuses fetched files until clearDataCache is called', async () => {
@@ -217,6 +224,12 @@ describe('loadYearData', () => {
 });
 
 describe('getStateName', () => {
+  it('maps explicit zero and missing states to the report label', () => {
+    for (const code of [0, '0', '0.0', '', ' ', undefined, null, NaN, 'NaN']) {
+      expect(getStateName(code)).toBe('State not specified');
+    }
+  });
+
   it('passes two-letter state codes through', () => {
     for (const state of Object.values(FIPS_TO_STATE)) {
       expect(getStateName(state)).toBe(state);

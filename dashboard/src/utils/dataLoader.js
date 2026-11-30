@@ -318,14 +318,22 @@ export const loadYearData = async (year) => {
   }
 };
 
+const NO_STATE_LABEL = 'State not specified';
+
 export const getStateName = (stateCode) => {
-  const soiCode = typeof stateCode === 'string' && stateCode.trim()
-    ? Number(stateCode)
-    : stateCode;
-  return soiCode === 0 ? 'State not specified' : FIPS_TO_STATE[soiCode] || stateCode;
+  const soiCode = typeof stateCode === 'string' ? Number(stateCode) : stateCode;
+  if (soiCode == null || soiCode === 0 || Number.isNaN(stateCode)) return NO_STATE_LABEL;
+  if (Number.isNaN(soiCode) && /^[+-]?nan$/i.test(stateCode.trim())) return NO_STATE_LABEL;
+  return FIPS_TO_STATE[soiCode] || stateCode;
 };
 
-export const getRowStateName = (row) => getStateName(row.state_code || row.state);
+export const getRowStateName = ({ state, state_code: stateCode }) => {
+  const rawState = typeof state === 'string' ? state.trim() : state;
+  // Older exports could use the Texas calculation proxy as the state-0 label.
+  if (rawState != null && rawState !== '' && Number(rawState) === 0) return NO_STATE_LABEL;
+  const postalCode = typeof stateCode === 'string' ? stateCode.trim() : stateCode;
+  return getStateName(postalCode || rawState);
+};
 
 // Utility function to clear cache if needed
 export const clearDataCache = () => {
