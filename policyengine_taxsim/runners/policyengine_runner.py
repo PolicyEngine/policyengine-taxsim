@@ -26,6 +26,11 @@ from policyengine_taxsim.core.utils import (
     validate_state_number,
     NO_STATE,
 )
+from policyengine_taxsim.core.output_dtypes import (
+    IDENTIFIER_COLUMNS,
+    identifiers_as_integers,
+    round_float64,
+)
 from policyengine_taxsim.core.state_output_resolver import (
     NY_SEPARATE_PAYMENT_VARIABLES,
     ONE_TIME_REBATE_VARIABLES,
@@ -129,7 +134,8 @@ class TaxsimMicrosimDataset(Dataset):
     data_format = Dataset.TIME_PERIOD_ARRAYS
 
     def __init__(self, input_df: pd.DataFrame):
-        self.input_df = input_df.copy()
+        # The dataset uses positional entity IDs. The runner echoes record IDs.
+        self.input_df = input_df.drop(columns="taxsimid", errors="ignore")
         self.tmp_file = tempfile.NamedTemporaryFile(suffix=".h5", delete=False)
         self.file_path = Path(self.tmp_file.name)
         super().__init__()
@@ -896,7 +902,6 @@ class TaxsimMicrosimDataset(Dataset):
         defaults = {
             "depx": 0,
             "mstat": 1,
-            "taxsimid": 0,
             "idtl": 0,
             "page": 40,
             "sage": 40,
@@ -1411,6 +1416,8 @@ class PolicyEngineRunner(BaseTaxRunner):
                 no_salt = self._simulate(dataset, chunk_df, zero_salt=True)
                 no_salt = no_salt.reindex(columns=results.columns)
                 for column in results.columns:
+                    if column in IDENTIFIER_COLUMNS:
+                        continue
                     results[column] = np.where(
                         no_state, no_salt[column].to_numpy(), results[column]
                     )
@@ -1871,7 +1878,9 @@ class PolicyEngineRunner(BaseTaxRunner):
         simulation work.
         """
         with _recursion_limit_at_least(MIN_RECURSION_LIMIT):
-            return self._order_columns(self._run_once(show_progress, on_progress))
+            return identifiers_as_integers(
+                self._order_columns(self._run_once(show_progress, on_progress))
+            )
 
     def _canonical_output_columns(self) -> list:
         """Every output column, in the one order the runner emits them.
@@ -2078,8 +2087,8 @@ class PolicyEngineRunner(BaseTaxRunner):
         del sim.branches[self._MTR_BRANCH]
 
         return {
-            "frate": np.round(frate, 4),
-            "srate": np.round(srate, 4),
+            "frate": round_float64(frate, 4),
+            "srate": round_float64(srate, 4),
         }
 
     def _extract_vectorized_results(
@@ -2196,7 +2205,7 @@ class PolicyEngineRunner(BaseTaxRunner):
                     rebate_free_tax = self._calc_tax_unit(
                         rebate_free_sim, "state_income_tax", year_str
                     )
-                    columns[taxsim_var] = np.round(rebate_free_tax - actual_tax, 2)
+                    columns[taxsim_var] = round_float64(rebate_free_tax - actual_tax, 2)
                     continue
 
                 try:
@@ -2213,11 +2222,11 @@ class PolicyEngineRunner(BaseTaxRunner):
                             adapter_result = self._apply_de_staxbc_elected_path(
                                 adapter_result, state_codes, sim, year_str
                             )
-                        columns[taxsim_var] = np.round(adapter_result, 2)
+                        columns[taxsim_var] = round_float64(adapter_result, 2)
                         continue
 
                     if has_state_variable_mapping(mapping):
-                        columns[taxsim_var] = np.round(
+                        columns[taxsim_var] = round_float64(
                             calculate_state_mapped_output(
                                 mapping,
                                 state_codes,
@@ -2252,7 +2261,7 @@ class PolicyEngineRunner(BaseTaxRunner):
                         if unified_var and not variables_list:
                             # Single unified state variable — one call
                             arr = self._calc_tax_unit(sim, pe_var, year_str)
-                            columns[taxsim_var] = np.round(arr, 2)
+                            columns[taxsim_var] = round_float64(arr, 2)
 
                         elif unified_vars_list:
                             # Multi-variable sum with unified state vars
@@ -2260,7 +2269,7 @@ class PolicyEngineRunner(BaseTaxRunner):
                             for var in variables_list:
                                 arr = self._calc_tax_unit(sim, var, year_str)
                                 var_sum += arr
-                            columns[taxsim_var] = np.round(var_sum, 2)
+                            columns[taxsim_var] = round_float64(var_sum, 2)
 
                         else:
                             # Fallback: per-state iteration for vars without
@@ -2321,7 +2330,7 @@ class PolicyEngineRunner(BaseTaxRunner):
                                         else:
                                             raise
 
-                            columns[taxsim_var] = np.round(result_array, 2)
+                            columns[taxsim_var] = round_float64(result_array, 2)
 
                     elif variables_list:
                         # Multi-variable sum (non-state)
@@ -2329,12 +2338,12 @@ class PolicyEngineRunner(BaseTaxRunner):
                         for var in variables_list:
                             arr = self._calc_tax_unit(sim, var, year_str)
                             var_sum += arr
-                        columns[taxsim_var] = np.round(var_sum, 2)
+                        columns[taxsim_var] = round_float64(var_sum, 2)
 
                     else:
                         # Single non-state variable
                         arr = self._calc_tax_unit(sim, pe_var, year_str)
-                        columns[taxsim_var] = np.round(arr, 2)
+                        columns[taxsim_var] = round_float64(arr, 2)
 
                 except Exception as e:
                     err_msg = str(e)
@@ -2364,7 +2373,7 @@ class PolicyEngineRunner(BaseTaxRunner):
                     rebate_free_total += self._calc_tax_unit(
                         rebate_free_sim, var, year_str
                     )
-                columns["v40"] = np.round(rebate_free_total, 2)
+                columns["v40"] = round_float64(rebate_free_total, 2)
 
             # fiitax = income_tax, which includes NIIT (through
             # income_tax_before_refundable_credits) but not the
@@ -2378,7 +2387,7 @@ class PolicyEngineRunner(BaseTaxRunner):
             # fiitax, which is not copied
             # (tests/test_addmed_excluded_from_fiitax.py).
             if "fiitax" not in columns:
-                columns["fiitax"] = np.round(
+                columns["fiitax"] = round_float64(
                     self._calc_tax_unit(sim, "income_tax", year_str), 2
                 )
 
@@ -2393,7 +2402,7 @@ class PolicyEngineRunner(BaseTaxRunner):
                     limiting_tax = self._calc_tax_unit(
                         sim, "ctc_limiting_tax_liability", year_str
                     )
-                    columns["v22"] = np.round(np.minimum(ctc_arr, limiting_tax), 2)
+                    columns["v22"] = round_float64(np.minimum(ctc_arr, limiting_tax), 2)
 
             # Compute marginal rates if any idtl level requests them
             mtr_vars = ("frate", "srate")  # ordered: stable output columns
@@ -2432,7 +2441,6 @@ class PolicyEngineRunner(BaseTaxRunner):
 
         result_df = pd.concat(year_frames, ignore_index=True)
 
-        # Drop columns that are all NaN (not needed for any row)
-        result_df = result_df.dropna(axis=1, how="all")
-
-        return result_df
+        # Drop unrequested outputs and keep identifiers even if all are missing.
+        keep = result_df.notna().any() | result_df.columns.isin(IDENTIFIER_COLUMNS)
+        return result_df.loc[:, keep]

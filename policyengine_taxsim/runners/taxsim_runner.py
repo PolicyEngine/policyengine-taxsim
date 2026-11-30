@@ -7,6 +7,7 @@ import platform
 import re
 import stat
 import subprocess
+import sys
 import tempfile
 import warnings
 from decimal import Decimal, InvalidOperation
@@ -143,8 +144,6 @@ class TaxsimRunner(BaseTaxRunner):
 
     def _detect_taxsim_executable(self) -> Path:
         """Detect correct TAXSIM executable based on OS"""
-        import sys
-
         system = platform.system().lower()
 
         if system == "darwin":
@@ -665,7 +664,7 @@ class TaxsimRunner(BaseTaxRunner):
                 return pd.DataFrame(columns=["taxsimid", "year", "state"])
 
         if show_progress:
-            print(f"Running TAXSIM on {len(input_df)} records")
+            print(f"Running TAXSIM on {len(input_df)} records", file=sys.stderr)
 
         # Create temporary files
         input_file = None
@@ -681,7 +680,11 @@ class TaxsimRunner(BaseTaxRunner):
 
             # Execute TAXSIM
             if show_progress:
-                print(f"Processing TAXSIM: {len(input_df)} records", end="\r")
+                print(
+                    f"Processing TAXSIM: {len(input_df)} records",
+                    end="\r",
+                    file=sys.stderr,
+                )
 
             self._execute_taxsim(input_file, output_file)
 
@@ -690,7 +693,10 @@ class TaxsimRunner(BaseTaxRunner):
 
             if show_progress:
                 build = getattr(self, "binary_build_date", "unknown")
-                print(f"\nTAXSIM completed successfully (binary build {build})")
+                print(
+                    f"\nTAXSIM completed successfully (binary build {build})",
+                    file=sys.stderr,
+                )
 
             return results_df
 

@@ -1,8 +1,15 @@
 """Runner that stitches PolicyEngine (2021+) and TAXSIM (pre-2021) results."""
 
 import logging
+import re
 import pandas as pd
 
+from ..core.output_dtypes import (
+    IDENTIFIER_COLUMNS,
+    RATE_COLUMNS,
+    identifiers_as_integers,
+    round_float64,
+)
 from .base_runner import BaseTaxRunner
 from .policyengine_runner import PolicyEngineRunner
 
@@ -106,15 +113,29 @@ class StitchedRunner(BaseTaxRunner):
 
         if not taxsim_subset.empty:
             taxsim_runner = self._make_taxsim_runner(taxsim_subset)
-            frames.append(taxsim_runner.run(show_progress=show_progress))
+            taxsim_result = taxsim_runner.run(show_progress=show_progress)
+            for column in taxsim_result.columns:
+                if column in IDENTIFIER_COLUMNS or column == "state_name":
+                    continue
+                if re.fullmatch(r"cdate-.+|cd\d{10}", column):
+                    continue
+                decimals = 4 if column in RATE_COLUMNS else 2
+                taxsim_result[column] = round_float64(taxsim_result[column], decimals)
+            frames.append(taxsim_result)
             frame_positions.append(taxsim_subset.index.to_numpy())
 
         if not frames:
             return pd.DataFrame(columns=self.input_df.columns)
+
+        # TAXSIM echoes IDs with a trailing decimal point (e.g. "1.").
+        # Use the source dtype in both frames so neither a binary echo nor
+        # a float64 concat can round an input record ID.
+        for frame, positions in zip(frames, frame_positions):
+            frame["taxsimid"] = input_df["taxsimid"].iloc[positions].array
 
         result = pd.concat(frames, ignore_index=True)
         positions = np.concatenate(frame_positions)
         result = result.iloc[np.argsort(positions, kind="mergesort")].reset_index(
             drop=True
         )
-        return result
+        return identifiers_as_integers(result)
