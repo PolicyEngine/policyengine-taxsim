@@ -146,14 +146,14 @@ class TaxComparator:
         if pe_values is None:
             pe_values = pd.Series(np.nan, index=self.policyengine_results.index)
 
-        # Preserve cent precision after adding back one-time rebates.
+        net_differences = None
         if tax_type == "state" and getattr(self.config, "net_of_rebates", False):
-            taxsim_values = (
-                taxsim_values + self._rebate_values(self.taxsim_results)
-            ).round(2)
-            pe_values = (
-                pe_values + self._rebate_values(self.policyengine_results)
-            ).round(2)
+            taxsim_cents = self._net_state_tax_cents(taxsim_values, self.taxsim_results)
+            pe_cents = self._net_state_tax_cents(pe_values, self.policyengine_results)
+            # Subtract in cents before comparing to the dollar tolerance.
+            net_differences = (taxsim_cents - pe_cents) / 100
+            taxsim_values = taxsim_cents / 100
+            pe_values = pe_cents / 100
 
         if missing_column:
             # A missing column supplies no observations to compare.
@@ -169,9 +169,16 @@ class TaxComparator:
                         agi = results[self.config.agi_col].abs().fillna(0)
                         eff_tol = np.maximum(eff_tol, rel * agi.to_numpy())
 
+            left, right = taxsim_values, pe_values
+            if net_differences is not None:
+                # Keep NumPy's NaN and infinity matching rules for non-finite pairs.
+                finite = np.isfinite(left) & np.isfinite(right)
+                left = left.where(~finite, net_differences)
+                right = right.where(~finite, 0.0)
+
             matches = np.isclose(
-                taxsim_values,
-                pe_values,
+                left,
+                right,
                 atol=eff_tol,
                 rtol=0.0,
                 equal_nan=True,
@@ -184,11 +191,15 @@ class TaxComparator:
                 pe_val = pe_values.iloc[i]
 
                 mismatch = MismatchRecord(
-                    taxsimid=self.taxsim_results.iloc[i][self.config.id_col],
+                    taxsimid=self.taxsim_results[self.config.id_col].iat[i],
                     tax_type=tax_type,
                     taxsim_value=taxsim_val,
                     policyengine_value=pe_val,
-                    difference=taxsim_val - pe_val,
+                    difference=(
+                        taxsim_val - pe_val
+                        if net_differences is None
+                        else net_differences.iat[i]
+                    ),
                 )
 
                 # Add state info for both federal and state tax mismatches
@@ -198,6 +209,12 @@ class TaxComparator:
                 mismatches.append(mismatch)
 
         return matches, mismatches
+
+    def _net_state_tax_cents(
+        self, tax_values: pd.Series, df: pd.DataFrame
+    ) -> pd.Series:
+        """Rebate-adjusted state tax in cents, rounded after adding the rebate."""
+        return ((tax_values.astype(float) + self._rebate_values(df)) * 100).round()
 
     def _rebate_values(self, df: pd.DataFrame) -> pd.Series:
         """One-time rebate column as a numeric Series (missing/NaN -> 0)."""

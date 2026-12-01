@@ -104,12 +104,25 @@ class ComparisonStatistics:
         if "state" in self.input_data.columns:
             states = self.input_data["state"].map(validate_state_number)
             state_counts = states.value_counts()
-            federal_counts = Counter(
-                validate_state_number(m.state) for m in self.results.federal_mismatches
-            )
-            state_tax_counts = Counter(
-                validate_state_number(m.state) for m in self.results.state_mismatches
-            )
+            config = getattr(self.results, "config", None)
+            id_col = getattr(config, "id_col", "taxsimid")
+            input_states = {}
+            if id_col in self.input_data:
+                ids = self.input_data[id_col]
+                unique = ~ids.duplicated(keep=False)
+                input_states = dict(zip(ids[unique], states[unique], strict=True))
+
+            def mismatch_counts(mismatches):
+                # Use the same state as the household count when an ID identifies it.
+                return Counter(
+                    input_states[m.taxsimid]
+                    if m.taxsimid in input_states
+                    else validate_state_number(m.state)
+                    for m in mismatches
+                )
+
+            federal_counts = mismatch_counts(self.results.federal_mismatches)
+            state_tax_counts = mismatch_counts(self.results.state_mismatches)
 
             for state, total_households in state_counts.items():
                 federal_mismatches = federal_counts[state]
