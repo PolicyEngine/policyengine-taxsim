@@ -876,6 +876,8 @@ class TaxsimMicrosimDataset(Dataset):
             "page": 40,
             "sage": 40,
         }
+        if "depx" in df.columns:
+            df["depx"] = pd.to_numeric(df["depx"])
         for col, default_val in defaults.items():
             if col in df.columns:
                 df[col] = df[col].fillna(default_val)
@@ -893,18 +895,26 @@ class TaxsimMicrosimDataset(Dataset):
         supplied = set(df.columns if supplied_columns is None else supplied_columns)
         supplied_counts = [col for col in TAXSIM32_COUNT_COLUMNS if col in supplied]
         if supplied_counts:
-            convert = df[supplied_counts].notna().any(axis=1).to_numpy()
+            counts = df[supplied_counts].replace("", np.nan)
+            convert = counts.notna().any(axis=1).to_numpy()
             supplied_ages = [col for col in DEPENDENT_AGE_COLUMNS if col in supplied]
             if supplied_ages:
                 has_positive_age = (df[supplied_ages].fillna(0) > 0).any(axis=1)
                 convert = convert & ~has_positive_age.to_numpy()
 
-            def count(col):
-                if col not in supplied:
-                    return np.zeros(len(df), dtype=int)
-                return df[col].fillna(0).astype(int).values
+            def count(col, previous):
+                if col not in counts:
+                    return previous
+                return (
+                    pd.to_numeric(counts[col].where(convert))
+                    .fillna(previous)
+                    .astype(int)
+                )
 
-            dep13, dep17, dep18 = (count(col) for col in TAXSIM32_COUNT_COLUMNS)
+            # A missing cumulative count must include the narrower band.
+            dep13 = count("dep13", 0)
+            dep17 = count("dep17", dep13)
+            dep18 = count("dep18", dep17)
             depx = df["depx"].astype(int).values
 
             # The counts are cumulative; turn them into the last dependent

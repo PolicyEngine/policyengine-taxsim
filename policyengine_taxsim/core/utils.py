@@ -234,21 +234,29 @@ def convert_taxsim32_dependents(taxsim_vars):
 
     The counts for ages under 13, 17 and 18 are cumulative. A row with
     at least one nonmissing count and no positive age uses those counts
-    to infer ages. Missing counts are zero, and dependents beyond dep18
-    are assigned age 21. Any remaining missing or zero ages default to 10.
+    to infer ages. An omitted band count inherits the previous, narrower
+    count, starting at zero. Dependents beyond dep18 are assigned age 21.
+    Any remaining missing or zero ages default to 10.
     """
 
-    def count(column):
+    def missing_count(value):
+        return pd.isna(value) or value == ""
+
+    def count(column, default=0):
         value = taxsim_vars.get(column)
-        return 0 if pd.isna(value) else int(value)
+        return default if missing_count(value) else int(value)
 
     depx = count("depx")
-    has_counts = any(pd.notna(taxsim_vars.get(col)) for col in TAXSIM32_COUNT_COLUMNS)
+    has_counts = any(
+        not missing_count(taxsim_vars.get(col)) for col in TAXSIM32_COUNT_COLUMNS
+    )
     if has_counts and not any(
         pd.notna(age) and float(age) > 0
         for age in (taxsim_vars.get(col) for col in DEPENDENT_AGE_COLUMNS)
     ):
-        dep13, dep17, dep18 = (count(col) for col in TAXSIM32_COUNT_COLUMNS)
+        dep13 = count("dep13")
+        dep17 = count("dep17", dep13)
+        dep18 = count("dep18", dep17)
         bands = (
             (10, dep13),
             (15, dep17 - dep13),

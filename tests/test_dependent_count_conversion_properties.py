@@ -1,14 +1,20 @@
 """Check that dependent conversion is consistent across the two input paths."""
 
+from csv import DictReader
+from io import StringIO
+
 import pandas as pd
 from hypothesis import example, given, strategies as st
 
+from policyengine_taxsim import generate_household
 from policyengine_taxsim.core.utils import convert_taxsim32_dependents
 from policyengine_taxsim.runners.policyengine_runner import TaxsimMicrosimDataset
 
 AGE_COLUMNS = [f"age{i}" for i in range(1, 12)]
 DEPENDENT_COLUMNS = ["depx", *AGE_COLUMNS]
+AGE_LIMITS = {"dep13": 13, "dep17": 17, "dep18": 18}
 COUNT = st.integers(0, 11)
+CUMULATIVE_COUNTS = st.tuples(COUNT, COUNT, COUNT).map(sorted)
 NAN = float("nan")
 ROWS = st.fixed_dictionaries(
     {},
@@ -49,7 +55,7 @@ def test_conversions_agree_alone_and_in_a_mixed_frame(row):
         assert _dependents(_convert_frame(frame).iloc[0]) == expected
 
 
-@given(COUNT, st.tuples(COUNT, COUNT, COUNT).map(sorted))
+@given(COUNT, CUMULATIVE_COUNTS)
 def test_cumulative_counts_round_trip(depx, counts):
     dep13, dep17, dep18 = counts
     row = dict(depx=depx, dep13=dep13, dep17=dep17, dep18=dep18)
@@ -63,16 +69,62 @@ def test_cumulative_counts_round_trip(depx, counts):
         assert [sum(age < limit for age in ages) for limit in (13, 17, 18)] == counts
 
 
+@given(
+    COUNT,
+    CUMULATIVE_COUNTS,
+    st.sets(st.sampled_from(tuple(AGE_LIMITS)), min_size=1, max_size=2),
+    st.sampled_from([None, NAN, ""]),
+)
+@example(3, [1, 1, 2], {"dep13", "dep18"}, None)
+def test_sparse_cumulative_counts_round_trip(depx, counts, supplied, missing):
+    given_counts = {
+        col: count for col, count in zip(AGE_LIMITS, counts) if col in supplied
+    }
+    expected_counts = [
+        max(
+            (count for col, count in given_counts.items() if AGE_LIMITS[col] <= limit),
+            default=0,
+        )
+        for limit in AGE_LIMITS.values()
+    ]
+    row = dict(depx=depx, age1=0, **given_counts)
+    if missing is not None:
+        row.update({col: missing for col in AGE_LIMITS.keys() - supplied})
+
+    for converted in (
+        convert_taxsim32_dependents(row.copy()),
+        _convert_frame(pd.DataFrame([row])).iloc[0],
+    ):
+        total = converted["depx"]
+        assert total == max(depx, *given_counts.values())
+        ages = [converted[col] for col in AGE_COLUMNS[: int(total)]]
+        assert [
+            sum(age < limit for age in ages) for limit in AGE_LIMITS.values()
+        ] == expected_counts
+
+
+def test_blank_count_in_csv_dictionary():
+    row = next(DictReader(StringIO("depx,dep13,dep17,dep18\n1,,0,0\n")))
+    scalar = convert_taxsim32_dependents(row.copy())
+    vectorized = _convert_frame(pd.DataFrame([row])).iloc[0]
+    assert _dependents(scalar) == _dependents(vectorized) == [1, 21, *([10] * 10)]
+    household = generate_household(row)
+    assert household["people"]["your first dependent"]["age"] == {"2021": 21}
+
+
 @given(ROWS, st.sampled_from(AGE_COLUMNS), st.integers(1, 90))
+@example(dict(depx=1, dep18=3), "age1", 8)
 def test_explicit_positive_ages_are_preserved(row, column, age):
     row = {"dep18": 1, **row, column: age}
     for converted in (
         convert_taxsim32_dependents(row.copy()),
         _convert_frame(pd.DataFrame([row])).iloc[0],
     ):
+        depx = row.get("depx")
+        assert converted["depx"] == (0 if pd.isna(depx) else depx)
         for col in AGE_COLUMNS:
-            if col in row and row[col] > 0:
-                assert converted[col] == row[col]
+            value = row.get(col)
+            assert converted[col] == (10 if pd.isna(value) or value == 0 else value)
 
 
 @given(COUNT, st.just(NAN) | st.just(0))
