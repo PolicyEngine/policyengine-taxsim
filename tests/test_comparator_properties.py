@@ -117,11 +117,16 @@ def test_swapping_inputs_preserves_counts_and_reverses_differences(frames, relat
 
 
 @pytest.mark.parametrize("taxsim_agi_present", [True, False])
-def test_relative_tolerance_matches_at_income_scaled_boundary(taxsim_agi_present):
+@pytest.mark.parametrize(
+    ("agi", "difference"), [(2_000, 20), (np.float32(2_003), 20.03)]
+)
+def test_relative_tolerance_matches_at_income_scaled_boundary(
+    taxsim_agi_present, agi, difference
+):
     left = _frame()
     if not taxsim_agi_present:
         left = left.drop(columns="v10")
-    right = _frame(fiitax=20, siitax=20, v10=2_000)
+    right = _frame(fiitax=difference, siitax=difference, v10=agi)
 
     for first, second in ((left, right), (right, left)):
         assert _counts(_compare(first, second)) == (0, 0)
