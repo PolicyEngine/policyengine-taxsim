@@ -1,5 +1,6 @@
 import csv
 import platform
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -138,16 +139,23 @@ def test_input_preserves_float_codes_and_sparse_options(input_rows):
 
 
 def test_bundled_taxsim_keeps_each_rows_values():
-    executable = (
-        Path(__file__).resolve().parents[1]
-        / "resources/taxsimtest/taxsimtest-linux.exe"
-    )
+    root = Path(__file__).resolve().parents[1]
+    binary = "resources/taxsimtest/taxsimtest-linux.exe"
+    executable = root / binary
     if (
         platform.system() != "Linux"
         or platform.machine().lower() not in {"x86_64", "amd64"}
         or not executable.is_file()
     ):
         pytest.skip("Bundled x86-64 Linux TAXSIM executable is unavailable")
+
+    # Earlier TaxsimRunner calls may have repaired the working-tree mode.
+    if (root / ".git").exists() and shutil.which("git"):
+        indexed = subprocess.check_output(
+            ["git", "ls-files", "--stage", "--", binary], cwd=root, text=True
+        )
+        assert indexed.startswith("100755 "), f"{binary} must be tracked as executable"
+
     try:
         probe = subprocess.run(
             [executable],
