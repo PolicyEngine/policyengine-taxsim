@@ -83,7 +83,7 @@ def test_or_kicker_export_and_comparison(
         text_record = dict(record, idtl=5)
         text = export_household(text_record, situation_for(text_record), False, False)
         assert re.search(r"40\. Total Credits\s+472\.0", text)
-        assert re.search(r"State One-Time Rebate\s+5022\.5", text)
+        assert re.search(r"^ +Rebate +5022\.5$", text, re.MULTILINE)
     if year not in OR_TAXSIM:
         return
 
