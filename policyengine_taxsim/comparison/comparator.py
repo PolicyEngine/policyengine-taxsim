@@ -145,15 +145,23 @@ class TaxComparator:
             taxsim_values = pd.Series(np.nan, index=self.taxsim_results.index)
         if pe_values is None:
             pe_values = pd.Series(np.nan, index=self.policyengine_results.index)
+        taxsim_values = pd.to_numeric(taxsim_values)
+        pe_values = pd.to_numeric(pe_values)
 
-        net_differences = None
-        if tax_type == "state" and getattr(self.config, "net_of_rebates", False):
-            taxsim_cents = self._net_state_tax_cents(taxsim_values, self.taxsim_results)
-            pe_cents = self._net_state_tax_cents(pe_values, self.policyengine_results)
-            # Subtract in cents before comparing to the dollar tolerance.
-            net_differences = (taxsim_cents - pe_cents) / 100
+        net_of_rebates = tax_type == "state" and getattr(
+            self.config, "net_of_rebates", False
+        )
+        taxsim_cents = self._tax_cents(
+            taxsim_values, self.taxsim_results, net_of_rebates
+        )
+        pe_cents = self._tax_cents(pe_values, self.policyengine_results, net_of_rebates)
+        if net_of_rebates:
             taxsim_values = taxsim_cents / 100
             pe_values = pe_cents / 100
+
+        # Subtract in cents before comparing to the dollar tolerance.
+        cent_pairs = np.isfinite(taxsim_cents) & np.isfinite(pe_cents)
+        cent_differences = (taxsim_cents - pe_cents) / 100
 
         if missing_column:
             # A missing column supplies no observations to compare.
@@ -166,19 +174,17 @@ class TaxComparator:
             if rel > 0:
                 for results in (self.taxsim_results, self.policyengine_results):
                     if self.config.agi_col in results.columns:
-                        agi = results[self.config.agi_col].astype(float).abs().fillna(0)
-                        eff_tol = np.maximum(eff_tol, rel * agi.to_numpy())
+                        agi = pd.to_numeric(
+                            results[self.config.agi_col], errors="coerce"
+                        ).astype(float)
+                        eff_tol = np.maximum(
+                            eff_tol, rel * agi.abs().fillna(0).to_numpy()
+                        )
 
-            left, right = taxsim_values, pe_values
-            if net_differences is not None:
-                # Keep NumPy's NaN and infinity matching rules for non-finite pairs.
-                finite = np.isfinite(left) & np.isfinite(right)
-                left = left.where(~finite, net_differences)
-                right = right.where(~finite, 0.0)
-
+            # Leave non-finite and sub-cent pairs to the ordinary comparison.
             matches = np.isclose(
-                left,
-                right,
+                np.where(cent_pairs, cent_differences, taxsim_values),
+                np.where(cent_pairs, 0.0, pe_values),
                 atol=eff_tol,
                 rtol=0.0,
                 equal_nan=True,
@@ -196,9 +202,9 @@ class TaxComparator:
                     taxsim_value=taxsim_val,
                     policyengine_value=pe_val,
                     difference=(
-                        taxsim_val - pe_val
-                        if net_differences is None
-                        else net_differences.iat[i]
+                        cent_differences.iat[i]
+                        if cent_pairs.iat[i]
+                        else taxsim_val - pe_val
                     ),
                 )
 
@@ -210,11 +216,20 @@ class TaxComparator:
 
         return matches, mismatches
 
-    def _net_state_tax_cents(
-        self, tax_values: pd.Series, df: pd.DataFrame
+    def _tax_cents(
+        self, tax_values: pd.Series, df: pd.DataFrame, net_of_rebates: bool
     ) -> pd.Series:
-        """Rebate-adjusted state tax in cents, rounded after adding the rebate."""
-        return ((tax_values.astype(float) + self._rebate_values(df)) * 100).round()
+        """Return cents where the comparison uses cent precision."""
+        dollars = tax_values.astype(float)
+        if net_of_rebates:
+            return ((dollars + self._rebate_values(df)) * 100).round()
+
+        cents = (dollars * 100).round()
+        # Undo float32 representation error while retaining genuine sub-cent values.
+        reconstructed = cents / 100
+        if pd.api.types.is_float_dtype(tax_values.dtype):
+            reconstructed = reconstructed.astype(tax_values.dtype)
+        return cents.where(reconstructed.eq(tax_values))
 
     def _rebate_values(self, df: pd.DataFrame) -> pd.Series:
         """One-time rebate column as a numeric Series (missing/NaN -> 0)."""

@@ -118,19 +118,40 @@ def test_swapping_inputs_preserves_counts_and_reverses_differences(frames, relat
 
 @pytest.mark.parametrize("taxsim_agi_present", [True, False])
 @pytest.mark.parametrize(
-    ("agi", "difference"), [(2_000, 20), (np.float32(2_003), 20.03)]
+    ("left_tax", "right_tax", "agi"),
+    [
+        (0.0, 20.0, 2_000),
+        (0.0, np.float32(20.03), np.float32(2_003)),
+        (16.06, 36.09, np.float32(2_003)),
+    ],
 )
 def test_relative_tolerance_matches_at_income_scaled_boundary(
-    taxsim_agi_present, agi, difference
+    taxsim_agi_present, left_tax, right_tax, agi
 ):
-    left = _frame()
+    left = _frame(fiitax=left_tax, siitax=left_tax)
     if not taxsim_agi_present:
         left = left.drop(columns="v10")
-    right = _frame(fiitax=difference, siitax=difference, v10=agi)
+    right = _frame(fiitax=right_tax, siitax=right_tax, v10=agi)
 
     for first, second in ((left, right), (right, left)):
         assert _counts(_compare(first, second)) == (0, 0)
         assert _counts(_compare(first, second, relative_tolerance=0.01)) == (1, 1)
+
+
+def test_relative_tolerance_uses_available_agi_for_each_pair():
+    left = _frame((1, 2), v10=[2_000, 0])
+    right = _frame(
+        (1, 2), fiitax=20, siitax=20, v10=pd.Series([pd.NA, 2_000], dtype=object)
+    )
+
+    for first, second in ((left, right), (right, left)):
+        assert _counts(_compare(first, second, relative_tolerance=0.01)) == (2, 2)
+
+
+@pytest.mark.parametrize("dtype", [np.float32, np.float64])
+def test_unadjusted_taxes_preserve_subcent_differences(dtype):
+    left = _frame(fiitax=dtype(15.004), siitax=dtype(15.004))
+    assert _counts(_compare(left, _frame())) == (0, 0)
 
 
 @given(_pairs(), st.integers(0, 50), st.integers(0, 50), RELATIVE_TOLERANCE)
@@ -192,10 +213,13 @@ def test_rebate_adjusted_tolerance_compares_cent_difference(
 @pytest.mark.parametrize(
     ("tax", "column"), [("federal", "fiitax"), ("state", "siitax")]
 )
+@pytest.mark.parametrize("missing_value", [np.nan, pd.NA])
 @given(value=DOLLARS)
-def test_nan_and_missing_tax_columns_are_accounted_for(tax, column, value):
+def test_nan_and_missing_tax_columns_are_accounted_for(
+    tax, column, missing_value, value
+):
     present = _frame(**{column: value})
-    nan = _frame(**{column: np.nan})
+    nan = _frame(**{column: missing_value})
     missing = present.drop(columns=column)
     for left, right, count in (
         (nan, nan, 1),
