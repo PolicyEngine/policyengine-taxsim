@@ -1,3 +1,4 @@
+from decimal import Decimal
 import pandas as pd
 import numpy as np
 from pathlib import Path
@@ -170,16 +171,21 @@ class TaxComparator:
             # Use the largest available absolute AGI so swapping engines
             # preserves the effective tolerance.
             eff_tol = tolerance
-            rel = getattr(self.config, "relative_tolerance", 0.0) or 0.0
+            max_agi = None
+            rel = float(getattr(self.config, "relative_tolerance", 0.0) or 0.0)
             if rel > 0:
                 for results in (self.taxsim_results, self.policyengine_results):
                     if self.config.agi_col in results.columns:
-                        agi = pd.to_numeric(
+                        reported_agi = pd.to_numeric(
                             results[self.config.agi_col], errors="coerce"
-                        ).astype(float)
-                        eff_tol = np.maximum(
-                            eff_tol, rel * agi.abs().fillna(0).to_numpy()
                         )
+                        agi_cents = self._reported_cents(reported_agi)
+                        agi = (agi_cents / 100).fillna(reported_agi).abs().fillna(0)
+                        agi = agi.to_numpy()
+                        max_agi = agi if max_agi is None else np.maximum(max_agi, agi)
+                if max_agi is not None:
+                    scaled_tolerance = rel * max_agi
+                    eff_tol = np.maximum(tolerance, scaled_tolerance)
 
             # Leave non-finite and sub-cent pairs to the ordinary comparison.
             matches = np.isclose(
@@ -189,6 +195,26 @@ class TaxComparator:
                 rtol=0.0,
                 equal_nan=True,
             )
+
+            if max_agi is not None:
+                # Float multiplication can move a cent-valued cutoff either way.
+                # Recheck nearby cases without relaxing the configured tolerance.
+                absolute_difference = cent_differences.abs()
+                near_relative_cutoff = (
+                    cent_pairs
+                    & (absolute_difference > tolerance)
+                    & np.isfinite(scaled_tolerance)
+                    & np.isclose(
+                        absolute_difference,
+                        scaled_tolerance,
+                        rtol=4 * np.finfo(float).eps,
+                        atol=0.0,
+                    )
+                )
+                relative_cents = Decimal(str(rel)) * 100
+                for i in np.flatnonzero(near_relative_cutoff):
+                    difference = abs(int(taxsim_cents.iat[i]) - int(pe_cents.iat[i]))
+                    matches[i] = difference <= relative_cents * Decimal(str(max_agi[i]))
 
         # Collect mismatches
         for i, is_match in enumerate(matches):
@@ -220,16 +246,19 @@ class TaxComparator:
         self, tax_values: pd.Series, df: pd.DataFrame, net_of_rebates: bool
     ) -> pd.Series:
         """Return cents where the comparison uses cent precision."""
-        dollars = tax_values.astype(float)
         if net_of_rebates:
-            return ((dollars + self._rebate_values(df)) * 100).round()
+            dollars = tax_values.astype(float) + self._rebate_values(df)
+            return (dollars * 100).round()
+        return self._reported_cents(tax_values)
 
-        cents = (dollars * 100).round()
-        # Undo float32 representation error while retaining genuine sub-cent values.
+    @staticmethod
+    def _reported_cents(values: pd.Series) -> pd.Series:
+        """Recover cent amounts that round-trip through their reported dtype."""
+        cents = (values.astype(float) * 100).round()
         reconstructed = cents / 100
-        if pd.api.types.is_float_dtype(tax_values.dtype):
-            reconstructed = reconstructed.astype(tax_values.dtype)
-        return cents.where(reconstructed.eq(tax_values))
+        if pd.api.types.is_float_dtype(values.dtype):
+            reconstructed = reconstructed.astype(values.dtype)
+        return cents.where(reconstructed.eq(values))
 
     def _rebate_values(self, df: pd.DataFrame) -> pd.Series:
         """One-time rebate column as a numeric Series (missing/NaN -> 0)."""

@@ -138,6 +138,24 @@ def test_relative_tolerance_matches_at_income_scaled_boundary(
         assert _counts(_compare(first, second, relative_tolerance=0.01)) == (1, 1)
 
 
+@pytest.mark.parametrize("net_of_rebates", [False, True])
+def test_cent_difference_matches_exact_decimal_relative_cutoff(net_of_rebates):
+    left = _frame(fiitax=500.0, siitax=500.0, v10=3_004)
+    right = _frame(fiitax=545.06, siitax=545.06, v10=3_004)
+    for first, second in ((left, right), (right, left)):
+        at_cutoff = _compare(
+            first, second, relative_tolerance=0.015, net_of_rebates=net_of_rebates
+        )
+        below_cutoff = _compare(
+            first,
+            second,
+            relative_tolerance=np.nextafter(0.015, 0.0),
+            net_of_rebates=net_of_rebates,
+        )
+        assert _counts(at_cutoff) == (1, 1)
+        assert _counts(below_cutoff) == (0, 0)
+
+
 def test_relative_tolerance_uses_available_agi_for_each_pair():
     left = _frame((1, 2), v10=[2_000, 0])
     right = _frame(
