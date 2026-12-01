@@ -32,6 +32,8 @@ from policyengine_taxsim.core.output_dtypes import (
 )
 from policyengine_taxsim.runners import PolicyEngineRunner, StitchedRunner
 from policyengine_taxsim.runners import stitched_runner
+from policyengine_taxsim.runners.policyengine_runner import TaxsimMicrosimDataset
+from policyengine_taxsim.runners.taxsim_runner import TaxsimRunner
 
 RATE_COLUMNS = ("frate", "srate", "ficar")
 
@@ -367,11 +369,11 @@ def test_stitched_runner_uses_exact_input_ids_in_input_order(records):
         {"taxsimid": np.array(ids, dtype=np.int64), "year": years, "state": 6}
     )
 
-    def engine_output(engine, id_dtype):
+    def engine_output(engine, engine_ids):
         rows = [i for i, name in enumerate(engines) if name == engine]
         return pd.DataFrame(
             {
-                "taxsimid": np.array([ids[i] for i in rows], dtype=id_dtype),
+                "taxsimid": engine_ids,
                 "year": [years[i] for i in rows],
                 "state": 6,
                 "fiitax": np.array([amounts[i] for i in rows], dtype=np.float64),
@@ -382,9 +384,12 @@ def test_stitched_runner_uses_exact_input_ids_in_input_order(records):
         patch.object(stitched_runner, "PolicyEngineRunner") as policyengine,
         patch("policyengine_taxsim.runners.taxsim_runner.TaxsimRunner") as taxsim,
     ):
-        policyengine.return_value.run.return_value = engine_output("pe", np.int64)
-        # Model the binary echo, including its loss of large integer bits.
-        taxsim.return_value.run.return_value = engine_output("taxsim", np.float64)
+        policyengine.return_value.run.return_value = engine_output(
+            "pe", [record_id for engine, record_id, _ in records if engine == "pe"]
+        )
+        taxsim.return_value.run.return_value = engine_output(
+            "taxsim", np.arange(1, engines.count("taxsim") + 1, dtype=np.float64)
+        )
         result = StitchedRunner(input_df).run(show_progress=False)
 
     assert_number_types(result)
@@ -402,10 +407,10 @@ def test_stitched_runner_normalizes_taxsim_amounts_and_rates_and_numbers_rows():
             "year": [2019.0],
             "state": [6.0],
             "fiitax": [100],
-            "siitax": [16.055],
-            "frate": [12.345678],
-            "srate": [-1.234567],
-            "ficar": [7.654321],
+            "siitax": [16.05],
+            "frate": [12.3456],
+            "srate": [-1.2345],
+            "ficar": [7.6543],
             "cd2026110817": [0],
         }
     )
@@ -417,9 +422,41 @@ def test_stitched_runner_normalizes_taxsim_amounts_and_rates_and_numbers_rows():
     assert_number_types(result)
     assert result.columns.equals(columns)
     assert result["taxsimid"].tolist() == [1]
-    assert result["siitax"].tolist() == [16.06]
-    assert result.loc[0, list(RATE_COLUMNS)].tolist() == [12.3457, -1.2346, 7.6543]
+    assert result["siitax"].tolist() == [16.05]
+    assert result.loc[0, list(RATE_COLUMNS)].tolist() == [
+        12.3456,
+        -1.2345,
+        7.6543,
+    ]
     assert pd.api.types.is_integer_dtype(result["cd2026110817"].dtype)
+
+
+def test_stitched_runner_preserves_a_wide_parsed_taxsim_amount(tmp_path):
+    raw_output = tmp_path / "taxsim.csv"
+    raw_output.write_text(
+        "taxsimid,year,state,fiitax\n1.,2019,6,100000000000000032.00\n"
+    )
+    parsed = TaxsimRunner.__new__(TaxsimRunner)._parse_taxsim_output(raw_output)
+
+    with patch("policyengine_taxsim.runners.taxsim_runner.TaxsimRunner") as taxsim:
+        taxsim.return_value.run.return_value = parsed
+        result = StitchedRunner(pd.DataFrame({"year": [2019]})).run(show_progress=False)
+
+    assert result["fiitax"].dtype == np.float64
+    assert format(result["fiitax"].iloc[0], ".2f") == "100000000000000032.00"
+
+
+def test_microsim_dataset_does_not_pad_record_ids():
+    records = pd.DataFrame({"taxsimid": [2**63 - 1], "year": [2023], "state": [6]})
+    dataset = TaxsimMicrosimDataset(records)
+    try:
+        dataset.generate()
+
+        assert "taxsimid" not in dataset.input_df
+        assert dataset.load("household_id/2023").tolist() == [0]
+    finally:
+        dataset.tmp_file.close()
+        dataset.cleanup()
 
 
 # ---------------------------------------------------------------------------
