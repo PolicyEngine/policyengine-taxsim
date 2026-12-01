@@ -1,3 +1,10 @@
+## [3.3.4] - 2026-12-01
+
+### Fixed
+
+- Preserve dashboard summaries and legacy report precision, group TAXSIM state codes correctly and make state-0 households inspectable, and fix household sorting, IDs, CSV quoting, and signed zero differences.
+
+
 ## [3.3.3] - 2026-11-16
 
 ### Changed
