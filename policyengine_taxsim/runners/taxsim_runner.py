@@ -164,15 +164,18 @@ class TaxsimRunner(BaseTaxRunner):
         """Format DataFrame for TAXSIM input requirements"""
         # The shared converter also considers age11 when identifying the input
         # format, although the executable only accepts age1 through age10.
-        input_columns = df.columns.intersection([*self.ALL_COLUMNS, "age11"])
+        input_columns = df.columns.isin([*self.ALL_COLUMNS, "age11"])
+        # Select by position so repeated labels cannot shift other fields.
+        # Keep the last occurrence, as the original row-to-dict conversion did.
+        input_df = df.loc[:, input_columns & ~df.columns.duplicated(keep="last")]
         result_rows = []
-        for values in df[input_columns].itertuples(index=False, name=None):
+        for values in input_df.itertuples(index=False, name=None):
             # Pandas fills absent fields in mixed batches with missing values.
             # Strip them before choosing this record's dependent format.
             row = convert_taxsim32_dependents(
                 {
                     col: value
-                    for col, value in zip(input_columns, values)
+                    for col, value in zip(input_df.columns, values)
                     if pd.notna(value)
                 }
             )
