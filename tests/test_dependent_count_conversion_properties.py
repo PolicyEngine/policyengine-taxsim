@@ -50,6 +50,7 @@ def _dependents(row):
 @example(dict(depx=0, dep13=2, dep17=0, dep18=1))
 @example(dict(depx="1", dep18="0", age1=""))
 @example(dict(depx="1", dep18="2", age1="17"))
+@example(dict(depx="2.0", dep18="1.0", age1=""))
 def test_conversions_agree_alone_and_in_a_mixed_frame(row):
     expected = _dependents(convert_taxsim32_dependents(row.copy()))
     for rows in ([row], [row, EXPLICIT_AGE_ROW]):
@@ -124,15 +125,24 @@ def test_blank_and_numeric_text_ages_in_csv_rows():
             )
         )
     )
+    # Nullable count columns export integral values like 2.0 and 1.0.
+    decimal_csv = pd.DataFrame(
+        [{"year": 2021, "depx": 2, "dep18": 1, "age1": None}, {"year": 2021}]
+    ).to_csv(index=False)
+    rows.append(next(DictReader(StringIO(decimal_csv))))
     assert list(generate_household(rows[0].copy())["people"]) == ["you"]
+    people = generate_household(rows[-1].copy())["people"]
+    assert people["your first dependent"]["age"] == {"2021": 17}
+    assert people["your second dependent"]["age"] == {"2021": 21}
     frame = pd.DataFrame(rows)
 
     local = TaxsimRunner.__new__(TaxsimRunner)._format_input_for_taxsim(frame)
     hosted = RemoteTaxsimRunner(frame)
     hosted_csv = pd.read_csv(StringIO(hosted._format_input(hosted.input_df)))
     for formatted in (local, hosted_csv):
-        assert formatted["depx"].tolist() == [0, 1, 1, 1]
-        assert formatted["age1"].iloc[1:].tolist() == [21, 17, 10]
+        assert formatted["depx"].tolist() == [0, 1, 1, 1, 2]
+        assert formatted["age1"].iloc[1:].tolist() == [21, 17, 10, 17]
+        assert formatted["age2"].iloc[-1] == 21
 
 
 @given(ROWS, st.sampled_from(AGE_COLUMNS), st.integers(1, 90))

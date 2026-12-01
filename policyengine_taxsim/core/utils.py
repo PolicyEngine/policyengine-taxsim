@@ -244,7 +244,9 @@ def convert_taxsim32_dependents(taxsim_vars):
 
     def count(column, default=0):
         value = taxsim_vars.get(column)
-        return default if missing_count(value) else int(value)
+        if missing_count(value):
+            return default
+        return int(pd.to_numeric(value) if isinstance(value, str) else value)
 
     depx = count("depx")
     has_counts = any(
