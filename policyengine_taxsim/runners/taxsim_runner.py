@@ -162,103 +162,55 @@ class TaxsimRunner(BaseTaxRunner):
 
     def _format_input_for_taxsim(self, df: pd.DataFrame) -> pd.DataFrame:
         """Format DataFrame for TAXSIM input requirements"""
-        formatted_df = df.copy()
-
-        # Convert TAXSIM32 format to individual ages for each row
-        for idx, row in formatted_df.iterrows():
-            row_dict = row.to_dict()
-            converted_row = convert_taxsim32_dependents(row_dict)
-            for key, value in converted_row.items():
-                formatted_df.loc[idx, key] = value
-
-        # Ensure all columns exist with default values
-        for col in self.ALL_COLUMNS:
-            if col not in formatted_df.columns:
-                formatted_df[col] = 0
-
-        # Create dynamic column list based on number of dependents
+        # The shared converter also considers age11 when identifying the input
+        # format, although the executable only accepts age1 through age10.
+        input_columns = df.columns.isin([*self.ALL_COLUMNS, "age11"])
+        # Select by position so repeated labels cannot shift other fields.
+        # Keep the last occurrence, as the original row-to-dict conversion did.
+        input_df = df.loc[:, input_columns & ~df.columns.duplicated(keep="last")]
         result_rows = []
-
-        for _, row in formatted_df.iterrows():
+        for values in input_df.itertuples(index=False, name=None):
+            # Pandas fills absent fields in mixed batches with missing values.
+            # Strip them before choosing this record's dependent format.
+            row = convert_taxsim32_dependents(
+                {
+                    col: value
+                    for col, value in zip(input_df.columns, values)
+                    if pd.notna(value)
+                }
+            )
             depx = int(row.get("depx", 0))
+            age_columns = self.DEPENDENT_AGE_COLUMNS[: max(depx, 0)]
+            dynamic_columns = (
+                self.REQUIRED_COLUMNS
+                + age_columns
+                + self.INCOME_COLUMNS
+                + self.OPTION_COLUMNS
+            )
 
-            # Start with required columns
-            dynamic_columns = self.REQUIRED_COLUMNS.copy()
-
-            # Add only age columns for actual dependents (up to 10 max;
-            # TAXSIM-35 rejects age11 and above).
-            for i in range(min(depx, 10)):
-                age_col = f"age{i + 1}"
-                dynamic_columns.append(age_col)
-
-            # Add income columns (but exclude TAXSIM32 columns since TAXSIM-35 uses individual ages)
-            dynamic_columns.extend(self.INCOME_COLUMNS)
-
-            # Add option columns (opt1, opt1v) so callers can toggle
-            # TAXSIM-35 behaviors via the standard TAXSIM input.
-            dynamic_columns.extend(self.OPTION_COLUMNS)
-
-            # Create row data with only needed columns
-            row_data = {}
-            for col in dynamic_columns:
-                value = row.get(col, 0)
-
-                # Convert dependent ages of 0 to 10 for TAXSIM compatibility
-                if col.startswith("age") and col[3:].isdigit() and value <= 0:
-                    value = 10
-
-                row_data[col] = value
-
+            row_data = {col: row.get(col, 0) for col in dynamic_columns}
+            for col in age_columns:
+                if row_data[col] <= 0:
+                    row_data[col] = 10
             result_rows.append(row_data)
 
-        # Convert to DataFrame and store dynamic columns
-        if result_rows:
-            result_df = pd.DataFrame(result_rows)
-            self._dynamic_columns = result_df.columns.tolist()
-            return result_df
-        else:
-            # Fallback to all columns if no data
-            return formatted_df[self.ALL_COLUMNS].copy()
+        result_df = pd.DataFrame(
+            result_rows, columns=None if result_rows else self.ALL_COLUMNS
+        )
+        self._dynamic_columns = result_df.columns.tolist()
+        return result_df
 
     def _create_taxsim_input_file(self, df: pd.DataFrame) -> str:
         """Create properly formatted TAXSIM input file"""
         formatted_df = self._format_input_for_taxsim(df)
 
-        # Create temporary input file
-        temp_file = tempfile.NamedTemporaryFile(mode="w", suffix=".csv", delete=False)
-
-        # Write CSV format that TAXSIM expects
-        with open(temp_file.name, "w") as f:
-            # Use dynamic columns if available, otherwise fall back to ALL_COLUMNS
-            columns_to_use = getattr(self, "_dynamic_columns", self.ALL_COLUMNS)
-
-            # Defensive guard: TAXSIM-35 only recognizes age1..age10. Drop any
-            # higher dependent-age column so a single record with depx >= 11
-            # cannot abort the entire run with STOP 901.
-            columns_to_use = [
-                c
-                for c in columns_to_use
-                if not (c.startswith("age") and c[3:].isdigit() and int(c[3:]) > 10)
-            ]
-
-            # Write header
-            f.write(",".join(columns_to_use) + "\n")
-
-            # Write data rows
-            for _, row in formatted_df.iterrows():
-                # Convert each value to string, handling NaN values properly
-                values = []
-                for col in columns_to_use:
-                    val = row[col]
-                    if pd.isna(val):
-                        values.append(
-                            "0"
-                        )  # Use 0 for NaN values instead of empty string
-                    else:
-                        values.append(str(val))
+        with tempfile.NamedTemporaryFile(mode="w", suffix=".csv", delete=False) as f:
+            f.write(",".join(formatted_df.columns) + "\n")
+            for row in formatted_df.itertuples(index=False, name=None):
+                values = ["0" if pd.isna(value) else str(value) for value in row]
                 f.write(",".join(values) + "\n")
 
-        return temp_file.name
+        return f.name
 
     def _execute_taxsim(self, input_file: str, output_file: str):
         """Execute TAXSIM with proper OS-specific command"""
