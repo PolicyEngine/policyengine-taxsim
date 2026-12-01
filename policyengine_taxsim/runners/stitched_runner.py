@@ -1,12 +1,26 @@
 """Runner that stitches PolicyEngine (2021+) and TAXSIM (pre-2021) results."""
 
 import logging
+import re
+
+import numpy as np
 import pandas as pd
 
+from ..core.output_dtypes import (
+    IDENTIFIER_COLUMNS,
+    RATE_COLUMNS,
+    identifiers_as_integers,
+    round_float64,
+)
+from ..core.utils import STATE_MAPPING
 from .base_runner import BaseTaxRunner
 from .policyengine_runner import PolicyEngineRunner
 
 logger = logging.getLogger(__name__)
+
+
+class BackendRowCountError(ValueError):
+    """A backend returned the wrong number of rows for its inputs."""
 
 
 class StitchedRunner(BaseTaxRunner):
@@ -15,7 +29,8 @@ class StitchedRunner(BaseTaxRunner):
     Years >= pe_min_year (default 2021) are processed by PolicyEngineRunner.
     Earlier years are processed by TaxsimRunner (local binary) or
     RemoteTaxsimRunner (NBER web service). Results are merged and
-    returned in the original taxsimid order.
+    returned in input order. ``result_source_positions`` maps each result row
+    to its input position, including rows from an all-state expansion.
     """
 
     PE_MIN_YEAR = 2021
@@ -60,8 +75,7 @@ class StitchedRunner(BaseTaxRunner):
             return TaxsimRunner(df)
 
     def run(self, show_progress: bool = True, on_progress=None) -> pd.DataFrame:
-        import numpy as np
-
+        self.result_source_positions = np.empty(0, dtype=np.intp)
         years = self.input_df["year"].astype(int)
         pe_mask = years >= self.pe_min_year
         taxsim_mask = ~pe_mask
@@ -98,23 +112,74 @@ class StitchedRunner(BaseTaxRunner):
 
         if not pe_subset.empty:
             pe_runner = PolicyEngineRunner(pe_subset, **self._pe_kwargs)
-            frames.append(
-                pe_runner.run(show_progress=show_progress, on_progress=on_progress)
+            pe_result = pe_runner.run(
+                show_progress=show_progress, on_progress=on_progress
             )
-            # PolicyEngineRunner returns rows in the order of its input.
+            if len(pe_result) != len(pe_subset):
+                raise BackendRowCountError(
+                    f"PolicyEngineRunner returned {len(pe_result)} rows "
+                    f"for {len(pe_subset)} inputs"
+                )
+            frames.append(pe_result)
             frame_positions.append(pe_subset.index.to_numpy())
 
         if not taxsim_subset.empty:
-            taxsim_runner = self._make_taxsim_runner(taxsim_subset)
-            frames.append(taxsim_runner.run(show_progress=show_progress))
-            frame_positions.append(taxsim_subset.index.to_numpy())
+            # TAXSIM echoes numbers, so send small integers that survive that echo.
+            surrogate_ids = pd.RangeIndex(1, len(taxsim_subset) + 1)
+            taxsim_runner = self._make_taxsim_runner(
+                taxsim_subset.assign(taxsimid=surrogate_ids)
+            )
+            taxsim_result = taxsim_runner.run(show_progress=show_progress)
+            backend = "RemoteTaxsimRunner" if self.use_remote_taxsim else "TaxsimRunner"
+            row_count = (
+                f"{backend} returned {len(taxsim_result)} rows "
+                f"for {len(taxsim_subset)} inputs"
+            )
+            expected_counts = np.ones(len(taxsim_subset), dtype=np.intp)
+            if "state" in taxsim_subset:
+                states = pd.to_numeric(taxsim_subset["state"], errors="coerce")
+                expected_counts[states.eq(-1).to_numpy(dtype=bool, na_value=False)] = (
+                    len(STATE_MAPPING)
+                )
+            if len(taxsim_result) != expected_counts.sum():
+                raise BackendRowCountError(
+                    f"{row_count}, expected {expected_counts.sum()}"
+                )
+            if "taxsimid" not in taxsim_result:
+                raise ValueError(f"{row_count} without positional record IDs")
+            positions = surrogate_ids.get_indexer(taxsim_result["taxsimid"])
+            if (positions < 0).any():
+                raise ValueError(f"{row_count} with invalid positional record IDs")
+            if not np.array_equal(
+                np.bincount(positions, minlength=len(taxsim_subset)), expected_counts
+            ):
+                raise BackendRowCountError(
+                    f"{row_count}, with an unexpected number of rows per record ID"
+                )
+
+            for column in taxsim_result.columns:
+                if column in IDENTIFIER_COLUMNS or column == "state_name":
+                    continue
+                if re.fullmatch(r"cdate-.+|cd\d{10}", column):
+                    continue
+                if self.use_remote_taxsim:
+                    decimals = 4 if column in RATE_COLUMNS else 2
+                    taxsim_result[column] = round_float64(
+                        taxsim_result[column], decimals
+                    )
+                else:
+                    taxsim_result[column] = taxsim_result[column].astype("float64")
+            frames.append(taxsim_result)
+            frame_positions.append(taxsim_subset.index.to_numpy()[positions])
 
         if not frames:
             return pd.DataFrame(columns=self.input_df.columns)
 
-        result = pd.concat(frames, ignore_index=True)
         positions = np.concatenate(frame_positions)
-        result = result.iloc[np.argsort(positions, kind="mergesort")].reset_index(
-            drop=True
+        order = np.argsort(positions, kind="stable")
+        self.result_source_positions = positions[order]
+        result = pd.concat(frames, ignore_index=True).iloc[order].reset_index(drop=True)
+        result["taxsimid"] = (
+            input_df["taxsimid"].iloc[self.result_source_positions].array
         )
-        return result
+        return identifiers_as_integers(result)

@@ -8,6 +8,8 @@ State Tax Calculation).
 """
 
 import io
+import re
+from unittest.mock import patch
 
 import pandas as pd
 import pytest
@@ -67,3 +69,71 @@ class TestIdtl5Format:
         # label from variable_mappings.yaml's full_text_group definitions
         text = result.output.lower()
         assert "federal" in text and ("iit" in text or "income tax" in text)
+
+
+def test_mixed_output_and_yaml_keep_exact_record_id():
+    records = (
+        "taxsimid,year,state,mstat,page,depx,pwages,idtl\n"
+        "1,2019,5,1,40,0,50000.25,2\n"
+        "9007199254740993,2023,22,1,45,0,81234.56,5\n"
+    )
+    with patch("policyengine_taxsim.cli.generate_pe_tests_yaml") as yaml:
+        result = CliRunner().invoke(cli, ["--logs"], input=records)
+
+    assert result.exit_code == 0, result.output
+    labelled, csv = result.stdout.split("taxsimid,year,state,", 1)
+    assert re.findall(r"Record ID\s+(\d+)\.\d+", labelled) == [
+        "9007199254740993",
+        "9007199254740993",
+    ]
+    assert csv.splitlines()[1].startswith("1,2019,5,")
+    assert [call.args[2] for call in yaml.call_args_list] == [
+        "taxsim_record_1_2019.yaml",
+        "taxsim_record_9007199254740993_2023.yaml",
+    ]
+
+
+def test_mixed_output_and_yaml_pair_repeated_ids_by_position():
+    records = (
+        "taxsimid,year,state,mstat,page,depx,pwages,idtl\n"
+        "7,2023,22,1,45,0,50000.25,5\n"
+        "7,2023,22,1,45,0,81234.56,2\n"
+    )
+    output = pd.DataFrame(
+        {
+            "taxsimid": [7, 7],
+            "year": [2023, 2023],
+            "state": [22, 22],
+            "fiitax": [1234.5, 6789.5],
+        }
+    )
+    with (
+        patch("policyengine_taxsim.runners.stitched_runner.PolicyEngineRunner") as pe,
+        patch("policyengine_taxsim.cli.generate_pe_tests_yaml") as yaml,
+    ):
+        pe.return_value.run.return_value = output
+        result = CliRunner().invoke(cli, ["--logs"], input=records)
+
+    assert result.exit_code == 0, result.output
+    labelled, csv = result.stdout.split("taxsimid,year,state,fiitax\n", 1)
+    assert "1234.5" in labelled
+    assert "6789.5" not in labelled
+    assert csv == "7,2023,22,6789.5\n"
+    assert [call.args[1][0]["value"] for call in yaml.call_args_list] == [
+        1234.5,
+        6789.5,
+    ]
+    assert [call.args[2] for call in yaml.call_args_list] == [
+        "taxsim_record_7_2023.yaml",
+        "taxsim_record_7_2023_2.yaml",
+    ]
+
+
+def test_taxsim_help_describes_parsed_results():
+    result = CliRunner().invoke(cli, ["taxsim", "--help"])
+
+    assert result.exit_code == 0
+    assert (
+        "The standalone taxsim command writes parsed binary results "
+        "without stitched normalization."
+    ) in " ".join(result.output.split())
