@@ -166,7 +166,7 @@ class TaxComparator:
             if rel > 0:
                 for results in (self.taxsim_results, self.policyengine_results):
                     if self.config.agi_col in results.columns:
-                        agi = results[self.config.agi_col].abs().fillna(0)
+                        agi = results[self.config.agi_col].astype(float).abs().fillna(0)
                         eff_tol = np.maximum(eff_tol, rel * agi.to_numpy())
 
             left, right = taxsim_values, pe_values
