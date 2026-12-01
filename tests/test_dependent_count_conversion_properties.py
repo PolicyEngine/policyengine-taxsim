@@ -9,6 +9,8 @@ from hypothesis import example, given, strategies as st
 from policyengine_taxsim import generate_household
 from policyengine_taxsim.core.utils import convert_taxsim32_dependents
 from policyengine_taxsim.runners.policyengine_runner import TaxsimMicrosimDataset
+from policyengine_taxsim.runners.remote_taxsim_runner import RemoteTaxsimRunner
+from policyengine_taxsim.runners.taxsim_runner import TaxsimRunner
 
 AGE_COLUMNS = [f"age{i}" for i in range(1, 12)]
 DEPENDENT_COLUMNS = ["depx", *AGE_COLUMNS]
@@ -46,6 +48,8 @@ def _dependents(row):
 @example(dict(depx=NAN))
 @example(dict(depx=11))
 @example(dict(depx=0, dep13=2, dep17=0, dep18=1))
+@example(dict(depx="1", dep18="0", age1=""))
+@example(dict(depx="1", dep18="2", age1="17"))
 def test_conversions_agree_alone_and_in_a_mixed_frame(row):
     expected = _dependents(convert_taxsim32_dependents(row.copy()))
     for rows in ([row], [row, EXPLICIT_AGE_ROW]):
@@ -110,6 +114,25 @@ def test_blank_count_in_csv_dictionary():
     assert _dependents(scalar) == _dependents(vectorized) == [1, 21, *([10] * 10)]
     household = generate_household(row)
     assert household["people"]["your first dependent"]["age"] == {"2021": 21}
+
+
+def test_blank_and_numeric_text_ages_in_csv_rows():
+    rows = list(
+        DictReader(
+            StringIO(
+                "year,depx,dep18,age1\n2021,0,0,\n2021,1,0,0\n2021,1,2,17\n2021,1,,\n"
+            )
+        )
+    )
+    assert list(generate_household(rows[0].copy())["people"]) == ["you"]
+    frame = pd.DataFrame(rows)
+
+    local = TaxsimRunner.__new__(TaxsimRunner)._format_input_for_taxsim(frame)
+    hosted = RemoteTaxsimRunner(frame)
+    hosted_csv = pd.read_csv(StringIO(hosted._format_input(hosted.input_df)))
+    for formatted in (local, hosted_csv):
+        assert formatted["depx"].tolist() == [0, 1, 1, 1]
+        assert formatted["age1"].iloc[1:].tolist() == [21, 17, 10]
 
 
 @given(ROWS, st.sampled_from(AGE_COLUMNS), st.integers(1, 90))

@@ -893,11 +893,13 @@ class TaxsimMicrosimDataset(Dataset):
         # Like the scalar converter, infer ages from counts only on rows
         # with a nonmissing count and no positive age.
         supplied = set(df.columns if supplied_columns is None else supplied_columns)
+        supplied_ages = [col for col in DEPENDENT_AGE_COLUMNS if col in supplied]
+        for col in supplied_ages:
+            df[col] = pd.to_numeric(df[col])
         supplied_counts = [col for col in TAXSIM32_COUNT_COLUMNS if col in supplied]
         if supplied_counts:
             counts = df[supplied_counts].replace("", np.nan)
             convert = counts.notna().any(axis=1).to_numpy()
-            supplied_ages = [col for col in DEPENDENT_AGE_COLUMNS if col in supplied]
             if supplied_ages:
                 has_positive_age = (df[supplied_ages].fillna(0) > 0).any(axis=1)
                 convert = convert & ~has_positive_age.to_numpy()

@@ -250,10 +250,11 @@ def convert_taxsim32_dependents(taxsim_vars):
     has_counts = any(
         not missing_count(taxsim_vars.get(col)) for col in TAXSIM32_COUNT_COLUMNS
     )
-    if has_counts and not any(
-        pd.notna(age) and float(age) > 0
-        for age in (taxsim_vars.get(col) for col in DEPENDENT_AGE_COLUMNS)
-    ):
+    ages = {}
+    for col in DEPENDENT_AGE_COLUMNS:
+        age = taxsim_vars.get(col)
+        ages[col] = pd.to_numeric(age) if isinstance(age, str) else age
+    if has_counts and not any(pd.notna(age) and age > 0 for age in ages.values()):
         dep13 = count("dep13")
         dep17 = count("dep17", dep13)
         dep18 = count("dep18", dep17)
@@ -266,17 +267,26 @@ def convert_taxsim32_dependents(taxsim_vars):
         slot = 0
         for age, size in bands:
             for _ in range(min(size, len(DEPENDENT_AGE_COLUMNS) - slot)):
-                taxsim_vars[DEPENDENT_AGE_COLUMNS[slot]] = age
+                ages[DEPENDENT_AGE_COLUMNS[slot]] = age
                 slot += 1
         depx = max(depx, dep18)
 
     taxsim_vars["depx"] = depx
-    for col in DEPENDENT_AGE_COLUMNS:
-        age = taxsim_vars.get(col)
-        if pd.isna(age) or age == 0:
-            taxsim_vars[col] = 10
+    for col, age in ages.items():
+        taxsim_vars[col] = 10 if pd.isna(age) or age == 0 else age
 
     return taxsim_vars
+
+
+def convert_taxsim32_dependent_rows(df):
+    """Apply the scalar converter to a frame and replace its dependent columns."""
+    output_columns = ["depx", *DEPENDENT_AGE_COLUMNS]
+    input_columns = [*output_columns, *TAXSIM32_COUNT_COLUMNS]
+    rows = df.reindex(columns=input_columns).itertuples(index=False, name=None)
+    converted = [
+        convert_taxsim32_dependents(dict(zip(input_columns, row))) for row in rows
+    ]
+    df[output_columns] = pd.DataFrame(converted, columns=output_columns, index=df.index)
 
 
 def get_ordinal(n):
