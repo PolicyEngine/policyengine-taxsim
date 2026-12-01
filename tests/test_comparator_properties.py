@@ -97,11 +97,6 @@ def test_shuffling_either_input_preserves_results(frames, data):
 
 
 @given(frames=_pairs(), relative=RELATIVE_TOLERANCE)
-@example(frames=(_frame(), _frame(fiitax=20, siitax=20, v10=2_000)), relative=0.01)
-@example(
-    frames=(_frame().drop(columns="v10"), _frame(fiitax=20, siitax=20, v10=2_000)),
-    relative=0.01,
-)
 def test_swapping_inputs_preserves_counts_and_reverses_differences(frames, relative):
     left, right = frames
     forward = _compare(left, right, relative_tolerance=relative)
@@ -119,6 +114,18 @@ def test_swapping_inputs_preserves_counts_and_reverses_differences(frames, relat
             assert a.taxsim_value == b.policyengine_value
             assert a.policyengine_value == b.taxsim_value
             assert a.difference == -b.difference
+
+
+@pytest.mark.parametrize("taxsim_agi_present", [True, False])
+def test_relative_tolerance_matches_at_income_scaled_boundary(taxsim_agi_present):
+    left = _frame()
+    if not taxsim_agi_present:
+        left = left.drop(columns="v10")
+    right = _frame(fiitax=20, siitax=20, v10=2_000)
+
+    for first, second in ((left, right), (right, left)):
+        assert _counts(_compare(first, second)) == (0, 0)
+        assert _counts(_compare(first, second, relative_tolerance=0.01)) == (1, 1)
 
 
 @given(_pairs(), st.integers(0, 50), st.integers(0, 50), RELATIVE_TOLERANCE)
@@ -155,6 +162,26 @@ def test_moving_tax_to_rebates_preserves_net_comparison(frames, cents, side):
         siitax=frame.siitax - amount, srebate=frame.srebate + amount
     )
     _assert_same_results(_compare(*updated, net_of_rebates=True), expected)
+
+
+@pytest.mark.parametrize(
+    ("tax", "rebate", "tolerance", "expected_matches"),
+    [
+        (15.94, 0.06, 15.0, 1),
+        (15.95, 0.06, 15.0, 1),
+        (15.96, 0.06, 15.0, 0),
+        (1.25, 0.05, 0.29, 1),
+    ],
+)
+@pytest.mark.parametrize("dtype", [np.float32, np.float64])
+def test_rebate_adjusted_tolerance_compares_cent_difference(
+    tax, rebate, tolerance, expected_matches, dtype
+):
+    left = _frame(siitax=dtype(tax), srebate=dtype(rebate))
+    right = _frame(siitax=dtype(1.01), srebate=dtype(0))
+    for first, second in ((left, right), (right, left)):
+        result = _compare(first, second, net_of_rebates=True, state_tolerance=tolerance)
+        assert result.state_match_count == expected_matches
 
 
 @pytest.mark.parametrize(
@@ -270,3 +297,26 @@ def test_state_breakdown_preserves_households_and_mismatches(
         assert row["state_mismatches"] == sum(
             d for s, d in zip(states, state_diff) if s == state
         )
+
+
+@pytest.mark.parametrize("id_col", ["taxsimid", "household_id"])
+@pytest.mark.parametrize("result_state", [0, np.nan])
+def test_state_breakdown_uses_input_state_for_identified_households(
+    id_col, result_state
+):
+    ids = (2**53 + 1, 2**53 + 2)
+    inputs = _frame(ids[::-1], state=[44, 1]).rename(columns={"taxsimid": id_col})
+    left = _frame(ids, state=result_state, fiitax=0.0).rename(
+        columns={"taxsimid": id_col}
+    )
+    right = left.assign(fiitax=[20.0, 0.0], siitax=[0.0, 20.0])
+    result = _compare(left, right, id_col=id_col)
+    breakdown = ComparisonStatistics(result, inputs).state_breakdown()
+
+    assert set(breakdown) == {"AL", "TX"}
+    assert breakdown["AL"]["total_households"] == 1
+    assert breakdown["TX"]["total_households"] == 1
+    assert breakdown["AL"]["federal_mismatches"] == 1
+    assert breakdown["AL"]["state_mismatches"] == 0
+    assert breakdown["TX"]["federal_mismatches"] == 0
+    assert breakdown["TX"]["state_mismatches"] == 1
