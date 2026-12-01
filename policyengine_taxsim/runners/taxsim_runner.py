@@ -1,3 +1,5 @@
+import ctypes
+import errno
 import os
 import platform
 import re
@@ -8,6 +10,19 @@ from pathlib import Path
 import pandas as pd
 from .base_runner import BaseTaxRunner
 from ..core.utils import convert_taxsim32_dependents
+
+
+def _windows_directory(get_directory) -> Path:
+    size = get_directory(None, 0)
+    if not size:
+        raise ctypes.WinError(ctypes.get_last_error())
+    buffer = ctypes.create_unicode_buffer(size)
+    length = get_directory(buffer, size)
+    if not length:
+        raise ctypes.WinError(ctypes.get_last_error())
+    if length >= size:
+        raise OSError(f"{get_directory.__name__} returned a larger directory path")
+    return Path(buffer.value)
 
 
 class TaxsimRunner(BaseTaxRunner):
@@ -173,11 +188,14 @@ class TaxsimRunner(BaseTaxRunner):
         if not stat.S_ISREG(mode):
             raise ValueError(f"TAXSIM path is not a regular file: {self.taxsim_path}")
 
-        if os.name == "nt" or os.access(self.taxsim_path, os.X_OK):
+        if os.name == "nt":
+            return
+        effective_ids = os.access in os.supports_effective_ids
+        if os.access(self.taxsim_path, os.X_OK, effective_ids=effective_ids):
             return
         if repair_permissions and not mode & stat.S_IXUSR:
             self.taxsim_path.chmod(stat.S_IMODE(mode) | stat.S_IXUSR)
-            if os.access(self.taxsim_path, os.X_OK):
+            if os.access(self.taxsim_path, os.X_OK, effective_ids=effective_ids):
                 return
 
         raise PermissionError(f"TAXSIM file is not executable: {self.taxsim_path}")
@@ -310,10 +328,19 @@ class TaxsimRunner(BaseTaxRunner):
 
         command = [str(self.taxsim_path)]
         if system == "windows" and self.taxsim_path.suffix.lower() in {".bat", ".cmd"}:
+            try:
+                kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+                cmd = _windows_directory(kernel32.GetSystemDirectoryW) / "cmd.exe"
+                env["SYSTEMROOT"] = str(
+                    _windows_directory(kernel32.GetSystemWindowsDirectoryW)
+                )
+            except OSError as error:
+                raise TaxsimExecutionError(
+                    f"TAXSIM batch wrapper setup failed for {self.taxsim_path}: {error}"
+                ) from error
             # Batch files need cmd.exe. Expand the quoted path once, with delayed
             # expansion and AutoRun disabled, so path characters stay literal.
             env["POLICYENGINE_TAXSIM_BATCH"] = f'"{self.taxsim_path}"'
-            cmd = Path(os.environ["SystemRoot"]) / "System32" / "cmd.exe"
             command = [str(cmd), "/d", "/v:off", "/c", "@%POLICYENGINE_TAXSIM_BATCH%"]
 
         try:
@@ -330,10 +357,20 @@ class TaxsimRunner(BaseTaxRunner):
                     creationflags=creation_flags,
                 )
         except OSError as error:
-            raise Exception(f"TAXSIM execution failed: {error}") from error
+            message = f"TAXSIM execution failed for {self.taxsim_path}: {error}"
+            if os.name == "posix" and error.errno == errno.ENOEXEC:
+                message += ". POSIX wrappers need a shebang (for example, #!/bin/sh)."
+            raise TaxsimExecutionError(message) from error
 
         if process.returncode != 0:
-            raise Exception(f"TAXSIM execution failed: {process.stderr}")
+            status = f"exit code {process.returncode}"
+            if os.name == "posix" and process.returncode < 0:
+                status = f"signal {-process.returncode}"
+            message = f"TAXSIM execution failed for {self.taxsim_path} ({status})"
+            stderr = process.stderr.rstrip()
+            if stderr:
+                message += f"\n{stderr}"
+            raise TaxsimExecutionError(message)
 
         return process
 

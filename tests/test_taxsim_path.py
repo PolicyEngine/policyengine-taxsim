@@ -1,8 +1,10 @@
 """Exercise explicit paths and bundled discovery with two pre-2021 records."""
 
+import errno
 import os
 import platform
 import shutil
+import signal
 import stat
 import sys
 from pathlib import Path
@@ -13,7 +15,7 @@ from click.testing import CliRunner
 
 from policyengine_taxsim.cli import cli
 from policyengine_taxsim.runners import taxsim_runner
-from policyengine_taxsim.runners.taxsim_runner import TaxsimRunner
+from policyengine_taxsim.runners.taxsim_runner import TaxsimExecutionError, TaxsimRunner
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 _EXE_NAMES = {
@@ -206,6 +208,17 @@ def test_runner_rejects_directory(tmp_path):
     assert str(directory) in str(exc.value)
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="requires POSIX named pipes")
+def test_runner_rejects_named_pipe(tmp_path):
+    pipe = tmp_path / "taxsim-pipe"
+    os.mkfifo(pipe)
+
+    with pytest.raises(ValueError, match="is not a regular file") as exc:
+        TaxsimRunner(RECORDS, taxsim_path=pipe)
+
+    assert str(pipe) in str(exc.value)
+
+
 def _write_posix_taxsim(binary, mode):
     binary.write_text(
         "#!/bin/sh\n"
@@ -225,6 +238,110 @@ def test_runner_rejects_non_executable_file_without_chmod(tmp_path):
         TaxsimRunner(RECORDS, taxsim_path=binary)
     assert str(binary) in str(exc.value)
     assert stat.S_IMODE(binary.stat().st_mode) == 0o600
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="requires POSIX execute access")
+@pytest.mark.parametrize("supported", [True, False], ids=["supported", "unsupported"])
+def test_runner_checks_effective_execute_access_when_supported(
+    supported, tmp_path, monkeypatch
+):
+    binary = tmp_path / "taxsim"
+    _write_posix_taxsim(binary, 0o700)
+
+    def access(path, mode, *, effective_ids=False):
+        assert path == binary
+        assert mode == os.X_OK
+        return effective_ids == supported
+
+    monkeypatch.setattr(os, "access", access)
+    monkeypatch.setattr(os, "supports_effective_ids", {access} if supported else set())
+
+    assert TaxsimRunner(RECORDS, taxsim_path=binary).taxsim_path == binary
+
+
+@pytest.mark.parametrize(
+    ("kind", "diagnostic"),
+    [
+        ("directory", "TAXSIM path is a directory"),
+        pytest.param(
+            "non-executable",
+            "TAXSIM file is not executable",
+            marks=requires_posix_modes,
+        ),
+    ],
+)
+def test_cli_rejects_invalid_taxsim_path(kind, diagnostic, tmp_path):
+    binary = tmp_path / "taxsim"
+    if kind == "directory":
+        binary.mkdir()
+    else:
+        _write_posix_taxsim(binary, 0o600)
+    input_file = tmp_path / "input.csv"
+    RECORDS.to_csv(input_file, index=False)
+
+    result = CliRunner().invoke(
+        cli, ["taxsim", str(input_file), "--taxsim-path", str(binary)]
+    )
+
+    assert result.exit_code == 1
+    assert f"Error: {diagnostic}: {binary}\n" in result.stderr
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="requires POSIX direct execution")
+def test_runner_explains_exec_format_error(tmp_path):
+    binary = tmp_path / "taxsim"
+    binary.write_text("exit 0\n", encoding="ascii")
+    binary.chmod(0o700)
+
+    with pytest.raises(
+        TaxsimExecutionError, match="POSIX wrappers need a shebang"
+    ) as exc:
+        TaxsimRunner(RECORDS, taxsim_path=binary).run(show_progress=False)
+
+    assert str(binary) in str(exc.value)
+    assert isinstance(exc.value.__cause__, OSError)
+    assert exc.value.__cause__.errno == errno.ENOEXEC
+
+
+def test_runner_names_selected_path_when_launch_error_omits_it(tmp_path, monkeypatch):
+    binary = tmp_path / EXE_NAME
+    shutil.copy2(BUNDLED, binary)
+    error = OSError("could not start process")
+
+    def fail_launch(*args, **kwargs):
+        raise error
+
+    monkeypatch.setattr(taxsim_runner.subprocess, "run", fail_launch)
+    with pytest.raises(TaxsimExecutionError, match="could not start process") as exc:
+        TaxsimRunner(RECORDS, taxsim_path=binary).run(show_progress=False)
+
+    assert str(binary) in str(exc.value)
+    assert exc.value.__cause__ is error
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="requires POSIX shell scripts")
+@pytest.mark.parametrize(
+    ("script", "diagnostic"),
+    [
+        pytest.param("exit 23", "exit code 23", id="silent-exit"),
+        pytest.param(
+            "echo 'wrapper failed' >&2\nexit 23",
+            "exit code 23)\nwrapper failed",
+            id="stderr",
+        ),
+        pytest.param("kill -TERM $$", f"signal {signal.SIGTERM}", id="signal"),
+    ],
+)
+def test_runner_reports_failed_process(script, diagnostic, tmp_path):
+    binary = tmp_path / "taxsim"
+    binary.write_text(f"#!/bin/sh\n{script}\n", encoding="ascii")
+    binary.chmod(0o700)
+
+    with pytest.raises(TaxsimExecutionError) as exc:
+        TaxsimRunner(RECORDS, taxsim_path=binary).run(show_progress=False)
+
+    assert str(binary) in str(exc.value)
+    assert diagnostic in str(exc.value)
 
 
 @requires_posix_modes
@@ -301,10 +418,14 @@ def test_runner_anchors_windows_drive_relative_path(
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="requires Windows cmd.exe")
-def test_runner_keeps_literal_windows_batch_path(literal_directory):
+@pytest.mark.parametrize("system_root", ["inherited", "missing", "relative"])
+def test_runner_keeps_literal_windows_batch_path(
+    system_root, literal_directory, monkeypatch
+):
     wrapper = literal_directory / "taxsim.cmd"
     wrapper.write_text(
         "@echo off\n"
+        'if not exist "%SystemRoot%\\System32\\cmd.exe" exit /b 10\n'
         'set /p "header="\n'
         "if not defined header exit /b 9\n"
         "echo taxsimid,fiitax,siitax,fica\n"
@@ -312,7 +433,30 @@ def test_runner_keeps_literal_windows_batch_path(literal_directory):
         "exit /b 0\n",
         encoding="ascii",
     )
+    if system_root == "missing":
+        monkeypatch.delenv("SystemRoot", raising=False)
+    elif system_root == "relative":
+        monkeypatch.chdir(literal_directory)
+        monkeypatch.setenv("SystemRoot", "relative")
 
     result = TaxsimRunner(RECORDS, taxsim_path=wrapper).run(show_progress=False)
 
     assert result[OUTPUTS].values.tolist() == [[100, 20, 30]]
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="requires Windows batch setup")
+def test_runner_names_wrapper_when_windows_directory_lookup_fails(
+    tmp_path, monkeypatch
+):
+    wrapper = tmp_path / "taxsim.cmd"
+    wrapper.touch()
+
+    def fail_lookup(get_directory):
+        raise OSError("directory lookup failed")
+
+    monkeypatch.setattr(taxsim_runner, "_windows_directory", fail_lookup)
+    with pytest.raises(TaxsimExecutionError, match="batch wrapper setup failed") as exc:
+        TaxsimRunner(RECORDS, taxsim_path=wrapper).run(show_progress=False)
+
+    assert str(wrapper) in str(exc.value)
+    assert isinstance(exc.value.__cause__, OSError)
