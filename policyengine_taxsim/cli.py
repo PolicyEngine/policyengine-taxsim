@@ -83,104 +83,77 @@ def _resolve_chunk_size(value):
     return value
 
 
+def _stitched_source_rows(runner, results_df):
+    """Line up input rows with their results and resolve expanded states."""
+    rows = runner.input_df.iloc[runner.result_source_positions]
+    if "state" in rows:
+        expanded = rows["state"].isin([-1, "-1"]).to_numpy()
+        if expanded.any():
+            rows = rows.copy()
+            rows.loc[expanded, "state"] = results_df.loc[expanded, "state"].to_numpy()
+    return rows
+
+
 def _generate_yaml_files(
     input_df: pd.DataFrame, results_df: pd.DataFrame, scorp_treatment=None
 ):
-    """Generate YAML test files for each record when logs=True"""
-    # Index results by taxsimid for reliable lookup (positional iloc
-    # breaks when StitchedRunner reorders rows from two engines).
-    results_by_id = results_df.set_index("taxsimid")
+    """Generate YAML tests for positionally aligned input and result rows."""
+    from policyengine_taxsim.core.scorp import classify_scorp
 
-    for idx, row in input_df.iterrows():
+    filenames = set()
+    rows = zip(input_df.to_dict("records"), results_df.to_dict("records"), strict=True)
+    for position, (taxsim_data, result_row) in enumerate(rows, start=1):
         try:
-            # Create household data for this record
-            year = int(float(row["year"]))
-            state = get_calculation_state_code(row["state"])
+            year = int(float(taxsim_data["year"]))
+            state = get_calculation_state_code(taxsim_data["state"])
 
-            # Convert taxsim data to proper types
-            taxsim_data = row.to_dict()
             for key, value in taxsim_data.items():
                 if isinstance(value, float) and value.is_integer():
                     taxsim_data[key] = int(value)
 
-            # Convert TAXSIM32 dependent format if present
             taxsim_data = convert_taxsim32_dependents(taxsim_data)
-
-            from policyengine_taxsim.core.scorp import classify_scorp
-
             household = classify_scorp(
                 form_household_situation(year, state, taxsim_data), scorp_treatment
             )
-
-            # Get results for this record by taxsimid
-            result_row = results_by_id.loc[row["taxsimid"]]
-
-            # Extract key outputs for YAML
-            outputs = []
-            outputs.append(
-                {"variable": "income_tax", "value": float(result_row.get("fiitax", 0))}
-            )
-            outputs.append(
+            outputs = [
+                {"variable": "income_tax", "value": float(result_row.get("fiitax", 0))},
                 {
                     "variable": "state_income_tax",
                     "value": float(result_row.get("siitax", 0)),
-                }
-            )
+                },
+            ]
 
-            # Generate YAML file
-            # Use taxsimid from row if available, otherwise use index + 1
-            taxsim_id = int(row["taxsimid"]) if "taxsimid" in row else idx + 1
-            yaml_filename = f"taxsim_record_{taxsim_id}_{year}.yaml"
+            taxsim_id = int(taxsim_data.get("taxsimid", position))
+            stem = f"taxsim_record_{taxsim_id}_{year}"
+            yaml_filename = f"{stem}.yaml"
+            if yaml_filename in filenames:
+                yaml_filename = f"{stem}_{position}.yaml"
             generate_pe_tests_yaml(household, outputs, yaml_filename, logs=True)
+            filenames.add(yaml_filename)
 
         except Exception as e:
-            print(f"Warning: Could not generate YAML for record {idx}: {e}")
+            print(f"Warning: Could not generate YAML for record {position}: {e}")
 
 
 def _emit_results(input_df, results_df, out_stream):
-    """Write results to ``out_stream``. CSV by default; for any rows
-    with ``idtl=5``, emit TAXSIM-35's labeled-section full-text instead.
-    Mixed-idtl inputs interleave records in original input order."""
+    """Write labelled idtl=5 results first, then a single CSV block."""
     try:
         from .core.text_formatter import format_row
     except ImportError:
         from policyengine_taxsim.core.text_formatter import format_row
 
-    # Default: no idtl=5 anywhere → write CSV as before.
-    if "idtl" not in input_df.columns or not (input_df["idtl"] == 5).any():
+    if "idtl" not in input_df:
         results_df.to_csv(out_stream, index=False)
         return
 
-    # idtl=5 path. Build a per-taxsimid lookup that keeps the original
-    # results_df column order — avoid set_index here so the eventual
-    # CSV emission preserves the default schema (`taxsimid,year,...`).
-    result_columns = list(results_df.columns)
-    results_rows = {
-        row["taxsimid"]: row for row in results_df.to_dict(orient="records")
-    }
+    labelled = input_df["idtl"].eq(5).to_numpy(dtype=bool, na_value=False)
+    labelled_inputs = input_df.iloc[labelled].to_dict("records")
+    labelled_results = results_df.iloc[labelled].to_dict("records")
+    for in_row, result_row in zip(labelled_inputs, labelled_results, strict=True):
+        out_stream.write(format_row(in_row, result_row) + "\n")
 
-    text_chunks = []
-    csv_indices = []
-    for _, in_row in input_df.iterrows():
-        idtl = int(float(in_row.get("idtl", 0)))
-        taxsimid = in_row["taxsimid"]
-        result_dict = results_rows.get(taxsimid)
-        if result_dict is None:
-            continue
-        if idtl == 5:
-            text_chunks.append(format_row(in_row.to_dict(), result_dict))
-        else:
-            csv_indices.append(taxsimid)
-
-    # Emit text rows first, then a single CSV block for the rest. Per-row
-    # interleaving isn't useful because CSV needs a header — and each
-    # record is identifiable by taxsimid in either format.
-    for chunk in text_chunks:
-        out_stream.write(chunk + "\n")
-
-    if csv_indices:
-        csv_df = results_df[results_df["taxsimid"].isin(csv_indices)][result_columns]
-        csv_df.to_csv(out_stream, index=False)
+    if not labelled.all():
+        results_df.iloc[~labelled].to_csv(out_stream, index=False)
 
 
 @click.group(invoke_without_command=True)
@@ -239,18 +212,16 @@ def cli(ctx, logs, disable_salt, sample, scorp_treatment, chunk_size):
         )
         results_df = runner.run(show_progress=True)
 
-        # Use the runner's input_df which has taxsimid (auto-assigned if needed)
-        df_with_ids = runner.input_df
-
+        source_rows = _stitched_source_rows(runner, results_df)
         # Generate YAML files if requested
         if logs:
             click.echo("Generating PolicyEngine YAML test files...", err=True)
             _generate_yaml_files(
-                df_with_ids, results_df, _resolve_scorp_treatment(scorp_treatment)
+                source_rows, results_df, _resolve_scorp_treatment(scorp_treatment)
             )
-            click.echo(f"Generated {len(df_with_ids)} YAML test files", err=True)
+            click.echo(f"Generated {len(source_rows)} YAML test files", err=True)
 
-        _emit_results(df_with_ids, results_df, sys.stdout)
+        _emit_results(source_rows, results_df, sys.stdout)
 
     except Exception as e:
         click.echo(f"Error processing input: {str(e)}", err=True)
@@ -315,16 +286,13 @@ def policyengine(
         )
         results_df = runner.run(show_progress=True)
 
-        # Use the runner's input_df which has taxsimid (auto-assigned if needed)
-        df_with_ids = runner.input_df
-
-        # Generate YAML files if requested
         if logs:
             click.echo("Generating PolicyEngine YAML test files...", err=True)
+            source_rows = _stitched_source_rows(runner, results_df)
             _generate_yaml_files(
-                df_with_ids, results_df, _resolve_scorp_treatment(scorp_treatment)
+                source_rows, results_df, _resolve_scorp_treatment(scorp_treatment)
             )
-            click.echo(f"Generated {len(df_with_ids)} YAML test files", err=True)
+            click.echo(f"Generated {len(source_rows)} YAML test files", err=True)
 
         # Save results to output file
         write_output(results_df, output)
@@ -345,7 +313,7 @@ def policyengine(
     help="Custom path to TAXSIM executable",
 )
 def taxsim(input_file, output, sample, taxsim_path):
-    """Run TAXSIM-35 tax calculations"""
+    """The standalone taxsim command writes parsed binary results without stitched normalization."""
     try:
         # Load and optionally sample data
         df = read_input(input_file)

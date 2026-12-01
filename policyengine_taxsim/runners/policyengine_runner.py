@@ -847,7 +847,7 @@ class TaxsimMicrosimDataset(Dataset):
         from .taxsim_runner import TaxsimRunner
 
         # Use the existing column definitions from TaxsimRunner
-        all_columns = TaxsimRunner.ALL_COLUMNS
+        all_columns = [col for col in TaxsimRunner.ALL_COLUMNS if col != "taxsimid"]
 
         # Get default values from shared function
         default_values = get_taxsim_defaults(2021)

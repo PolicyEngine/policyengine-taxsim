@@ -102,10 +102,12 @@ def test_november_8_build_d3_pairs_are_removed(tmp_path):
     assert result.siitax.tolist() == [20, 40]
 
 
-def test_unknown_debug_shapes_still_fail(tmp_path):
-    """Three values, and decimals after d3, are not known diagnostics."""
+def test_unknown_debug_shapes_are_retained_as_records(tmp_path):
     for line in (" d3 1 2 3", " d3 1.5 2", " d4 1 2 3", " d5 1 2"):
         output = tmp_path / "taxsim.csv"
-        output.write_text(f"taxsimid,fiitax,siitax\n{line}\n1,100,20\n")
+        output.write_text(f"taxsimid,fiitax\n{line}\n3,300\n")
         result = TaxsimRunner.__new__(TaxsimRunner)._parse_taxsim_output(str(output))
+
         assert len(result) == 2
+        assert pd.isna(result.loc[0, "taxsimid"])
+        assert result.loc[1].tolist() == [3, 300]

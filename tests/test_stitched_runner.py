@@ -2,9 +2,12 @@
 
 import pandas as pd
 import pytest
-from unittest.mock import patch, MagicMock
+from unittest.mock import patch
 
-from policyengine_taxsim.runners.stitched_runner import StitchedRunner
+from policyengine_taxsim.runners.stitched_runner import (
+    BackendRowCountError,
+    StitchedRunner,
+)
 
 
 def _make_input(ids_and_years):
@@ -69,7 +72,7 @@ class TestRouting:
         """Mixed years split correctly between engines."""
         df = _make_input([(1, 2019), (2, 2022), (3, 1990), (4, 2025)])
         MockPE.return_value.run.return_value = _make_result([(2, 2022), (4, 2025)])
-        MockTaxsim.return_value.run.return_value = _make_result([(1, 2019), (3, 1990)])
+        MockTaxsim.return_value.run.return_value = _make_result([(1, 2019), (2, 1990)])
 
         runner = StitchedRunner(df)
         runner.run(show_progress=False)
@@ -83,7 +86,8 @@ class TestRouting:
 
         # Check TAXSIM got the right rows
         taxsim_input = MockTaxsim.call_args[0][0]
-        assert sorted(taxsim_input["taxsimid"].tolist()) == [1, 3]
+        assert taxsim_input["year"].tolist() == [2019, 1990]
+        assert taxsim_input["taxsimid"].tolist() == [1, 2]
 
 
 # ---------------------------------------------------------------------------
@@ -132,12 +136,13 @@ class TestOutputOrdering:
     def test_order_preserved(self, MockPE, MockTaxsim):
         df = _make_input([(3, 2019), (1, 2023), (4, 1990), (2, 2025)])
         MockPE.return_value.run.return_value = _make_result([(1, 2023), (2, 2025)])
-        MockTaxsim.return_value.run.return_value = _make_result([(3, 2019), (4, 1990)])
+        MockTaxsim.return_value.run.return_value = _make_result([(2, 1990), (1, 2019)])
 
         runner = StitchedRunner(df)
         result = runner.run(show_progress=False)
 
         assert result["taxsimid"].tolist() == [3, 1, 4, 2]
+        assert result["year"].tolist() == [2019, 2023, 1990, 2025]
 
     @patch("policyengine_taxsim.runners.taxsim_runner.TaxsimRunner")
     @patch("policyengine_taxsim.runners.stitched_runner.PolicyEngineRunner")
@@ -148,7 +153,7 @@ class TestOutputOrdering:
         MockPE.return_value.run.return_value = _make_result(
             [(1, 2025), (3, 2022), (4, 2023)]
         )
-        MockTaxsim.return_value.run.return_value = _make_result([(2, 2019)])
+        MockTaxsim.return_value.run.return_value = _make_result([(1, 2019)])
 
         runner = StitchedRunner(df)
         result = runner.run(show_progress=False)
@@ -328,3 +333,41 @@ class TestCLIIntegration:
         # PE should be called (year 2024 >= 2021), TAXSIM should not
         MockPE.assert_called_once()
         MockTaxsim.assert_not_called()
+
+
+@patch("policyengine_taxsim.runners.taxsim_runner.TaxsimRunner")
+@patch("policyengine_taxsim.runners.stitched_runner.PolicyEngineRunner")
+def test_state_expansion_keeps_every_taxsim_row_after_policyengine(pe, taxsim):
+    records = _make_input([(1, 2023), (2, 2019)]).assign(
+        state=[22, -1], pwages=[81234.56, 60000.0], idtl=2
+    )
+    pe.return_value.run.return_value = _make_result([(1, 2023)]).assign(state=22)
+    taxsim.return_value.run.return_value = _make_result([(1.0, 2019)] * 51).assign(
+        state=range(1, 52)
+    )
+
+    runner = StitchedRunner(records)
+    output = runner.run(show_progress=False)
+
+    assert taxsim.call_args.args[0]["taxsimid"].tolist() == [1]
+    assert output["taxsimid"].tolist() == [1] + [2] * 51
+    assert output["year"].tolist() == [2023] + [2019] * 51
+    assert output["state"].tolist() == [22, *range(1, 52)]
+    assert runner.result_source_positions.tolist() == [0] + [1] * 51
+
+
+@pytest.mark.parametrize(
+    ("year", "backend", "runner_path"),
+    [
+        (2023, "PolicyEngineRunner", "stitched_runner.PolicyEngineRunner"),
+        (2019, "TaxsimRunner", "taxsim_runner.TaxsimRunner"),
+    ],
+)
+def test_backend_row_count_error_names_backend_and_counts(year, backend, runner_path):
+    records = _make_input([(1, year), (2, year)])
+    with patch(f"policyengine_taxsim.runners.{runner_path}") as runner:
+        runner.return_value.run.return_value = _make_result([(1, year)])
+        with pytest.raises(
+            BackendRowCountError, match=f"{backend} returned 1 rows for 2 inputs"
+        ):
+            StitchedRunner(records).run(show_progress=False)
