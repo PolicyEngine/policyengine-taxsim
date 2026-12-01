@@ -1,6 +1,6 @@
 import csv
+import platform
 import subprocess
-import sys
 from pathlib import Path
 
 import pandas as pd
@@ -54,6 +54,31 @@ def test_input_rows_follow_position(input_rows, index):
     ]
 
 
+@pytest.mark.parametrize("age_column", ["age1", "age11"])
+def test_duplicate_age_columns_keep_later_fields_aligned(input_rows, age_column):
+    frame = pd.DataFrame(
+        [[1, 2021, 0, 1, 40, 1, 3, 13, 20_000, 2]],
+        columns=[
+            "taxsimid",
+            "year",
+            "state",
+            "mstat",
+            "page",
+            "depx",
+            age_column,
+            age_column,
+            "pwages",
+            "idtl",
+        ],
+    )
+
+    (row,) = input_rows(frame)
+
+    assert (row["pwages"], row["idtl"]) == ("20000", "2")
+    assert row["age1"] == ("13" if age_column == "age1" else "10")
+    assert "age11" not in row
+
+
 def test_mixed_dependent_counts_and_ages(input_rows):
     frame = pd.DataFrame(
         [
@@ -61,18 +86,20 @@ def test_mixed_dependent_counts_and_ages(input_rows):
             _record(2, depx=1, dep13=0, dep17=0, dep18=0),
             _record(3, depx=3, age1=0, age2=float("nan"), age3=17),
             _record(4, depx=11, **{f"age{i}": i + 2 for i in range(1, 12)}),
+            _record(5, depx=4, dep13=1, dep17=2, dep18=3),
         ]
     )
 
     rows = input_rows(frame)
 
     age_columns = [f"age{i}" for i in range(1, 11)]
-    assert [int(float(row["depx"])) for row in rows] == [0, 1, 3, 11]
+    assert [float(row["depx"]) for row in rows] == [0, 1, 3, 11, 4]
     assert [[float(row[col]) for col in age_columns] for row in rows] == [
         [0] * 10,
         [21] + [0] * 9,
         [10, 10, 17] + [0] * 7,
         list(range(3, 13)),
+        [10, 15, 17, 21] + [0] * 6,
     ]
     assert not {"age11", "dep13", "dep17", "dep18"}.intersection(rows[0])
 
@@ -115,8 +142,12 @@ def test_bundled_taxsim_keeps_each_rows_values():
         Path(__file__).resolve().parents[1]
         / "resources/taxsimtest/taxsimtest-linux.exe"
     )
-    if not sys.platform.startswith("linux") or not executable.is_file():
-        pytest.skip("Bundled Linux TAXSIM executable is unavailable")
+    if (
+        platform.system() != "Linux"
+        or platform.machine().lower() not in {"x86_64", "amd64"}
+        or not executable.is_file()
+    ):
+        pytest.skip("Bundled x86-64 Linux TAXSIM executable is unavailable")
     try:
         probe = subprocess.run(
             [executable],
@@ -124,8 +155,10 @@ def test_bundled_taxsim_keeps_each_rows_values():
             text=True,
             capture_output=True,
         )
-    except OSError as error:
-        pytest.skip(f"Bundled Linux TAXSIM cannot start: {error}")
+    except FileNotFoundError as error:
+        if not executable.is_file():
+            raise
+        pytest.skip(f"Bundled Linux TAXSIM ELF interpreter is unavailable: {error}")
     if (
         probe.returncode == 127
         and "error while loading shared libraries" in probe.stderr
