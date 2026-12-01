@@ -31,7 +31,7 @@ def test_local_taxsim_input_preserves_option_columns():
 
 
 def test_remote_taxsim_input_preserves_option_columns():
-    df = _taxsim_input(opt1=30, opt1v=1)
+    df = _taxsim_input(pwages=50_000.25, opt1=30, opt1v=1)
     runner = RemoteTaxsimRunner(df)
 
     csv_text = runner._format_input(runner.input_df)
@@ -40,6 +40,7 @@ def test_remote_taxsim_input_preserves_option_columns():
     values = lines[1].split(",")
 
     assert header[-2:] == ["opt1", "opt1v"]
+    assert values[header.index("pwages")] == "50000.25"
     assert values[header.index("opt1")] == "30"
     assert values[header.index("opt1v")] == "1"
 
