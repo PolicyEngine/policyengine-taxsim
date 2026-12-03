@@ -168,7 +168,6 @@ EXPECTED_OVERRIDES = {
     "md_local_income_tax_before_refundable_credits",
     "utilities_included_in_rent",
     "ny_additional_ctc",
-    "ny_inflation_refund_credit",
     "ny_supplemental_eitc",
     "takes_up_aca_if_eligible",
     "ssi",
