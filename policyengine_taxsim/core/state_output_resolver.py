@@ -47,6 +47,11 @@ ONE_TIME_REBATE_VARIABLES = (
     "nm_2021_income_rebate",
     "nm_additional_2021_income_rebate",
     "nm_supplemental_2021_income_rebate",
+    # New York inflation refund: TAXSIM computes it for 2023 only and passes
+    # it through rebatef(rebate,law,2023,2025). With option 27 = 1 (set by
+    # option 30) it is booked to 2023 in siitax and srebate; without it
+    # TAXSIM reports no refund in any year. PE-US books it to 2023.
+    "ny_inflation_refund_credit",
     "or_kicker",
     "ri_child_tax_rebate",
     "sc_2022_rebate",
@@ -55,14 +60,14 @@ ONE_TIME_REBATE_VARIABLES = (
 # New York payments PE books to the return year but that are not lines on Form
 # IT-201: the Additional Empire State child credit payment and the supplemental
 # earned income payment (both separate checks, tax.ny.gov/pit/child-earned-
-# payments) and the inflation refund (checks mailed later, based on the return-
-# year filing). TAXSIM's siitax excludes all three. They are forced to zero in
+# payments). TAXSIM's siitax excludes both. (The 2023 inflation refund, also a
+# separate check, is in ONE_TIME_REBATE_VARIABLES instead: TAXSIM includes it
+# in siitax and srebate for 2023 when option 30 is set.) They are forced to zero in
 # BOTH emulator execution paths so the exclusion is consistent: the batch
 # PolicyEngineRunner zeroes them on its Microsimulation, and the single-household
 # path zeroes them in the situation (input_mapper) — see taxsim #1154 / #1185.
 NY_SEPARATE_PAYMENT_VARIABLES = (
     "ny_additional_ctc",
-    "ny_inflation_refund_credit",
     "ny_supplemental_eitc",
 )
 OUTPUT_ADAPTER_OVERRIDES = {

@@ -1596,8 +1596,8 @@ class PolicyEngineRunner(BaseTaxRunner):
                         )
 
         # New York separate-payment programs (Additional Empire State child
-        # credit payment, inflation refund): not on Form IT-201, excluded from
-        # TAXSIM's siitax. NY is state code 33.
+        # credit payment, supplemental earned income payment): not on Form
+        # IT-201, excluded from TAXSIM's siitax. NY is state code 33.
         if "state" in chunk_df.columns and (chunk_df["state"] == 33).any():
             for var in NY_SEPARATE_PAYMENT_VARIABLES:
                 if var not in sim.tax_benefit_system.variables:
