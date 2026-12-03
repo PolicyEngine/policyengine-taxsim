@@ -22,6 +22,7 @@ from policyengine_taxsim.core.utils import (
     convert_taxsim32_dependents,
     validate_state_number,
     NO_STATE,
+    NONQUALIFYING_DEPENDENT_AGE,
 )
 from policyengine_taxsim.core.state_output_resolver import (
     NY_SEPARATE_PAYMENT_VARIABLES,
@@ -937,12 +938,25 @@ class TaxsimMicrosimDataset(Dataset):
                     df[col] = 0
                 df[col] = np.where(convert, age, df[col])
 
-        # Normalize ages: NaN or 0 → 10 for dependent age fields
+        # Normalize dependent ages. A missing age (NaN, or a column the caller
+        # did not supply and generate() padded with 0) is 10, taxsimtest's
+        # documented default. An explicit 0 in a supplied column is a
+        # dependent that taxsimtest does not count as a qualifying child
+        # ("Leave as zero for no dependents"; infants are coded 1).
         for i in range(1, 12):
             col = f"age{i}"
             if col in df.columns:
+                explicit_zero = (
+                    (df[col] == 0).values
+                    if col in supplied
+                    else np.zeros(len(df), dtype=bool)
+                )
                 df[col] = df[col].fillna(10)
-                df[col] = df[col].where(df[col] != 0, 10)
+                df[col] = np.where(
+                    explicit_zero,
+                    NONQUALIFYING_DEPENDENT_AGE,
+                    np.where(df[col] == 0, 10, df[col]),
+                )
 
         return df
 

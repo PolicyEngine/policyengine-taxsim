@@ -225,6 +225,13 @@ def to_roundedup_number(value):
         return round(value, 2)
 
 
+# Age given to a dependent that taxsimtest does not count as a qualifying
+# child: an explicit age 0, or a dependent beyond dep18 in the TAXSIM-32 counts.
+# Such a dependent gets the credit for other dependents and head-of-household
+# status, but no EITC, CTC or child care credit.
+NONQUALIFYING_DEPENDENT_AGE = 21
+
+
 def convert_taxsim32_dependents(taxsim_vars):
     """
     Convert TAXSIM32 dependent count format (dep13, dep17, dep18)
@@ -316,7 +323,12 @@ def convert_taxsim32_dependents(taxsim_vars):
                 taxsim_vars[f"age{dep_counter}"] = 21
                 dep_counter += 1
 
-    # Handle NaN and age 0 inputs - default them to age 10
+    # A missing age (NaN) defaults to 10, as taxsimtest documents: "Ages are
+    # optional. If left unspecified, they will be treated as 10." An explicit
+    # 0 is kept: taxsimtest reads it as no qualifying child in that slot
+    # ("Code infants as "1". Leave as zero for no dependents."), so the
+    # dependent counts only in depx. The PolicyEngine household builders turn
+    # it into NONQUALIFYING_DEPENDENT_AGE; TAXSIM itself receives the 0.
     # Check all age fields up to age11
     for i in range(1, 12):
         age_field = f"age{i}"
@@ -336,8 +348,7 @@ def convert_taxsim32_dependents(taxsim_vars):
             except (TypeError, ValueError):
                 pass
 
-            # If age is NaN or 0, default to 10
-            if is_nan or age_value == 0 or age_value == 0.0:
+            if is_nan:
                 taxsim_vars[age_field] = 10
 
     return taxsim_vars
