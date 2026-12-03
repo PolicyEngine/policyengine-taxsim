@@ -144,6 +144,13 @@ policyengine-taxsim taxsim your_input_file.csv
 policyengine-taxsim taxsim input.csv --output taxsim_results.csv
 ```
 
+The package bundles a `taxsimtest` executable for Linux, macOS and Windows.
+Today they are NBER's builds. They can also come from the
+[PolicyEngine/taxsim](https://github.com/PolicyEngine/taxsim) Fortran source.
+[`resources/taxsimtest/README.md`](resources/taxsimtest/README.md) describes
+both sources, the `scripts/update_taxsim_binaries.py` update script, and the
+checks to run after an update.
+
 ### Comparison Analysis
 
 Run comprehensive side-by-side comparisons between PolicyEngine and TAXSIM:
