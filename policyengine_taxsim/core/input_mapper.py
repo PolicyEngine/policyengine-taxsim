@@ -1,3 +1,4 @@
+import math
 from .utils import (
     load_variable_mappings,
     apply_statefip,
@@ -9,6 +10,7 @@ from .utils import (
     NONPROP_SOURCE,
     NONPROP_VARIABLES,
     nonprop_parts,
+    NONQUALIFYING_DEPENDENT_AGE,
 )
 from .state_output_resolver import NY_SEPARATE_PAYMENT_VARIABLES
 import copy
@@ -210,6 +212,27 @@ def add_additional_units(state, year, situation, taxsim_vars):
     return situation
 
 
+def _dependent_age(age):
+    """PolicyEngine age for a TAXSIM dependent age.
+
+    Missing -> 10 (taxsimtest's documented default). Explicit 0 -> a
+    dependent who is not a qualifying child, as taxsimtest reads it ("Leave
+    as zero for no dependents"; infants are coded 1). Fractions below 1 are
+    infants, as in taxsimtest.
+    """
+    if age is None:
+        return 10
+    try:
+        value = float(age)
+    except (TypeError, ValueError):
+        return 10
+    if math.isnan(value):
+        return 10
+    if value == 0:
+        return NONQUALIFYING_DEPENDENT_AGE
+    return int(value)
+
+
 def form_household_situation(year, state, taxsim_vars):
     mappings = load_variable_mappings()["taxsim_to_policyengine"]
 
@@ -284,13 +307,7 @@ def form_household_situation(year, state, taxsim_vars):
     for i in range(1, depx + 1):
         dep_name = f"your {get_ordinal(i)} dependent"
         people[dep_name] = {
-            "age": {
-                str(year): (
-                    int(taxsim_vars.get(f"age{i}", 10))
-                    if taxsim_vars.get(f"age{i}") is not None
-                    else 10
-                )
-            },
+            "age": {str(year): _dependent_age(taxsim_vars.get(f"age{i}"))},
             "employment_income": {str(year): 0},
             "is_tax_unit_dependent": {str(year): True},
             "is_tax_unit_spouse": {str(year): False},
