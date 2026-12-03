@@ -237,33 +237,51 @@ def test_pension_splits_for_ky_mixed_age_independent_exclusion():
     np.testing.assert_allclose(values, [35707.46, 35707.46])
 
 
-def test_pension_splits_for_mt_mixed_age_column_split():
+def test_pension_routes_to_older_spouse_for_mt_mixed_age():
     """Pension, Montana: for 2021-2023 TAXSIM's mttax taxes a joint return in
-    two columns and splits non-wage income, pensions included, 50/50 between
-    them at every age. So a mixed-age MT couple (56/51, which straddles the
-    default 55 line) splits 50/50. state=27 is MT."""
+    two columns and calls splitagi, which gives a mixed-age pension to the
+    spouse aged 55 or older. So a mixed-age MT couple (56/51) uses the default
+    rule: the whole pension goes to the 56-year-old. state=27 is MT."""
     df = pd.DataFrame(
-        [_base_mfj_record(year=2021, state=27, page=56, sage=51, pensions=20000)]
+        [_base_mfj_record(year=2023, state=27, page=56, sage=51, pensions=20000)]
     )
-    values = _run_allocation(df, "taxable_private_pension_income", year=2021)
-    np.testing.assert_allclose(values, [10000.0, 10000.0])
+    values = _run_allocation(df, "taxable_private_pension_income", year=2023)
+    np.testing.assert_allclose(values, [20000.0, 0.0])
 
 
-def test_mt_2021_mixed_age_pension_matches_taxsim():
-    """With the 50/50 split, a 2021 MT 56/51 couple gives the same state tax as
-    TAXSIM-35 (siitax 1,489.02 in both the October 8 and October 19, 2026
-    executables, idtl=2, opt1=30). Routing the pension to the 56-year-old gave
-    1,779.51."""
+# Montana mixed-age couples (state=27, MFJ). Expected fiitax, siitax and
+# srebate are the bundled taxsimtest output (cd2026110817, idtl=2, opt1=30,
+# opt1v=1). A 50/50 pension split gives a different siitax + srebate for the
+# first four cases (2021: 4,635.51; 2022: 1,442.60; 2023: 3,273.95 and
+# 1,128.70).
+_MT_MIXED_AGE_CASES = [
+    # (year, page, sage, pwages, swages, pensions, fiitax, siitax, srebate)
+    (2021, 56, 51, 60000, 0, 40000, 5790.00, 2778.22, 2500.00),
+    (2022, 56, 51, 30000, 0, 20000, 2481.00, 1731.65, 0.00),
+    (2023, 56, 51, 40000, 30000, 20000, 7036.00, 3616.25, 0.00),
+    (2023, 51, 56, 0, 30000, 20000, 2236.00, 1644.40, 0.00),
+]
+
+
+@pytest.mark.parametrize(
+    "year,page,sage,pwages,swages,pensions,fiitax,siitax,srebate",
+    _MT_MIXED_AGE_CASES,
+)
+def test_mt_mixed_age_pension_matches_taxsim(
+    year, page, sage, pwages, swages, pensions, fiitax, siitax, srebate
+):
+    """Routing the pension to the spouse aged 55 or older gives TAXSIM's
+    fiitax and siitax + srebate for mixed-age MT couples in 2021-2023."""
     df = pd.DataFrame(
         [
             _base_mfj_record(
-                year=2021,
+                year=year,
                 state=27,
-                page=56,
-                sage=51,
-                pwages=40000,
-                swages=30000,
-                pensions=20000,
+                page=page,
+                sage=sage,
+                pwages=pwages,
+                swages=swages,
+                pensions=pensions,
                 opt1=30,
                 opt1v=1,
             )
@@ -272,8 +290,11 @@ def test_mt_2021_mixed_age_pension_matches_taxsim():
     result = PolicyEngineRunner(df, logs=False, disable_salt=False).run(
         show_progress=False
     )
-    assert float(result["siitax"].iloc[0]) == pytest.approx(1489.02, abs=1.0)
-    assert float(result["fiitax"].iloc[0]) == pytest.approx(4590.00, abs=1.0)
+    row = result.iloc[0]
+    assert float(row["fiitax"]) == pytest.approx(fiitax, abs=1.0)
+    assert float(row["siitax"]) + float(row["srebate"]) == pytest.approx(
+        siitax + srebate, abs=1.0
+    )
 
 
 def test_gssi_ignores_per_state_pension_age_for_ga_straddle():
