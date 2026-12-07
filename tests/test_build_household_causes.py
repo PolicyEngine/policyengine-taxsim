@@ -250,3 +250,81 @@ def test_later_ledger_wins_and_both_key_formats(tmp_path, monkeypatch):
     year = causes.build_year(merged, 2021, CACHE)
     assert list(year) == ["36"]
     assert year["36"][0]["cause"] == "second"
+
+
+def test_age0_entries_link_the_emulator_pr():
+    entry = {
+        "cause": "dependent coded age 0: TAXSIM non-qualifying",
+        "evidence": "",
+        "status": "dan_question",
+    }
+    assert urls(entry) == [causes.AGE0_LINK["url"]]
+    assert urls({"cause": "dep_age0_convention: x", "status": "dan_question"}) == [
+        causes.AGE0_LINK["url"]
+    ]
+
+
+def test_sweep_cause_text_maps_to_its_fix_pr():
+    cache = {
+        **CACHE,
+        "taxsim_prs": CACHE["taxsim_prs"]
+        + [
+            {
+                "number": 83,
+                "headRefName": "fix/vt-child-care-contribution",
+                "state": "OPEN",
+                "title": "VT",
+            },
+        ],
+    }
+    entry = {
+        "cause": "VT Child Care Contribution 6.48 skipped by vttax22",
+        "status": "fixed",
+        "_sweep": True,
+    }
+    assert [x["url"] for x in causes.resolve_links(entry, cache)] == [
+        f"{GH}/taxsim/pull/83"
+    ]
+    # The cause-text rules apply only to the sweep ledgers
+    entry["_sweep"] = False
+    assert causes.resolve_links(entry, cache) == []
+
+
+def test_rounding_entry_does_not_hide_a_real_cause(tmp_path):
+    (tmp_path / "sweep-1206").mkdir()
+    (tmp_path / "censusA-ledger.jsonl").write_text(
+        json.dumps(
+            {
+                "case": "dashboard-2021-36",
+                "side": "state",
+                "cause": "real cause",
+                "status": "fixed",
+            }
+        )
+        + "\n"
+    )
+    (tmp_path / "sweep-1206" / "smallA-ledger.jsonl").write_text(
+        json.dumps(
+            {
+                "stem": "2021-AL-000",
+                "id": "36",
+                "side": "state",
+                "cause": "pe_float32",
+                "status": "rounding",
+            }
+        )
+        + "\n"
+        + json.dumps(
+            {
+                "stem": "2021-AL-000",
+                "id": "37",
+                "side": "state",
+                "cause": "pe_float32",
+                "status": "rounding",
+            }
+        )
+        + "\n"
+    )
+    merged = causes.read_ledgers(tmp_path)
+    assert merged[(2021, "36", "state")]["cause"] == "real cause"
+    assert merged[(2021, "37", "state")]["cause"] == "pe_float32"

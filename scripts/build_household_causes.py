@@ -64,6 +64,33 @@ QUALIFIED_PATTERNS = [
     ("emulator", re.compile(r"(?:policyengine-taxsim|pe-taxsim)\s*#\s*(\d+)", re.I)),
     ("taxsim_pr", re.compile(r"\bPR\s*#\s*(\d+)")),
 ]
+# Sweep-ledger causes that name the fix only in words. Each pattern matches
+# the cause text of exactly one fix branch (PolicyEngine/taxsim PRs #80-#106);
+# causes that do not clearly match one PR get no rule.
+SWEEP_CAUSE_BRANCHES = [
+    (re.compile(r"^VT Child Care Contribution\b"), "fix/vt-child-care-contribution"),
+    (
+        re.compile(r"^CA 2022 AGI limitation threshold typo"),
+        "fix/ca-2022-agi-limitation",
+    ),
+    (
+        re.compile(r"^KS 2024-2025 exemption \$9,180 vs \$9,160"),
+        "fix/ks-2024-exemption",
+    ),
+    (
+        re.compile(r"^NY 2017-2021 household credit table 2"),
+        "fix/ny-household-credit-2017-2021",
+    ),
+]
+SWEEP_LEDGER_PREFIX = "sweep-1206/"
+
+# Dependent age 0: the emulator now codes infants as 1 and treats age 0 as no
+# qualifying child, as TAXSIM does.
+AGE0 = re.compile(r"age 0|age-0|dep_age0|zero_age", re.I)
+AGE0_LINK = {
+    "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+    "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539",
+}
 BARE_ISSUE = re.compile(r"#(\d+)")
 BRANCH = re.compile(r"\bfix/[A-Za-z0-9._-]*[A-Za-z0-9]")
 STATUS_BRANCHES = re.compile(r"^fixed:\s*(.+)$")
@@ -86,6 +113,16 @@ def record_key(entry):
     return int(entry["stem"][:4]), str(entry["id"])
 
 
+def is_rounding(entry):
+    """Float32 or tax-table rounding, not a rule difference."""
+    return str(entry.get("status", "")) == "rounding" or str(
+        entry.get("cause", "")
+    ) in (
+        "rounding",
+        "pe_float32",
+    )
+
+
 def read_ledgers(ledger_dir):
     """Merged entries keyed by (year, taxsimid, side); later ledgers win."""
     merged = {}
@@ -98,8 +135,12 @@ def read_ledgers(ledger_dir):
             if not line.strip():
                 continue
             entry = json.loads(line)
-            year, taxsimid = record_key(entry)
-            merged[(year, taxsimid, entry["side"])] = entry
+            entry["_sweep"] = name.startswith(SWEEP_LEDGER_PREFIX)
+            key = (*record_key(entry), entry["side"])
+            # A rounding entry never hides a real cause on the same side
+            if key in merged and is_rounding(entry) and not is_rounding(merged[key]):
+                continue
+            merged[key] = entry
     return merged
 
 
@@ -164,7 +205,10 @@ def resolve_links(entry, cache):
     )
 
     # 1. Fix branches named in the text or in a "fixed: a + b" status.
-    for branch in BRANCH.findall(text) + status_branches(status):
+    branches = BRANCH.findall(text) + status_branches(status)
+    if entry.get("_sweep"):
+        branches += [b for pattern, b in SWEEP_CAUSE_BRANCHES if pattern.search(cause)]
+    for branch in branches:
         pr = branch_pr(branch, cache)
         if pr:
             add(taxsim_pr_link(pr["number"]))
@@ -252,7 +296,11 @@ def resolve_links(entry, cache):
             )
         # Numbers below 100 without a repository are ambiguous: no link.
 
-    # 4. Float32 rounding.
+    # 4. Dependent age 0.
+    if AGE0.search(cause):
+        add(AGE0_LINK)
+
+    # 5. Float32 rounding.
     if cause == "pe_float32" or (
         "float32" in text and ("rounding" in status or "rounding" in cause)
     ):

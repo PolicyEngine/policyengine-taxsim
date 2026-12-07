@@ -159,7 +159,12 @@
    "gap": 5.0,
    "cause": "NY 2017-2021 household credit table 2 missing $5 per extra person for AGI $25,000-$32,000",
    "status": "fixed",
-   "links": []
+   "links": [
+    {
+     "label": "taxsim PR #86",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/86"
+    }
+   ]
   }
  ],
  "6092": [
@@ -182,7 +187,12 @@
    "gap": 2500.0,
    "cause": "dependent coded age 0: TAXSIM non-qualifying, emulator maps to 10",
    "status": "dan_question",
-   "links": []
+   "links": [
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
+    }
+   ]
   }
  ],
  "9901": [
@@ -191,7 +201,12 @@
    "gap": 2499.99,
    "cause": "dependent coded age 0: TAXSIM non-qualifying, emulator maps to 10",
    "status": "dan_question",
-   "links": []
+   "links": [
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
+    }
+   ]
   },
   {
    "side": "state",
@@ -212,7 +227,12 @@
    "gap": 2500.0,
    "cause": "dependent coded age 0: TAXSIM non-qualifying, emulator maps to 10",
    "status": "dan_question",
-   "links": []
+   "links": [
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
+    }
+   ]
   }
  ],
  "12718": [
@@ -405,7 +425,12 @@
    "gap": 5000.0,
    "cause": "dependent coded age 0: TAXSIM non-qualifying, emulator maps to 10",
    "status": "dan_question",
-   "links": []
+   "links": [
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
+    }
+   ]
   }
  ],
  "17607": [
@@ -414,7 +439,12 @@
    "gap": 2500.0,
    "cause": "dependent coded age 0: TAXSIM non-qualifying, emulator maps to 10",
    "status": "dan_question",
-   "links": []
+   "links": [
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
+    }
+   ]
   }
  ],
  "17643": [
@@ -423,7 +453,12 @@
    "gap": 2500.0,
    "cause": "dependent coded age 0: TAXSIM non-qualifying, emulator maps to 10",
    "status": "dan_question",
-   "links": []
+   "links": [
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
+    }
+   ]
   }
  ],
  "18107": [
@@ -637,7 +672,12 @@
    "gap": 2500.0,
    "cause": "dependent coded age 0: TAXSIM non-qualifying, emulator maps to 10",
    "status": "dan_question",
-   "links": []
+   "links": [
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
+    }
+   ]
   },
   {
    "side": "state",
@@ -770,7 +810,12 @@
    "gap": 2500.0,
    "cause": "dependent coded age 0: TAXSIM non-qualifying, emulator maps to 10",
    "status": "dan_question",
-   "links": []
+   "links": [
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
+    }
+   ]
   }
  ],
  "23025": [
@@ -779,7 +824,12 @@
    "gap": 2889.45,
    "cause": "dependent coded age 0: TAXSIM non-qualifying, emulator maps to 10",
    "status": "dan_question",
-   "links": []
+   "links": [
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
+    }
+   ]
   }
  ],
  "25463": [
@@ -788,7 +838,12 @@
    "gap": 2500.0,
    "cause": "dependent coded age 0: TAXSIM non-qualifying, emulator maps to 10",
    "status": "dan_question",
-   "links": []
+   "links": [
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
+    }
+   ]
   }
  ],
  "28772": [
@@ -797,7 +852,12 @@
    "gap": 1500.0,
    "cause": "dependent coded age 0: TAXSIM non-qualifying, emulator maps to 10",
    "status": "dan_question",
-   "links": []
+   "links": [
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
+    }
+   ]
   }
  ],
  "29234": [
@@ -806,7 +866,12 @@
    "gap": 3123.19,
    "cause": "dependent coded age 0: TAXSIM non-qualifying, emulator maps to 10",
    "status": "dan_question",
-   "links": []
+   "links": [
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
+    }
+   ]
   }
  ],
  "30555": [
@@ -985,7 +1050,12 @@
    "gap": 2931.56,
    "cause": "dependent coded age 0: TAXSIM non-qualifying, emulator maps to 10",
    "status": "dan_question",
-   "links": []
+   "links": [
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
+    }
+   ]
   }
  ],
  "39322": [
@@ -994,7 +1064,12 @@
    "gap": 3742.28,
    "cause": "dependent coded age 0: TAXSIM non-qualifying, emulator maps to 10",
    "status": "dan_question",
-   "links": []
+   "links": [
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
+    }
+   ]
   }
  ],
  "39968": [
@@ -1003,7 +1078,12 @@
    "gap": 2500.0,
    "cause": "dependent coded age 0: TAXSIM non-qualifying, emulator maps to 10",
    "status": "dan_question",
-   "links": []
+   "links": [
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
+    }
+   ]
   }
  ],
  "40781": [
@@ -1193,7 +1273,12 @@
    "gap": 2500.0,
    "cause": "dependent coded age 0: TAXSIM non-qualifying, emulator maps to 10",
    "status": "dan_question",
-   "links": []
+   "links": [
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
+    }
+   ]
   }
  ],
  "43209": [
@@ -1202,7 +1287,12 @@
    "gap": 1500.01,
    "cause": "dependent coded age 0: TAXSIM non-qualifying, emulator maps to 10",
    "status": "dan_question",
-   "links": []
+   "links": [
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
+    }
+   ]
   }
  ],
  "43990": [
@@ -1211,7 +1301,12 @@
    "gap": 1500.0,
    "cause": "dependent coded age 0: TAXSIM non-qualifying, emulator maps to 10",
    "status": "dan_question",
-   "links": []
+   "links": [
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
+    }
+   ]
   }
  ],
  "44368": [
@@ -1234,7 +1329,12 @@
    "gap": 2499.99,
    "cause": "dependent coded age 0: TAXSIM non-qualifying, emulator maps to 10",
    "status": "dan_question",
-   "links": []
+   "links": [
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
+    }
+   ]
   }
  ],
  "51208": [
@@ -1293,7 +1393,12 @@
    "gap": 2500.0,
    "cause": "dependent coded age 0: TAXSIM non-qualifying, emulator maps to 10",
    "status": "dan_question",
-   "links": []
+   "links": [
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
+    }
+   ]
   }
  ],
  "53507": [
@@ -1380,7 +1485,12 @@
    "gap": 2500.0,
    "cause": "dependent coded age 0: TAXSIM non-qualifying, emulator maps to 10",
    "status": "dan_question",
-   "links": []
+   "links": [
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
+    }
+   ]
   },
   {
    "side": "state",
@@ -1450,7 +1560,12 @@
    "gap": 2499.99,
    "cause": "dependent coded age 0: TAXSIM non-qualifying, emulator maps to 10",
    "status": "dan_question",
-   "links": []
+   "links": [
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
+    }
+   ]
   },
   {
    "side": "state",
@@ -2091,7 +2206,12 @@
    "gap": 3000.0,
    "cause": "dependent coded age 0: TAXSIM non-qualifying, emulator maps to 10",
    "status": "dan_question",
-   "links": []
+   "links": [
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
+    }
+   ]
   }
  ],
  "69044": [
@@ -2160,7 +2280,12 @@
    "gap": 3178.31,
    "cause": "dependent coded age 0: TAXSIM non-qualifying, emulator maps to 10",
    "status": "dan_question",
-   "links": []
+   "links": [
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
+    }
+   ]
   },
   {
    "side": "state",
@@ -2241,7 +2366,12 @@
    "gap": 1500.0,
    "cause": "dependent coded age 0: TAXSIM non-qualifying, emulator maps to 10",
    "status": "dan_question",
-   "links": []
+   "links": [
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
+    }
+   ]
   }
  ],
  "70148": [
@@ -2426,7 +2556,12 @@
    "gap": 2500.0,
    "cause": "dependent coded age 0: TAXSIM non-qualifying, emulator maps to 10",
    "status": "dan_question",
-   "links": []
+   "links": [
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
+    }
+   ]
   }
  ],
  "72373": [
@@ -2561,7 +2696,12 @@
    "gap": 3000.0,
    "cause": "dependent coded age 0: TAXSIM non-qualifying, emulator maps to 10",
    "status": "dan_question",
-   "links": []
+   "links": [
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
+    }
+   ]
   }
  ],
  "75584": [
@@ -2732,14 +2872,24 @@
    "gap": 5362.0,
    "cause": "dependent coded age 0: TAXSIM non-qualifying, emulator maps to 10",
    "status": "dan_question",
-   "links": []
+   "links": [
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
+    }
+   ]
   },
   {
    "side": "state",
    "gap": 1062.91,
    "cause": "dep_age0_convention: a dependent with age 0 (depx > nonzero ages). taxsim.for counts a dependent for CTC/EIC/CDCC only if age > 0 (idtl=5 shows '#deps for...",
    "status": "dan_question",
-   "links": []
+   "links": [
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
+    }
+   ]
   }
  ],
  "76503": [
@@ -3184,7 +3334,12 @@
    "gap": 3000.0,
    "cause": "dependent coded age 0: TAXSIM non-qualifying, emulator maps to 10",
    "status": "dan_question",
-   "links": []
+   "links": [
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
+    }
+   ]
   }
  ],
  "83515": [
@@ -3249,7 +3404,12 @@
    "gap": 1500.01,
    "cause": "dependent coded age 0: TAXSIM non-qualifying, emulator maps to 10",
    "status": "dan_question",
-   "links": []
+   "links": [
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
+    }
+   ]
   },
   {
    "side": "state",
@@ -3265,7 +3425,12 @@
    "gap": 2751.78,
    "cause": "dependent coded age 0: TAXSIM non-qualifying, emulator maps to 10",
    "status": "dan_question",
-   "links": []
+   "links": [
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
+    }
+   ]
   }
  ],
  "87357": [
@@ -3288,7 +3453,12 @@
    "gap": 3000.0,
    "cause": "dependent coded age 0: TAXSIM non-qualifying, emulator maps to 10",
    "status": "dan_question",
-   "links": []
+   "links": [
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
+    }
+   ]
   }
  ],
  "88217": [
@@ -3325,7 +3495,12 @@
    "gap": 1499.99,
    "cause": "dependent coded age 0: TAXSIM non-qualifying, emulator maps to 10",
    "status": "dan_question",
-   "links": []
+   "links": [
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
+    }
+   ]
   }
  ],
  "89812": [
@@ -3338,6 +3513,10 @@
     {
      "label": "taxsim PR #22",
      "url": "https://github.com/PolicyEngine/taxsim/pull/22"
+    },
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
     }
    ]
   }
@@ -3463,7 +3642,12 @@
    "gap": 4843.9,
    "cause": "dependent coded age 0: TAXSIM non-qualifying, emulator maps to 10",
    "status": "dan_question",
-   "links": []
+   "links": [
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
+    }
+   ]
   },
   {
    "side": "state",
@@ -3474,6 +3658,10 @@
     {
      "label": "policyengine-taxsim #381",
      "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/381"
+    },
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
     }
    ]
   }
@@ -3520,7 +3708,12 @@
    "gap": 4041.11,
    "cause": "dependent coded age 0: TAXSIM non-qualifying, emulator maps to 10",
    "status": "dan_question",
-   "links": []
+   "links": [
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
+    }
+   ]
   },
   {
    "side": "state",
@@ -3531,6 +3724,10 @@
     {
      "label": "policyengine-taxsim #381",
      "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/381"
+    },
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
     }
    ]
   }
@@ -3577,7 +3774,12 @@
    "gap": 3935.96,
    "cause": "dependent coded age 0: TAXSIM non-qualifying, emulator maps to 10",
    "status": "dan_question",
-   "links": []
+   "links": [
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
+    }
+   ]
   },
   {
    "side": "state",
@@ -3596,6 +3798,10 @@
     {
      "label": "policyengine-taxsim #1306",
      "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/1306"
+    },
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
     }
    ]
   }
@@ -3899,14 +4105,24 @@
    "gap": 2500.0,
    "cause": "dependent coded age 0: TAXSIM non-qualifying, emulator maps to 10",
    "status": "dan_question",
-   "links": []
+   "links": [
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
+    }
+   ]
   },
   {
    "side": "state",
    "gap": 204.93,
    "cause": "dep_age0_convention: a dependent with age 0 (depx > nonzero ages). taxsim.for counts a dependent for CTC/EIC/CDCC only if age > 0 (idtl=5 shows '#deps for...",
    "status": "dan_question",
-   "links": []
+   "links": [
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
+    }
+   ]
   }
  ],
  "98800": [
@@ -3971,14 +4187,24 @@
    "gap": 3653.68,
    "cause": "dependent coded age 0: TAXSIM non-qualifying, emulator maps to 10",
    "status": "dan_question",
-   "links": []
+   "links": [
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
+    }
+   ]
   },
   {
    "side": "state",
    "gap": 65.37,
    "cause": "dep_age0_convention: a dependent with age 0 (depx > nonzero ages). taxsim.for counts a dependent for CTC/EIC/CDCC only if age > 0 (idtl=5 shows '#deps for...",
    "status": "dan_question",
-   "links": []
+   "links": [
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
+    }
+   ]
   }
  ],
  "100265": [
@@ -4041,14 +4267,24 @@
    "gap": 5116.0,
    "cause": "dependent coded age 0: TAXSIM non-qualifying, emulator maps to 10",
    "status": "dan_question",
-   "links": []
+   "links": [
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
+    }
+   ]
   },
   {
    "side": "state",
    "gap": 423.2,
    "cause": "dep_age0_convention: a dependent with age 0 (depx > nonzero ages). taxsim.for counts a dependent for CTC/EIC/CDCC only if age > 0 (idtl=5 shows '#deps for...",
    "status": "dan_question",
-   "links": []
+   "links": [
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
+    }
+   ]
   }
  ],
  "101581": [
@@ -4141,7 +4377,12 @@
    "gap": 3000.0,
    "cause": "dependent coded age 0: TAXSIM non-qualifying, emulator maps to 10",
    "status": "dan_question",
-   "links": []
+   "links": [
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
+    }
+   ]
   }
  ],
  "104738": [
@@ -4502,7 +4743,12 @@
    "gap": 2500.0,
    "cause": "dependent coded age 0: TAXSIM non-qualifying, emulator maps to 10",
    "status": "dan_question",
-   "links": []
+   "links": [
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
+    }
+   ]
   }
  ],
  "109533": [
