@@ -103,6 +103,14 @@ describe('extractStateFromIssue', () => {
     expect(extractStateFromIssue(withLabels('US joint -294Kpsemp 7Kssemp'))).toEqual([]);
   });
 
+  it('reads a full state name when the title has no state code', async () => {
+    const { extractStateFromIssue } = await import('../githubApi');
+    expect(extractStateFromIssue(withLabels("Does taxsimtest give New York's $100-per-child Empire State child credit minimum?"))).toEqual(['NY']);
+    expect(extractStateFromIssue(withLabels('Does TAXSIM use the single limit for joint Michigan seniors?'))).toEqual(['MI']);
+    expect(extractStateFromIssue(withLabels('West Virginia 2024 pension exclusion'))).toEqual(['WV']);
+    expect(extractStateFromIssue(withLabels('Does taxsimtest skip SECA on pbusinc?'))).toEqual([]);
+  });
+
   it('does not repeat a state found in both the labels and the title', async () => {
     const { extractStateFromIssue } = await import('../githubApi');
     expect(extractStateFromIssue(withLabels('MI 2025 single 66page', 'MI', '2025'))).toEqual(['MI']);

@@ -58,6 +58,65 @@ export const fetchGitHubIssues = async () => {
   return issues;
 };
 
+// Full state names, for titles that spell the state out
+const STATE_NAME_TO_CODE = {
+  'Alabama': 'AL',
+  'Alaska': 'AK',
+  'Arizona': 'AZ',
+  'Arkansas': 'AR',
+  'California': 'CA',
+  'Colorado': 'CO',
+  'Connecticut': 'CT',
+  'Delaware': 'DE',
+  'District of Columbia': 'DC',
+  'Florida': 'FL',
+  'Georgia': 'GA',
+  'Hawaii': 'HI',
+  'Idaho': 'ID',
+  'Illinois': 'IL',
+  'Indiana': 'IN',
+  'Iowa': 'IA',
+  'Kansas': 'KS',
+  'Kentucky': 'KY',
+  'Louisiana': 'LA',
+  'Maine': 'ME',
+  'Maryland': 'MD',
+  'Massachusetts': 'MA',
+  'Michigan': 'MI',
+  'Minnesota': 'MN',
+  'Mississippi': 'MS',
+  'Missouri': 'MO',
+  'Montana': 'MT',
+  'Nebraska': 'NE',
+  'Nevada': 'NV',
+  'New Hampshire': 'NH',
+  'New Jersey': 'NJ',
+  'New Mexico': 'NM',
+  'New York': 'NY',
+  'North Carolina': 'NC',
+  'North Dakota': 'ND',
+  'Ohio': 'OH',
+  'Oklahoma': 'OK',
+  'Oregon': 'OR',
+  'Pennsylvania': 'PA',
+  'Rhode Island': 'RI',
+  'South Carolina': 'SC',
+  'South Dakota': 'SD',
+  'Tennessee': 'TN',
+  'Texas': 'TX',
+  'Utah': 'UT',
+  'Vermont': 'VT',
+  'Virginia': 'VA',
+  'Washington': 'WA',
+  'West Virginia': 'WV',
+  'Wisconsin': 'WI',
+  'Wyoming': 'WY',
+};
+// Longest names first, so "West Virginia" wins over "Virginia"
+const STATE_NAME_PATTERN = new RegExp(
+  `\\b(${Object.keys(STATE_NAME_TO_CODE).sort((a, b) => b.length - a.length).join('|')})\\b`,
+);
+
 const isStateCode = (code) => Object.prototype.hasOwnProperty.call(STATE_TO_FIPS, code);
 
 // Extract state codes from issue labels and title
@@ -66,8 +125,11 @@ export const extractStateFromIssue = (issue) => {
     .map(label => label.name)
     .filter(isStateCode);
 
-  // Also check the title for a state code, skipping other capitals such as "IT-214" or "US"
-  const titleState = (issue.title.match(/\b[A-Z]{2}\b/g) || []).find(isStateCode);
+  // Also check the title for a state code, skipping other capitals such as "IT-214" or "US",
+  // then for a full state name ("New York's", "Michigan"), as PolicyEngine/taxsim titles use
+  const titleState =
+    (issue.title.match(/\b[A-Z]{2}\b/g) || []).find(isStateCode) ||
+    STATE_NAME_TO_CODE[(issue.title.match(STATE_NAME_PATTERN) || [])[0]];
   if (titleState && !stateLabels.includes(titleState)) {
     stateLabels.push(titleState);
   }
