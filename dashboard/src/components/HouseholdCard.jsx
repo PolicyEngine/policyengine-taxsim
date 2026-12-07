@@ -1,9 +1,58 @@
 'use client';
 
 import React, { useState } from 'react';
-import { IconCheck, IconX, IconChevronDown, IconChevronUp, IconDownload } from '@tabler/icons-react';
+import { IconCheck, IconX, IconChevronDown, IconChevronUp, IconDownload, IconExternalLink } from '@tabler/icons-react';
 import { createHouseholdCSV, downloadCSV } from '../utils/dataProcessing';
 import { cleanId, formatCurrency, formatDifference, formatInputValue } from '../utils/formatters';
+import { useHouseholdCauses } from '../hooks/useHouseholdCauses';
+import { NEW_TAXSIM_ISSUE_URL, SIDE_LABELS } from '../utils/householdCauses';
+
+const KnownCauses = ({ causes }) => (
+  <div className="mb-4 px-4 py-3 bg-gray-50 rounded-lg">
+    <div className="text-xs font-semibold uppercase text-gray-500 mb-2">Known cause</div>
+    {causes.length === 0 ? (
+      <p className="text-sm text-gray-500">
+        No recorded cause yet.{' '}
+        <a
+          href={NEW_TAXSIM_ISSUE_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-primary-500 hover:text-primary-600 hover:underline"
+        >
+          Report it
+          <IconExternalLink size={12} className="inline ml-1 opacity-50" />
+        </a>
+      </p>
+    ) : (
+      <ul className="space-y-2">
+        {causes.map((item, index) => (
+          <li key={`${item.side}-${index}`} className="text-sm text-secondary-900">
+            <span className="px-2 py-0.5 mr-2 rounded-full text-xs font-medium bg-gray-200 text-gray-600">
+              {SIDE_LABELS[item.side] || item.side}
+            </span>
+            {item.cause}
+            {item.links?.length > 0 && (
+              <span className="ml-2 inline-flex flex-wrap gap-2">
+                {item.links.map((link) => (
+                  <a
+                    key={link.url}
+                    href={link.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-xs text-primary-500 hover:text-primary-600 hover:underline"
+                  >
+                    {link.label}
+                    <IconExternalLink size={12} className="inline ml-0.5 opacity-50" />
+                  </a>
+                ))}
+              </span>
+            )}
+          </li>
+        ))}
+      </ul>
+    )}
+  </div>
+);
 
 const HouseholdCard = ({ household, inputVariables, outputVariables }) => {
   const [isExpanded, setIsExpanded] = useState(false);
@@ -11,6 +60,7 @@ const HouseholdCard = ({ household, inputVariables, outputVariables }) => {
   const [hideZeroValues, setHideZeroValues] = useState(true);
 
   const householdId = cleanId(household.taxsimid);
+  const knownCauses = useHouseholdCauses(household.year, householdId, Boolean(household.hasMismatches));
 
   const downloadInputData = () => {
     const csvContent = createHouseholdCSV(household, inputVariables);
@@ -50,6 +100,8 @@ const HouseholdCard = ({ household, inputVariables, outputVariables }) => {
 
       {isExpanded && (
         <div className="px-5 py-4 border-t border-gray-200">
+          {household.hasMismatches && knownCauses && <KnownCauses causes={knownCauses} />}
+
           <div className="flex gap-2 mb-4">
             <button
               onClick={() => setActiveTab('inputs')}
