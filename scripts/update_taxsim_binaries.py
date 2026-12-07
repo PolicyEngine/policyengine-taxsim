@@ -125,6 +125,9 @@ def today():
 
 def smoke_run(executable):
     """Run the probe record; return the build stamp the executable prints."""
+    # Release assets and CI artifacts download without the executable bit.
+    executable = Path(executable)
+    executable.chmod(executable.stat().st_mode | 0o111)
     with tempfile.TemporaryDirectory() as work:  # TAXSIM writes fort.* files
         try:
             result = subprocess.run(

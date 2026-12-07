@@ -11,30 +11,22 @@ from one of two sources, and each source has its own provenance record:
 
 A binary is listed in exactly one of the two files, and the script moves its
 entry when the source changes. `tests/test_taxsim_binaries.py` checks that
-each record matches its file. All three binaries come from NBER today;
-PolicyEngine/taxsim is private, so its builds are not bundled yet.
+each record matches its file.
 
-## Pinned builds (verified November 9, 2026)
+## Bundled builds (December 6, 2026)
 
-| Platform | Build stamp | NBER download |
-| --- | --- | --- |
-| macOS | `cd2026110817` | https://taxsim.nber.org/out2psl/osx |
-| Linux | `cd2026110817` | https://taxsim.nber.org/out2psl/linux |
-| Windows | `cd2026081318` | https://taxsim.nber.org/taxsimtest/taxsimtest.exe |
+All three executables come from the PolicyEngine/taxsim release
+[`v2026.12.06`](https://github.com/PolicyEngine/taxsim/releases/tag/v2026.12.06):
+Dan Feenberg's `cd2026120313` source with the fix PRs merged on December 6,
+2026, built by that repository's CI with gfortran 14 at `-O0`. The build stamp
+stays `cd2026120313`, so the tag and commit in `BUILD.json` identify the
+build. On all 15,000 records of the PolicyEngine CPS comparison sample, the
+macOS release executable gives the same output as a local gfortran build of
+the same commit. The repository's CI runs its test cases on the Linux build.
 
-`manifest.json` records the source URLs, build stamps, download date, sizes,
-and SHA-256 checksums. The Linux `cd2026110817` build gives the same output
-in three runs of all 15,000 records of the PolicyEngine CPS comparison sample.
-The macOS build gives the same output in two runs and matches Linux on every
-record except five Colorado 2021 records, where macOS under Rosetta on one
-test Mac differs from run to run (Linux gives the correct result every time).
-This build prints `d1`/`d2` debug lines before Georgia 2024 records;
-`TaxsimRunner` skips them. Windows stays at the August
-build: NBER's October 8 Windows build (`cd2026100817`) returned different
-values from the macOS and Linux builds of the same stamp (for example an
-Indiana 2024 `v39` of 63.20 where they returned 0.00), so a Windows stamp is
-not a promise of parity. Tests that pin bundled-binary output key their
-known differences on the build (`tests/taxsim_known_regressions.py`).
+The NBER builds bundled before (`cd2026110817` for macOS and Linux,
+`cd2026081318` for Windows) are listed in this file's git history and in
+`tests/taxsim_known_regressions.py`.
 
 In July 2026, stale Linux/Windows binaries caused the opt(30) regression in
 #1089. Compare all platforms when updating, and record upstream differences.

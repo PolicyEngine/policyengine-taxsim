@@ -12,8 +12,9 @@ import pytest
 
 from policyengine_taxsim.runners.taxsim_runner import TaxsimRunner
 
-# macOS and Linux bundle this build; Windows keeps cd2026081318
-# (resources/taxsimtest/README.md), which has none of the regressions below.
+# The build that had the regressions below. Every platform now bundles
+# cd2026120313 from PolicyEngine/taxsim v2026.12.06 (resources/taxsimtest/
+# BUILD.json), which has none of them, so on_current_build() is empty.
 CURRENT_BUILD = "cd2026110817"
 
 # The first build with the correction reported on taxsim #1225: AddMed is

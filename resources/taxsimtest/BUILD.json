@@ -1,0 +1,54 @@
+{
+  "schema_version": 1,
+  "binaries": {
+    "taxsimtest-linux.exe": {
+      "source": "policyengine-taxsim-release",
+      "repo": "PolicyEngine/taxsim",
+      "tag": "v2026.12.06",
+      "commit": "d95702edea872e15ab6ca386a3a602f2e38ae539",
+      "asset": "taxsim-linux",
+      "compiler": null,
+      "fflags": null,
+      "fetched_on": "2026-12-06",
+      "build_stamp": "cd2026120313",
+      "sha256": "da4129a49c2055b52ec61bb36b92bb3205a873ad6e20174a2c6d197e2b18a883",
+      "size_bytes": 3047784,
+      "format": "ELF",
+      "arch": "x86_64",
+      "runtime_libraries": []
+    },
+    "taxsimtest-osx.exe": {
+      "source": "policyengine-taxsim-release",
+      "repo": "PolicyEngine/taxsim",
+      "tag": "v2026.12.06",
+      "commit": "d95702edea872e15ab6ca386a3a602f2e38ae539",
+      "asset": "taxsim-macos",
+      "compiler": null,
+      "fflags": null,
+      "fetched_on": "2026-12-06",
+      "build_stamp": "cd2026120313",
+      "sha256": "076d52a517e585a540e2e7a3eec05cccd82ade35eb6124f719b287d8455d03a2",
+      "size_bytes": 2017984,
+      "format": "Mach-O",
+      "arch": "arm64",
+      "runtime_libraries": [],
+      "min_macos": "11.0"
+    },
+    "taxsimtest-windows.exe": {
+      "source": "policyengine-taxsim-release",
+      "repo": "PolicyEngine/taxsim",
+      "tag": "v2026.12.06",
+      "commit": "d95702edea872e15ab6ca386a3a602f2e38ae539",
+      "asset": "taxsim-windows.exe",
+      "compiler": null,
+      "fflags": null,
+      "fetched_on": "2026-12-06",
+      "build_stamp": "cd2026120313",
+      "sha256": "6af6d2d2d647e31c8c7749dc6cf9ca6ba2d60e3819a42f621dbeedae95b024c3",
+      "size_bytes": 2451464,
+      "format": "PE",
+      "arch": "x86_64",
+      "runtime_libraries": null
+    }
+  }
+}
