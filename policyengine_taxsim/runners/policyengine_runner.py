@@ -48,6 +48,24 @@ from ..core.scorp import validate_scorp_treatment
 from ..core.scorp_reform import scorp_tax_benefit_system
 from policyengine_core.data import Dataset
 
+# PolicyEngine-US routes each variable calculation through several wrapper
+# calls, so one record's computation can reach about 950 Python frames
+# (policyengine-us 2.181, a 2025 record with idtl=2 in a chunked run). That is
+# just under Python's default limit of 1,000, so a caller with a deeper stack
+# (pytest, Jupyter, R through reticulate) gets a RecursionError. run() raises
+# the limit to at least this value and restores it afterwards.
+MIN_RECURSION_LIMIT = 3000
+
+
+@contextlib.contextmanager
+def _recursion_limit_at_least(limit):
+    previous = sys.getrecursionlimit()
+    sys.setrecursionlimit(max(previous, limit))
+    try:
+        yield
+    finally:
+        sys.setrecursionlimit(previous)
+
 
 # Means-tested transfers that PE imputes but TAXSIM has no input column for.
 # They must be forced to 0 (via set_input, after the sim is built — the
@@ -1762,7 +1780,8 @@ class PolicyEngineRunner(BaseTaxRunner):
         state-0 records spread through every chunk costs about twice the
         simulation work.
         """
-        return self._run_once(show_progress, on_progress)
+        with _recursion_limit_at_least(MIN_RECURSION_LIMIT):
+            return self._run_once(show_progress, on_progress)
 
     def _is_year_restricted_variable(self, variable_name: str, year: int) -> bool:
         """
