@@ -1,3 +1,14 @@
+## [3.4.0] - 2026-12-08
+
+### Added
+
+- Add `scripts/update_taxsim_binaries.py`, which installs the bundled TAXSIM executables from a PolicyEngine/taxsim release, CI run or local gfortran build (or from NBER, as before), checks them, and records their provenance in `resources/taxsimtest/BUILD.json`; and `policyengine_taxsim.core.taxsim_binaries`, which reads that record and finds the build stamp in both NBER and source builds.
+
+### Changed
+
+- Bundle the TAXSIM-35 executables from the PolicyEngine/taxsim release v2026.12.08 (cd2026120313 with the fix PRs merged December 6-8, 2026) on every platform.
+
+
 ## [3.3.5] - 2026-12-08
 
 ### Changed
