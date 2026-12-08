@@ -1,3 +1,14 @@
+## [3.3.5] - 2026-12-08
+
+### Changed
+
+- TaxsimRunner no longer sends records after 2025 to the TAXSIM executable; PolicyEngine covers those years.
+
+### Fixed
+
+- PolicyEngineRunner raises Python's recursion limit while it runs, so newer policyengine-us versions do not fail with a RecursionError under pytest, Jupyter or reticulate.
+
+
 ## [3.3.4] - 2026-12-01
 
 ### Fixed
