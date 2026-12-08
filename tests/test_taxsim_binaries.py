@@ -92,7 +92,9 @@ def test_bundled_binary_recorded_once(name):
     path = BUNDLED / name
     if not path.exists():
         pytest.skip(f"{name} is not bundled")
-    manifest = json.loads((BUNDLED / tb.NBER_MANIFEST_FILE).read_text())
+    # The update script removes manifest.json once no NBER download is left.
+    manifest_path = BUNDLED / tb.NBER_MANIFEST_FILE
+    manifest = json.loads(manifest_path.read_text()) if manifest_path.exists() else {}
     build = tb.load_build_info(BUNDLED) or {"binaries": {}}
     assert (name in manifest) + (name in build["binaries"]) == 1
     info = tb.binary_provenance(path)
