@@ -12,6 +12,12 @@ from ..core.utils import convert_taxsim32_dependents
 class TaxsimRunner(BaseTaxRunner):
     """Clean TAXSIMTEST executable runner"""
 
+    # Last tax year sent to the TAXSIM executable. PolicyEngine covers later
+    # years (PolicyEngine/taxsim#46): TAXSIM applies 2025 law to them, and the
+    # December 2026 builds stop the whole run on a 2026 record with a
+    # dependent. run() leaves later records out of the TAXSIM results.
+    LAST_TAXSIM_YEAR = 2025
+
     # TAXSIM column definitions based on official NBER documentation
     # https://taxsim.nber.org/taxsimtest/
     REQUIRED_COLUMNS = [
@@ -474,8 +480,21 @@ class TaxsimRunner(BaseTaxRunner):
         Returns:
             DataFrame with TAXSIM results
         """
+        input_df = self.input_df
+        years = pd.to_numeric(input_df["year"], errors="coerce")
+        later = years > self.LAST_TAXSIM_YEAR
+        if later.any():
+            print(
+                f"Skipping {int(later.sum())} records after "
+                f"{self.LAST_TAXSIM_YEAR}: TAXSIM does not cover those years; "
+                "use PolicyEngine"
+            )
+            input_df = input_df[~later]
+            if input_df.empty:
+                return pd.DataFrame(columns=["taxsimid", "year", "state"])
+
         if show_progress:
-            print(f"Running TAXSIM on {len(self.input_df)} records")
+            print(f"Running TAXSIM on {len(input_df)} records")
 
         # Create temporary files
         input_file = None
@@ -483,7 +502,7 @@ class TaxsimRunner(BaseTaxRunner):
 
         try:
             # Create formatted input file
-            input_file = self._create_taxsim_input_file(self.input_df)
+            input_file = self._create_taxsim_input_file(input_df)
 
             # Create temporary output file
             output_fd, output_file = tempfile.mkstemp(suffix=".txt")
@@ -491,7 +510,7 @@ class TaxsimRunner(BaseTaxRunner):
 
             # Execute TAXSIM
             if show_progress:
-                print(f"Processing TAXSIM: {len(self.input_df)} records", end="\r")
+                print(f"Processing TAXSIM: {len(input_df)} records", end="\r")
 
             self._execute_taxsim(input_file, output_file)
 
