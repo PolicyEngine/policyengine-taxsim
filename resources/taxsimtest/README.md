@@ -13,16 +13,20 @@ A binary is listed in exactly one of the two files, and the script moves its
 entry when the source changes. `tests/test_taxsim_binaries.py` checks that
 each record matches its file.
 
-## Bundled builds (December 6, 2026)
+## Bundled builds (December 8, 2026)
 
 All three executables come from the PolicyEngine/taxsim release
-[`v2026.12.06`](https://github.com/PolicyEngine/taxsim/releases/tag/v2026.12.06):
-Dan Feenberg's `cd2026120313` source with the fix PRs merged on December 6,
+[`v2026.12.08`](https://github.com/PolicyEngine/taxsim/releases/tag/v2026.12.08):
+Dan Feenberg's `cd2026120313` source with the fix PRs merged on December 6-8,
 2026, built by that repository's CI with gfortran 14 at `-O0`. The build stamp
 stays `cd2026120313`, so the tag and commit in `BUILD.json` identify the
 build. On all 15,000 records of the PolicyEngine CPS comparison sample, the
 macOS release executable gives the same output as a local gfortran build of
 the same commit. The repository's CI runs its test cases on the Linux build.
+
+This build accepts law years 1960-2025 only (PolicyEngine/taxsim#109): a
+later year stops the run with "Federal tax calculator available 1960 - 2025
+only." `TaxsimRunner` does not send later years to it (#1545).
 
 The NBER builds bundled before (`cd2026110817` for macOS and Linux,
 `cd2026081318` for Windows) are listed in this file's git history and in

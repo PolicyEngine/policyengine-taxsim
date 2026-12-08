@@ -13,7 +13,7 @@ import pytest
 from policyengine_taxsim.runners.taxsim_runner import TaxsimRunner
 
 # The build that had the regressions below. Every platform now bundles
-# cd2026120313 from PolicyEngine/taxsim v2026.12.06 (resources/taxsimtest/
+# cd2026120313 from PolicyEngine/taxsim v2026.12.08 (resources/taxsimtest/
 # BUILD.json), which has none of them, so on_current_build() is empty.
 CURRENT_BUILD = "cd2026110817"
 
