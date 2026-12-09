@@ -29,6 +29,11 @@ ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "cps_households.csv"
 EXPECTED_RECORDS = 111347
 STATES = "AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY".split()
+# TAXSIM options for every run: option 30 books one-time rebates in the year
+# whose liability sets them (as PolicyEngine does) and aligns other conventions
+# with PolicyEngine. Agreed with Dan Feenberg in #716 and #1068; the census audit
+# uses the same options.
+TAXSIM_OPTIONS = {"opt1": 30, "opt1v": 1}
 INPUT_COLUMNS = (
     "taxsimid year state mstat page sage depx pwages psemp swages ssemp dividends intrec stcg ltcg otherprop nonprop pensions gssi pui sui transfers rentpaid proptax otheritem childcare mortgage scorp idtl "
     + " ".join(f"age{i}" for i in range(1, 12))
@@ -144,7 +149,7 @@ def taxsim_results(data):
                 print("TAXSIM stderr:", result.stderr, flush=True)
             return result
 
-    runner = LoggedTaxsimRunner(data)
+    runner = LoggedTaxsimRunner(data.assign(**TAXSIM_OPTIONS))
     ts = runner.run(show_progress=False)
     check_taxsim_ids(ts, data)
     return ts, getattr(runner, "binary_build_date", None), Path(runner.taxsim_path)
@@ -560,7 +565,7 @@ def taxsim_outputs_provenance(path, identity):
     provenance = json.loads(
         path.with_name(path.name.replace(".csv.gz", ".json")).read_text()
     )
-    for key in ("source", "sourceSha256", "year", "limit"):
+    for key in ("source", "sourceSha256", "year", "limit", "taxsimOptions"):
         if provenance.get(key) != identity[key]:
             raise ValueError(
                 f"TAXSIM outputs {path.name} were made for {key}={provenance.get(key)!r}, "
@@ -639,6 +644,7 @@ def main():
         "batchSize": args.batch_size,
         "limit": args.limit,
         "scorpTreatment": args.scorp_treatment,
+        "taxsimOptions": TAXSIM_OPTIONS,
     }
     if args.taxsim_only:
         write_taxsim_outputs(source, work / "output", args, identity)
