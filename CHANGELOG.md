@@ -1,3 +1,63 @@
+## [3.4.0] - 2026-12-08
+
+### Added
+
+- Add `scripts/update_taxsim_binaries.py`, which installs the bundled TAXSIM executables from a PolicyEngine/taxsim release, CI run or local gfortran build (or from NBER, as before), checks them, and records their provenance in `resources/taxsimtest/BUILD.json`; and `policyengine_taxsim.core.taxsim_binaries`, which reads that record and finds the build stamp in both NBER and source builds.
+
+### Changed
+
+- Bundle the TAXSIM-35 executables from the PolicyEngine/taxsim release v2026.12.08 (cd2026120313 with the fix PRs merged December 6-8, 2026) on every platform.
+
+
+## [3.3.5] - 2026-12-08
+
+### Changed
+
+- TaxsimRunner no longer sends records after 2025 to the TAXSIM executable; PolicyEngine covers those years.
+
+### Fixed
+
+- PolicyEngineRunner raises Python's recursion limit while it runs, so newer policyengine-us versions do not fail with a RecursionError under pytest, Jupyter or reticulate.
+
+
+## [3.3.4] - 2026-12-01
+
+### Fixed
+
+- Preserve dashboard summaries and legacy report precision, group TAXSIM state codes correctly and make state-0 households inspectable, and fix household sorting, IDs, CSV quoting, and signed zero differences.
+
+
+## [3.3.3] - 2026-11-16
+
+### Changed
+
+- Require Python 3.11 or later.
+
+
+## [3.3.2] - 2026-11-12
+
+### Changed
+
+- Update the bundled macOS and Linux TAXSIM test binaries to the November 8, 2026 build (cd2026110817), and skip its Georgia 2024 d1/d2 debug lines.
+
+### Fixed
+
+- Retry the taxsimtest Docker image build on the host network when the default build fails.
+- Turn off PolicyEngine's ACA take-up for TAXSIM records, which have no health coverage input, so no imputed premium tax credit reaches Oregon's federal tax liability subtraction.
+
+
+## [3.3.1] - 2026-11-03
+
+### Changed
+
+- Publish the November 2 dashboard comparison: TAXSIM cd2026110117 and policyengine-us 2.90.5 for 2021-2025.
+- Update the bundled macOS and Linux NBER TAXSIM test binaries to the November 1, 2026 build (cd2026110117), keeping Windows at the August build because NBER's later Windows builds have not matched the other platforms; record download provenance and checksums.
+
+### Fixed
+
+- Accept the "d1" debug lines of the October 2026 TAXSIM builds (one value before Minnesota 2024-2025 records in cd2026100817, two integers before Colorado 2021 records in cd2026102718) when parsing TAXSIM output.
+
+
 ## [3.3.0] - 2026-10-30
 
 ### Added

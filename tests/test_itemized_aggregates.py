@@ -65,11 +65,10 @@ _RECORDS = [
     # Low income: $3K stays below the standard deduction; $20K itemizes.
     (8, 2021, PA, 1, 30, 0, 40_000, 0, 0, 3_000),
     (9, 2021, PA, 1, 30, 0, 40_000, 0, 0, 20_000),
-    # 2025 ($40K OBBBA SALT cap) and 2026, mixing both inputs.
+    # 2025 ($40K OBBBA SALT cap), mixing both inputs. TAXSIM does not cover
+    # 2026 (TaxsimRunner.LAST_TAXSIM_YEAR), so no 2026 pair.
     (10, 2025, PA, 2, 66, 64, 300_000, 30_000, 20_000, 25_000),
     (11, 2025, PA, 2, 66, 64, 300_000, 30_000, 45_000, 0),
-    (12, 2026, PA, 2, 50, 50, 400_000, 20_000, 10_000, 30_000),
-    (13, 2026, PA, 2, 50, 50, 400_000, 20_000, 40_000, 0),
     # California married itemizer: $150K wages, $6K property tax, $18K
     # mortgage, then $6K `otheritem` (record 15) or the same $6K moved into
     # `mortgage` (record 16).
@@ -78,7 +77,7 @@ _RECORDS = [
     (16, 2023, CA, 2, 45, 45, 150_000, 6_000, 24_000, 0),
 ]
 
-_PAIRS = [(1, 2), (3, 4), (6, 7), (10, 11), (12, 13), (15, 16)]
+_PAIRS = [(1, 2), (3, 4), (6, 7), (10, 11), (15, 16)]
 _PA_IDS = [r[0] for r in _RECORDS if r[2] == PA]
 
 _FEDERAL = ["fiitax", "v18", "v19", "v26", "v27", "v28"]

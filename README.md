@@ -144,6 +144,13 @@ policyengine-taxsim taxsim your_input_file.csv
 policyengine-taxsim taxsim input.csv --output taxsim_results.csv
 ```
 
+The package bundles a `taxsimtest` executable for Linux, macOS and Windows.
+Today they are NBER's builds. They can also come from the
+[PolicyEngine/taxsim](https://github.com/PolicyEngine/taxsim) Fortran source.
+[`resources/taxsimtest/README.md`](resources/taxsimtest/README.md) describes
+both sources, the `scripts/update_taxsim_binaries.py` update script, and the
+checks to run after an update.
+
 ### Comparison Analysis
 
 Run comprehensive side-by-side comparisons between PolicyEngine and TAXSIM:
@@ -456,7 +463,7 @@ present in 2000-2023" and said he believed he had corrected it. The tax itself
 applies from 2013. NBER's taxsimtest documentation ("Output Results") still
 lists it in the `fiitax` definition.
 
-The bundled macOS and Linux `taxsimtest` binaries (build cd2026110117, October
+The bundled macOS and Linux `taxsimtest` binaries (build cd2026110817, November
 2026) have that correction: their `fiitax` excludes the tax in every year. The
 bundled Windows binary (cd2026081318) and the August macOS/Linux build
 (cd2026081819) still include it for 2013-2023, so their `fiitax` is higher than

@@ -26,6 +26,14 @@ export default function DashboardContent() {
   const [selectedState, setSelectedState] = useState(null);
   const [toleranceMode, setToleranceMode] = useState(TOLERANCE_MODES.RELATIVE);
 
+  const changeYear = (year) => {
+    const states = allYearData[year]?.summary?.stateBreakdown;
+    if (selectedState && !states?.some(row => row.state === selectedState)) {
+      setSelectedState(null);
+    }
+    setSelectedYear(year);
+  };
+
   if (loading) {
     return (
       <LoadingSpinner
@@ -43,7 +51,7 @@ export default function DashboardContent() {
     return (
       <ErrorMessage
         error={`No data available for year ${selectedYear}`}
-        retry={() => setSelectedYear(2023)}
+        retry={() => changeYear(2023)}
       />
     );
   }
@@ -93,7 +101,7 @@ export default function DashboardContent() {
         <div className="max-w-7xl mx-auto px-6 py-3.5 flex flex-wrap items-center gap-3">
           <YearTabs
             selectedYear={selectedYear}
-            onYearChange={setSelectedYear}
+            onYearChange={changeYear}
             availableYears={availableYears}
           />
 
@@ -153,7 +161,7 @@ export default function DashboardContent() {
             <a
               href={fullDataUrl(selectedYear)}
               className="inline-flex items-center px-3 py-1.5 rounded-md bg-primary-600 text-white font-semibold text-[13px] hover:bg-primary-700 transition"
-              title={`Download the complete ${selectedYear} comparison (all 111,347 records) — ~110MB`}
+              title={`Download the complete ${selectedYear} comparison (all 111,347 records), a gzip-compressed CSV of ~18MB`}
             >
               <IconDatabaseExport size={15} className="mr-1.5" />
               Full {selectedYear} data

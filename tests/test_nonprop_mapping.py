@@ -84,10 +84,11 @@ MFJ = dict(mstat=2, page=40, sage=40, pwages=30_000, swages=20_000)
 
 # (taxsimid, SOI state, year, filer, nonprop, TAXSIM v10, fiitax, siitax)
 TAXSIM_RECORDS = [
-    # California: both signs flow into federal and state AGI.
-    (25, 5, 2021, SINGLE, 0, 50_000, 2895.00, 1350.31),
-    (26, 5, 2021, SINGLE, 10_000, 60_000, 4787.50, 2086.10),
-    (27, 5, 2021, SINGLE, -5_000, 45_000, 2295.00, 1050.31),
+    # California: both signs flow into federal and state AGI. siitax from
+    # cd2026120313 (cd2026110817 gave $0.72-$1.27 more; PE agrees with the new).
+    (25, 5, 2021, SINGLE, 0, 50_000, 2895.00, 1349.59),
+    (26, 5, 2021, SINGLE, 10_000, 60_000, 4787.50, 2084.83),
+    (27, 5, 2021, SINGLE, -5_000, 45_000, 2295.00, 1049.59),
     (1249, 5, 2025, SINGLE, 0, 50_000, 3871.50, 1039.53),
     (1250, 5, 2025, SINGLE, 10_000, 60_000, 5071.50, 1639.53),
     (1251, 5, 2025, SINGLE, -5_000, 45_000, 3271.50, 782.69),

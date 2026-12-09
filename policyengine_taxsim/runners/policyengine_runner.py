@@ -48,6 +48,24 @@ from ..core.scorp import validate_scorp_treatment
 from ..core.scorp_reform import scorp_tax_benefit_system
 from policyengine_core.data import Dataset
 
+# PolicyEngine-US routes each variable calculation through several wrapper
+# calls, so one record's computation can reach about 950 Python frames
+# (policyengine-us 2.181, a 2025 record with idtl=2 in a chunked run). That is
+# just under Python's default limit of 1,000, so a caller with a deeper stack
+# (pytest, Jupyter, R through reticulate) gets a RecursionError. run() raises
+# the limit to at least this value and restores it afterwards.
+MIN_RECURSION_LIMIT = 3000
+
+
+@contextlib.contextmanager
+def _recursion_limit_at_least(limit):
+    previous = sys.getrecursionlimit()
+    sys.setrecursionlimit(max(previous, limit))
+    try:
+        yield
+    finally:
+        sys.setrecursionlimit(previous)
+
 
 # Means-tested transfers that PE imputes but TAXSIM has no input column for.
 # They must be forced to 0 (via set_input, after the sim is built — the
@@ -1361,7 +1379,7 @@ class PolicyEngineRunner(BaseTaxRunner):
         """Build a Microsimulation from the chunk dataset and apply all
         emulator overrides (student status, SALT, QBID W-2 wages, rental QBID
         gate, MN CRP, imputed-transfer zeroing, MD local tax zeroing, ME rent
-        utilities, NY separate payments).
+        utilities, NY separate payments, ACA take-up).
 
         ``zero_salt`` zeroes the federal deduction for state and local income
         or sales tax for every record in the chunk: state-0 records and
@@ -1484,6 +1502,24 @@ class PolicyEngineRunner(BaseTaxRunner):
                                 else year
                             ),
                         )
+
+        # TAXSIM has no health coverage input, so no record buys marketplace
+        # coverage. PE-US's ACA take-up defaults to True and assigns a premium
+        # tax credit to every eligible tax unit; Oregon's federal tax liability
+        # subtraction nets it out (PE-US #10093). Turn take-up off for every
+        # record. Mirrors input_mapper.add_additional_units.
+        var = "takes_up_aca_if_eligible"
+        if var in sim.tax_benefit_system.variables:
+            n_units = sim.get_variable_population(var).count
+            for year in sorted(set(chunk_df["year"].unique())):
+                _pin_input(
+                    sim,
+                    variable_name=var,
+                    value=np.zeros(n_units, dtype=bool),
+                    period=str(
+                        int(year) if isinstance(year, (float, np.floating)) else year
+                    ),
+                )
 
         # PE imputes means-tested transfers (SSI, SNAP, TANF, WIC, and
         # state SSI supplements) from the microsimulation's low-income
@@ -1744,7 +1780,8 @@ class PolicyEngineRunner(BaseTaxRunner):
         state-0 records spread through every chunk costs about twice the
         simulation work.
         """
-        return self._run_once(show_progress, on_progress)
+        with _recursion_limit_at_least(MIN_RECURSION_LIMIT):
+            return self._run_once(show_progress, on_progress)
 
     def _is_year_restricted_variable(self, variable_name: str, year: int) -> bool:
         """
@@ -2208,7 +2245,7 @@ class PolicyEngineRunner(BaseTaxRunner):
             # fica and tfica, not fiitax (taxsim #416, #1225), so it is
             # reported in tfica, fica and `addmed` in every year. taxsimtest
             # builds from cd2026100817 (the bundled macOS/Linux
-            # cd2026110117 among them) have the correction reported on
+            # cd2026110817 among them) have the correction reported on
             # #1225; the Windows cd2026081318 still adds it to 2013-2023
             # fiitax, which is not copied
             # (tests/test_addmed_excluded_from_fiitax.py).
