@@ -34,6 +34,11 @@ STATES = "AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI M
 # with PolicyEngine. Agreed with Dan Feenberg in #716 and #1068; the census audit
 # uses the same options.
 TAXSIM_OPTIONS = {"opt1": 30, "opt1v": 1}
+# Option 30 also sets TAXSIM's state-tax iteration count to 1 (extnd(91)=1 in
+# taxsim.for), so TAXSIM deducts no state income tax on the federal or state
+# return. PolicyEngine drops the same term with disable_salt, as the census
+# audit does (#160).
+DISABLE_SALT = True
 INPUT_COLUMNS = (
     "taxsimid year state mstat page sage depx pwages psemp swages ssemp dividends intrec stcg ltcg otherprop nonprop pensions gssi pui sui transfers rentpaid proptax otheritem childcare mortgage scorp idtl "
     + " ".join(f"age{i}" for i in range(1, 12))
@@ -204,7 +209,7 @@ def worker(input_path, output_path, scorp_treatment="passive", taxsim_outputs=No
         pe_input,
         logs=False,
         assume_w2_wages=True,
-        disable_salt=False,
+        disable_salt=DISABLE_SALT,
         scorp_treatment=scorp_treatment,
     ).run(show_progress=False)
     for name, result in [("PolicyEngine", pe), ("TAXSIM", ts)]:
@@ -712,7 +717,7 @@ def main():
         "spmCalculatorVersion": importlib.metadata.version("spm-calculator"),
         "peakWorkerRssMiB": peak,
         "assumeW2Wages": True,
-        "disableSalt": False,
+        "disableSalt": DISABLE_SALT,
         "policyengineOutputDetail": 5,
         "taxsimBinarySha256": digest(ROOT / "resources/taxsimtest/taxsimtest-linux.exe")
         if (ROOT / "resources/taxsimtest/taxsimtest-linux.exe").exists()
