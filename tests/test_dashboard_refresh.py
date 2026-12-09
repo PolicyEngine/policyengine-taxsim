@@ -106,13 +106,20 @@ class SourceTests(unittest.TestCase):
                 "sourceSha256": "abc",
                 "year": 2023,
                 "limit": 0,
+                "taxsimOptions": refresh.TAXSIM_OPTIONS,
             }
             provenance = {**identity, "outputSha256": refresh.digest(path)}
             path.with_name("taxsim_2023.json").write_text(json.dumps(provenance))
             self.assertEqual(
                 refresh.taxsim_outputs_provenance(path, identity), provenance
             )
-            for key, value in (("year", 2024), ("sourceSha256", "x"), ("limit", 100)):
+            for key, value in (
+                ("year", 2024),
+                ("sourceSha256", "x"),
+                ("limit", 100),
+                # Outputs made with other TAXSIM options (#716, #1068).
+                ("taxsimOptions", {}),
+            ):
                 with self.assertRaises(ValueError):
                     refresh.taxsim_outputs_provenance(path, {**identity, key: value})
             # Outputs changed after their provenance was written.
