@@ -341,7 +341,7 @@ def policyengine(
 @click.option("--sample", type=int, help="Sample N records from input")
 @click.option(
     "--taxsim-path",
-    type=click.Path(exists=True),
+    type=click.Path(exists=True, readable=False),
     help="Custom path to TAXSIM executable",
 )
 def taxsim(input_file, output, sample, taxsim_path):

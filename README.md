@@ -139,6 +139,9 @@ policyengine-taxsim taxsim your_input_file.csv
 | `--sample N` | Sample N records from input |
 | `--taxsim-path` | Custom path to TAXSIM executable |
 
+On Linux and macOS, executable scripts passed to `--taxsim-path` must start
+with a shebang such as `#!/bin/sh`.
+
 **Example:**
 ```bash
 policyengine-taxsim taxsim input.csv --output taxsim_results.csv
