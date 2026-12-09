@@ -1,3 +1,10 @@
+## [3.4.1] - 2026-12-09
+
+### Changed
+
+- Publish the December 8 dashboard comparison: TAXSIM cd2026120313 (v2026.12.08) and policyengine-us 2.184.2 for 2021-2025.
+
+
 ## [3.4.0] - 2026-12-08
 
 ### Added
