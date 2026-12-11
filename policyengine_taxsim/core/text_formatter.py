@@ -80,36 +80,40 @@ def _input_data_section(input_row: Mapping, state_label: str) -> list:
     return lines
 
 
-def _grouped_output_sections(result_row: Mapping, year, state: int) -> list:
-    """Render the post-Input sections (Basic Output, Marginal Rates,
-    Federal/State Tax Calc, etc.) by reading variable values straight
-    from the Microsim result row using the same YAML metadata the
-    legacy renderer uses."""
-    pe_to_taxsim = load_variable_mappings()["policyengine_to_taxsim"]
-
+def full_text_groups(mappings, year: int):
+    """Yield each report section and its configured output labels in order."""
     groups = {}
     group_orders = {}
-    for var_name, var_info in pe_to_taxsim.items():
+    for var_name, var_info in mappings.items():
         if not (
             "full_text_group" in var_info
             and "text_description" in var_info
             and var_info.get("implemented") is True
-            and any(item.get("full_text", 0) == 5 for item in var_info.get("idtl", []))
+            and year in var_info.get("full_text_years", (year,))
+            and any(item.get("full_text") == 5 for item in var_info.get("idtl", []))
         ):
             continue
-        group = var_info["full_text_group"]
-        group_orders[group] = var_info.get("group_order", 999)
-        groups.setdefault(group, []).append(
-            (var_info["text_description"], var_name, var_info)
-        )
+        placements = [var_info]
+        if "full_text_alias" in var_info:
+            placements.append(var_info["full_text_alias"])
+        for placement in placements:
+            group = placement["full_text_group"]
+            group_orders[group] = placement.get("group_order", 999)
+            groups.setdefault(group, []).append(
+                (placement["text_description"], var_name, var_info)
+            )
 
+    for group in sorted(groups, key=group_orders.__getitem__):
+        yield group, sorted(groups[group], key=lambda item: item[0])
+
+
+def _grouped_output_sections(result_row: Mapping, year: int, state: int) -> list:
+    """Render the configured output sections using the Microsim result row."""
+    pe_to_taxsim = load_variable_mappings()["policyengine_to_taxsim"]
     lines = []
-    for group_name in sorted(groups, key=lambda g: group_orders[g]):
-        variables = groups[group_name]
-        if not variables:
-            continue
+    for group_name, variables in full_text_groups(pe_to_taxsim, year):
         lines.append(f"{' ' * _GROUP_MARGIN}{group_name}:")
-        for desc, var_name, _info in sorted(variables, key=lambda x: x[0]):
+        for desc, var_name, _info in variables:
             if var_name == "taxsimid":
                 value = result_row.get("taxsimid", 0)
             elif var_name == "year":
