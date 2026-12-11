@@ -1,3 +1,4 @@
+from decimal import Decimal
 import pandas as pd
 import numpy as np
 from pathlib import Path
@@ -18,12 +19,9 @@ class ComparisonConfig:
     state_tax_col: str = "siitax"
     federal_tolerance: float = 15.0  # $15 absolute tolerance
     state_tolerance: float = 15.0  # $15 absolute tolerance
-    # Optional income-scaled tolerance: a record matches if the tax difference
-    # is within max(absolute_tolerance, relative_tolerance * |AGI|). This avoids
-    # flagging negligible differences on extreme-magnitude records (e.g. large
-    # S-corp income/losses), where PE and TAXSIM agree to a tiny fraction of
-    # income but exceed a flat $15. Default 0.0 preserves the absolute-only
-    # behavior. `agi_col` is the column used for scaling (federal AGI, v10).
+    # Optional income-scaled tolerance: a row matches within the larger of the
+    # absolute tolerance and relative_tolerance times the largest available |AGI|
+    # for the pair. Default 0.0 uses absolute tolerance. v10 is federal AGI.
     relative_tolerance: float = 0.0
     agi_col: str = "v10"
     # Score state tax net of one-time rebates: compare siitax + srebate on
@@ -92,18 +90,6 @@ class TaxComparator:
             self.config.id_col
         ).reset_index(drop=True)
 
-        # Handle duplicate taxsimids in TAXSIM results by keeping only the first occurrence
-        # This can happen when TAXSIM outputs multiple records per household
-        if self.taxsim_results[self.config.id_col].duplicated().any():
-            initial_count = len(self.taxsim_results)
-            self.taxsim_results = self.taxsim_results.drop_duplicates(
-                subset=[self.config.id_col], keep="first"
-            ).reset_index(drop=True)
-            removed_duplicates = initial_count - len(self.taxsim_results)
-            print(
-                f"Warning: Removed {removed_duplicates} duplicate TAXSIM records, keeping first occurrence of each {self.config.id_col}"
-            )
-
         # Ensure both datasets contain the same taxsimids
         taxsim_ids = set(self.taxsim_results[self.config.id_col])
         pe_ids = set(self.policyengine_results[self.config.id_col])
@@ -129,6 +115,16 @@ class TaxComparator:
             self.policyengine_results[self.config.id_col].isin(common_ids)
         ].reset_index(drop=True)
 
+        for name, results in (
+            ("TAXSIM", self.taxsim_results),
+            ("PolicyEngine", self.policyengine_results),
+        ):
+            if results[self.config.id_col].duplicated().any():
+                raise ValueError(
+                    f"Duplicate {self.config.id_col} values in {name} results for shared IDs. "
+                    "Use a unique ID for each row before comparing."
+                )
+
         print(f"Comparing {len(common_ids)} records present in both datasets")
 
         # Convert numeric columns to float
@@ -143,40 +139,82 @@ class TaxComparator:
         """Compare a specific tax column between datasets"""
         mismatches = []
 
-        if (
-            col_name not in self.taxsim_results.columns
-            or col_name not in self.policyengine_results.columns
-        ):
-            # Return empty results if column doesn't exist
-            return np.array([]), mismatches
+        taxsim_values = self.taxsim_results.get(col_name)
+        pe_values = self.policyengine_results.get(col_name)
+        missing_column = taxsim_values is None or pe_values is None
+        if taxsim_values is None:
+            taxsim_values = pd.Series(np.nan, index=self.taxsim_results.index)
+        if pe_values is None:
+            pe_values = pd.Series(np.nan, index=self.policyengine_results.index)
+        taxsim_values = pd.to_numeric(taxsim_values)
+        pe_values = pd.to_numeric(pe_values)
 
-        # Effective per-record tolerance: absolute, optionally raised to an
-        # income-scaled floor (relative_tolerance * |AGI|) so negligible
-        # differences at extreme income magnitudes are not flagged.
-        eff_tol = tolerance
-        rel = getattr(self.config, "relative_tolerance", 0.0) or 0.0
-        if rel > 0 and self.config.agi_col in self.taxsim_results.columns:
-            agi = self.taxsim_results[self.config.agi_col].abs().fillna(0)
-            eff_tol = np.maximum(tolerance, rel * agi.to_numpy())
-
-        # Values to compare. For the state column with net_of_rebates, score
-        # siitax + srebate on each side so TAXSIM's payout-year rebate
-        # convention and PE's liability-year convention cancel out.
-        taxsim_values = self.taxsim_results[col_name]
-        pe_values = self.policyengine_results[col_name]
-        if tax_type == "state" and getattr(self.config, "net_of_rebates", False):
-            taxsim_values = taxsim_values + self._rebate_values(self.taxsim_results)
-            pe_values = pe_values + self._rebate_values(self.policyengine_results)
-
-        # Compare with tolerance. np.isclose applies atol elementwise when atol
-        # is an array, giving the per-record income-scaled tolerance.
-        matches = np.isclose(
-            taxsim_values,
-            pe_values,
-            atol=eff_tol,
-            rtol=0.0,
-            equal_nan=True,
+        net_of_rebates = tax_type == "state" and getattr(
+            self.config, "net_of_rebates", False
         )
+        taxsim_cents = self._tax_cents(
+            taxsim_values, self.taxsim_results, net_of_rebates
+        )
+        pe_cents = self._tax_cents(pe_values, self.policyengine_results, net_of_rebates)
+        if net_of_rebates:
+            taxsim_values = taxsim_cents / 100
+            pe_values = pe_cents / 100
+
+        # Subtract in cents before comparing to the dollar tolerance.
+        cent_pairs = np.isfinite(taxsim_cents) & np.isfinite(pe_cents)
+        cent_differences = (taxsim_cents - pe_cents) / 100
+
+        if missing_column:
+            # A missing column supplies no observations to compare.
+            matches = np.zeros(len(taxsim_values), dtype=bool)
+        else:
+            # Use the largest available absolute AGI so swapping engines
+            # preserves the effective tolerance.
+            eff_tol = tolerance
+            max_agi = None
+            rel = float(getattr(self.config, "relative_tolerance", 0.0) or 0.0)
+            if rel > 0:
+                for results in (self.taxsim_results, self.policyengine_results):
+                    if self.config.agi_col in results.columns:
+                        reported_agi = pd.to_numeric(
+                            results[self.config.agi_col], errors="coerce"
+                        )
+                        agi_cents = self._reported_cents(reported_agi)
+                        agi = (agi_cents / 100).fillna(reported_agi).abs().fillna(0)
+                        agi = agi.to_numpy()
+                        max_agi = agi if max_agi is None else np.maximum(max_agi, agi)
+                if max_agi is not None:
+                    scaled_tolerance = rel * max_agi
+                    eff_tol = np.maximum(tolerance, scaled_tolerance)
+
+            # Leave non-finite and sub-cent pairs to the ordinary comparison.
+            matches = np.isclose(
+                np.where(cent_pairs, cent_differences, taxsim_values),
+                np.where(cent_pairs, 0.0, pe_values),
+                atol=eff_tol,
+                rtol=0.0,
+                equal_nan=True,
+            )
+
+            if max_agi is not None:
+                # Float multiplication can move a cent-valued cutoff either way.
+                # Recheck nearby cases without relaxing the configured tolerance.
+                absolute_difference = cent_differences.abs()
+                near_relative_cutoff = (
+                    cent_pairs
+                    & (absolute_difference > tolerance)
+                    & np.isfinite(scaled_tolerance)
+                    & np.isclose(
+                        absolute_difference,
+                        scaled_tolerance,
+                        rtol=4 * np.finfo(float).eps,
+                        atol=0.0,
+                    )
+                )
+                relative_cents = Decimal(str(rel)) * 100
+                for i in np.flatnonzero(near_relative_cutoff):
+                    difference = abs(int(taxsim_cents.iat[i]) - int(pe_cents.iat[i]))
+                    matches[i] = difference <= relative_cents * Decimal(str(max_agi[i]))
 
         # Collect mismatches
         for i, is_match in enumerate(matches):
@@ -185,11 +223,15 @@ class TaxComparator:
                 pe_val = pe_values.iloc[i]
 
                 mismatch = MismatchRecord(
-                    taxsimid=self.taxsim_results.iloc[i][self.config.id_col],
+                    taxsimid=self.taxsim_results[self.config.id_col].iat[i],
                     tax_type=tax_type,
                     taxsim_value=taxsim_val,
                     policyengine_value=pe_val,
-                    difference=taxsim_val - pe_val,
+                    difference=(
+                        cent_differences.iat[i]
+                        if cent_pairs.iat[i]
+                        else taxsim_val - pe_val
+                    ),
                 )
 
                 # Add state info for both federal and state tax mismatches
@@ -199,6 +241,24 @@ class TaxComparator:
                 mismatches.append(mismatch)
 
         return matches, mismatches
+
+    def _tax_cents(
+        self, tax_values: pd.Series, df: pd.DataFrame, net_of_rebates: bool
+    ) -> pd.Series:
+        """Return cents where the comparison uses cent precision."""
+        if net_of_rebates:
+            dollars = tax_values.astype(float) + self._rebate_values(df)
+            return (dollars * 100).round()
+        return self._reported_cents(tax_values)
+
+    @staticmethod
+    def _reported_cents(values: pd.Series) -> pd.Series:
+        """Recover cent amounts that round-trip through their reported dtype."""
+        cents = (values.astype(float) * 100).round()
+        reconstructed = cents / 100
+        if pd.api.types.is_float_dtype(values.dtype):
+            reconstructed = reconstructed.astype(values.dtype)
+        return cents.where(reconstructed.eq(values))
 
     def _rebate_values(self, df: pd.DataFrame) -> pd.Series:
         """One-time rebate column as a numeric Series (missing/NaN -> 0)."""
