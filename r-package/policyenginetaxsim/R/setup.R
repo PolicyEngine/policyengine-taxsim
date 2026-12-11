@@ -1,7 +1,7 @@
 # Python version constraint matching policyengine-us requirements.
-# policyengine-us requires Python >=3.10,<3.14 (as of Feb 2026).
-# Without this, setup_policyengine() fails on machines with only Python 3.14+.
-.PE_PYTHON_VERSION <- ">=3.10,<3.14"
+# policyengine-taxsim requires Python >=3.11, and policyengine-us supports
+# Python >=3.11,<3.15.
+.PE_PYTHON_VERSION <- ">=3.11,<3.15"
 
 #' Set up PolicyEngine Python environment
 #'
@@ -14,7 +14,7 @@
 #' @param force If TRUE, will reinstall even if environment already exists.
 #'   Default is FALSE.
 #' @param policyengine_us_version Optional. Pin policyengine-us to a specific
-#'   version (e.g., "1.555.0"). If NULL (default), uses whatever version pip
+#'   version (e.g., "2.25.2"). If NULL (default), uses whatever version pip
 #'   resolves. Use this for reproducible results across model runs.
 #'
 #' @return Invisibly returns TRUE if setup was successful.
@@ -28,7 +28,7 @@
 #' setup_policyengine(force = TRUE)
 #'
 #' # Pin to a specific policyengine-us version for reproducibility
-#' setup_policyengine(force = TRUE, policyengine_us_version = "1.555.0")
+#' setup_policyengine(force = TRUE, policyengine_us_version = "2.25.2")
 #' }
 #'
 #' @export
@@ -42,7 +42,7 @@ setup_policyengine <- function(envname = "policyengine-taxsim", force = FALSE,
   }
 
   # Step 1: Ensure a compatible Python is available
-  # policyengine-us requires Python >=3.10,<3.14
+  # policyengine-taxsim requires Python >=3.11; see .PE_PYTHON_VERSION
   message("Checking for compatible Python installation (requires ", .PE_PYTHON_VERSION, ")...")
 
   # Check if a compatible Python exists among available starters

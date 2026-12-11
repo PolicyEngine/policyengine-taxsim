@@ -1,5 +1,7 @@
 import { useMemo } from 'react';
-import { STATE_TO_FIPS, OUTPUT_VARIABLES, INPUT_FIELDS, MISMATCH_TOLERANCE } from '../constants';
+import { OUTPUT_VARIABLES, INPUT_FIELDS, MISMATCH_TOLERANCE } from '../constants';
+import { getRowStateName, getStateName } from '../utils/dataLoader';
+import { filterHouseholds, sortHouseholds } from '../utils/dataProcessing';
 import { cleanId } from '../utils/formatters';
 
 export const useHouseholdData = (data, selectedState, householdFilters) => {
@@ -9,30 +11,13 @@ export const useHouseholdData = (data, selectedState, householdFilters) => {
     }
 
     const { taxsimResults, policyengineResults, federalMismatches, stateMismatches } = data;
-    const fipsCode = STATE_TO_FIPS[selectedState];
-    
-    // Filter by FIPS code (numeric) or original state value
-    // Using == for numeric comparison as state can be string or number
-    const filteredTaxsim = taxsimResults.filter(item => 
-      // eslint-disable-next-line eqeqeq
-      item.state == fipsCode || item.state === selectedState
-    );
-    
-    const filteredPE = policyengineResults.filter(item => 
-      // eslint-disable-next-line eqeqeq
-      item.state == fipsCode || item.state === selectedState
-    );
-
-    // Filter mismatch data for the selected state to get input variables
-    const filteredFederalMismatches = federalMismatches?.filter(item => 
-      // eslint-disable-next-line eqeqeq
-      item.state == fipsCode || item.state === selectedState
-    ) || [];
-    
-    const filteredStateMismatches = stateMismatches?.filter(item => 
-      // eslint-disable-next-line eqeqeq
-      item.state == fipsCode || item.state === selectedState
-    ) || [];
+    const stateName = getStateName(selectedState);
+    const isSelectedState = (row) => getRowStateName(row) === stateName;
+    const filteredTaxsim = taxsimResults.filter(isSelectedState);
+    const selectedIds = new Set(filteredTaxsim.map(row => cleanId(row.taxsimid)));
+    const filteredPE = policyengineResults.filter(row => selectedIds.has(cleanId(row.taxsimid)));
+    const filteredFederalMismatches = federalMismatches?.filter(isSelectedState) || [];
+    const filteredStateMismatches = stateMismatches?.filter(isSelectedState) || [];
 
     // Create a combined mismatch lookup for input data
     const mismatchInputData = new Map();
@@ -135,40 +120,7 @@ export const useHouseholdData = (data, selectedState, householdFilters) => {
       }
     });
 
-    // Apply household filters - show household if ANY of the selected criteria match
-    let filteredHouseholds = households.filter(household => {
-      const showMatch = householdFilters.showMatches && !household.hasMismatches;
-      const showFederalMismatch = householdFilters.showFederalMismatches && household.hasFederalMismatch;
-      const showStateMismatch = householdFilters.showStateMismatches && household.hasStateMismatch;
-      
-      return showMatch || showFederalMismatch || showStateMismatch;
-    });
-
-    // Sort households
-    filteredHouseholds.sort((a, b) => {
-      let aVal, bVal;
-      
-      switch (householdFilters.sortBy) {
-        case 'taxsimid':
-          aVal = parseFloat(cleanId(a.taxsimid));
-          bVal = parseFloat(cleanId(b.taxsimid));
-          break;
-        case 'mismatches':
-          aVal = a.totalMismatchAmount;
-          bVal = b.totalMismatchAmount;
-          break;
-        default:
-          aVal = a[householdFilters.sortBy];
-          bVal = b[householdFilters.sortBy];
-      }
-      
-      if (householdFilters.sortOrder === 'asc') {
-        return aVal > bVal ? 1 : -1;
-      } else {
-        return aVal < bVal ? 1 : -1;
-      }
-    });
-
-    return filteredHouseholds;
+    const filteredHouseholds = filterHouseholds(households, householdFilters);
+    return sortHouseholds(filteredHouseholds, householdFilters.sortBy, householdFilters.sortOrder);
   }, [data, selectedState, householdFilters]);
 };

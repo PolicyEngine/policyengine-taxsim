@@ -39,31 +39,32 @@ const parseComparisonReport = (text) => {
   
   // Extract federal match data - look for the first "Matches:" line
   const federalMatchLine = lines.find(line => line.includes('Matches:') && line.includes('(') && line.includes('%'));
-  const federalMatches = federalMatchLine ? parseInt(federalMatchLine.split('(')[1].split('%')[0]) : 0;
+  const federalMatches = federalMatchLine ? parseFloat(federalMatchLine.split('(')[1].split('%')[0]) : 0;
   
   // Extract state match data - look for the second "Matches:" line by filtering out the first one
   const allMatchLines = lines.filter(line => line.includes('Matches:') && line.includes('(') && line.includes('%'));
   const stateMatchLine = allMatchLines.length > 1 ? allMatchLines[1] : null;
-  const stateMatches = stateMatchLine ? parseInt(stateMatchLine.split('(')[1].split('%')[0]) : 0;
+  const stateMatches = stateMatchLine ? parseFloat(stateMatchLine.split('(')[1].split('%')[0]) : 0;
   
   // Parse state breakdown
   const stateBreakdown = [];
-  const stateDataStartIndex = lines.findIndex(line => line.includes('State  Households'));
+  const stateDataStartIndex = lines.findIndex(line => /^State\s+Households\b/.test(line));
   
   if (stateDataStartIndex > -1) {
     for (let i = stateDataStartIndex + 2; i < lines.length; i++) {
       const line = lines[i].trim();
       if (!line || line.includes('=====')) break;
       
-      const parts = line.split(/\s+/);
-      if (parts.length >= 6) {
+      const row = line.match(/^(.+?)\s+(\d+)\s+(\d+)\s+(\d+)\s+([\d.]+)\s*%\s+([\d.]+)\s*%$/);
+      if (row) {
+        const [, state, households, federalMatches, stateMatches, federalPct, statePct] = row;
         stateBreakdown.push({
-          state: parts[0],
-          households: parseInt(parts[1]) || 0,
-          federalMatches: parseInt(parts[2]) || 0,
-          stateMatches: parseInt(parts[3]) || 0,
-          federalPct: parseFloat(parts[4]) || 0,
-          statePct: parseFloat(parts[6]) || 0,
+          state,
+          households: Number(households),
+          federalMatches: Number(federalMatches),
+          stateMatches: Number(stateMatches),
+          federalPct: Number(federalPct),
+          statePct: Number(statePct),
         });
       }
     }
@@ -151,9 +152,11 @@ export const loadYearData = async (year) => {
     // the headline reflects the full population while only a small record
     // sample is loaded below for the drill-down browser.
     let summary = {};
+    let hasSummaryJson = false;
     try {
       const summaryJson = await loadTextData(`${baseUrl}/summary_${year}.json`);
       summary = JSON.parse(summaryJson);
+      hasSummaryJson = true;
     } catch (summaryError) {
       // Fall back to the legacy comparison report, else derive from the CSV.
       try {
@@ -193,7 +196,7 @@ export const loadYearData = async (year) => {
         // Successfully loaded consolidated results
         
         // If we don't have a summary report, extract basic stats from consolidated data
-        if (summary.totalRecords === 0 && taxsimResults.length > 0) {
+        if (!hasSummaryJson && summary.totalRecords === 0 && taxsimResults.length > 0) {
           // Index PolicyEngine rows by taxsimid for pairing with TAXSIM rows.
           const peByTaxsimid = new Map();
           policyengineResults.forEach((row) => {
@@ -214,8 +217,7 @@ export const loadYearData = async (year) => {
 
           // Group records by state
           taxsimResults.forEach(row => {
-            // Use state_code if available, otherwise fall back to converting numeric state
-            const state = row.state_code || getStateName(row.state);
+            const state = getRowStateName(row);
             if (!stateStats[state]) {
               stateStats[state] = {
                 households: 0,
@@ -316,11 +318,22 @@ export const loadYearData = async (year) => {
   }
 };
 
+const NO_STATE_LABEL = 'State not specified';
+
 export const getStateName = (stateCode) => {
-  if (typeof stateCode === 'string' && stateCode.length === 2) {
-    return stateCode;
-  }
-  return FIPS_TO_STATE[stateCode] || stateCode;
+  const soiCode = typeof stateCode === 'string' ? Number(stateCode) : stateCode;
+  if (soiCode == null || soiCode === 0 || Number.isNaN(stateCode)) return NO_STATE_LABEL;
+  if (Number.isNaN(soiCode) && /^[+-]?nan$/i.test(stateCode.trim())) return NO_STATE_LABEL;
+  return FIPS_TO_STATE[soiCode] || stateCode;
+};
+
+export const getRowStateName = (row) => {
+  const rawState = getStateName(row.state);
+  // Older exports could label explicit or blank state-0 inputs with the Texas proxy.
+  if (Object.hasOwn(row, 'state') && rawState === NO_STATE_LABEL) return rawState;
+  const { state_code: stateCode } = row;
+  const postalCode = typeof stateCode === 'string' ? stateCode.trim() : stateCode;
+  return postalCode ? getStateName(postalCode) : rawState;
 };
 
 // Utility function to clear cache if needed
