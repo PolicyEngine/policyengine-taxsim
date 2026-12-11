@@ -168,8 +168,11 @@ policyengine-taxsim compare your_input_file.csv
 | `--disable-salt` | Disable SALT deduction in PolicyEngine |
 | `--logs` | Generate PolicyEngine YAML test logs |
 | `--chunk-size N` | Records per PolicyEngine simulation (default 10,000) |
+| `--taxsim-path` | Run this TAXSIM executable instead of the bundled one |
 
 The comparison uses a $15 tolerance for both federal and state tax comparisons, which accounts for reasonable rounding differences.
+
+Each run prints the TAXSIM build it uses and the installed `policyengine-us` version. Each release of this package bundles one TAXSIM build (see `resources/taxsimtest/BUILD.json`). To pin both engines, install fixed versions, for example `pip install policyengine-taxsim==<version> policyengine-us==<version>`, or pass `--taxsim-path` to run a TAXSIM executable that you keep yourself.
 
 **Examples:**
 
