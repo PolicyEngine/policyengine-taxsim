@@ -74,6 +74,25 @@ def _resolve_scorp_treatment(value):
     )
 
 
+def _assume_w2_wages_option(fn):
+    return click.option(
+        "--assume-w2-wages",
+        is_flag=True,
+        default=False,
+        help=(
+            "Assume large W-2 wages for QBID so the section 199A W-2 wage "
+            "limit never binds (TAXSIM has no wage limit; default: off)"
+        ),
+    )(fn)
+
+
+def _resolve_assume_w2_wages(value):
+    ctx = click.get_current_context()
+    return bool(
+        value or (ctx.parent.params.get("assume_w2_wages") if ctx.parent else False)
+    )
+
+
 def _resolve_chunk_size(value):
     # A subcommand's own --chunk-size wins; otherwise it takes the one given
     # before the subcommand (`policyengine-taxsim --chunk-size N policyengine`).
@@ -188,11 +207,12 @@ def _emit_results(input_df, results_df, out_stream):
 @click.option(
     "--disable-salt", is_flag=True, default=False, help="Set SALT Deduction to 0"
 )
+@_assume_w2_wages_option
 @click.option("--sample", type=int, help="Sample N records from input")
 @_scorp_option
 @_chunk_size_option
 @click.pass_context
-def cli(ctx, logs, disable_salt, sample, scorp_treatment, chunk_size):
+def cli(ctx, logs, disable_salt, assume_w2_wages, sample, scorp_treatment, chunk_size):
     """PolicyEngine-TAXSIM: drop-in replacement for TAXSIM-35.
 
     Reads CSV from stdin and writes results to stdout, just like taxsim35:
@@ -206,6 +226,7 @@ def cli(ctx, logs, disable_salt, sample, scorp_treatment, chunk_size):
         ctx.ensure_object(dict)
         ctx.obj["logs"] = logs
         ctx.obj["disable_salt"] = disable_salt
+        ctx.obj["assume_w2_wages"] = assume_w2_wages
         ctx.obj["sample"] = sample
         return
 
@@ -234,6 +255,7 @@ def cli(ctx, logs, disable_salt, sample, scorp_treatment, chunk_size):
             df,
             logs=logs,
             disable_salt=disable_salt,
+            assume_w2_wages=assume_w2_wages,
             scorp_treatment=scorp_treatment,
             chunk_size=chunk_size,
         )
@@ -270,12 +292,7 @@ def cli(ctx, logs, disable_salt, sample, scorp_treatment, chunk_size):
 @click.option(
     "--disable-salt", is_flag=True, default=False, help="Set SALT Deduction to 0"
 )
-@click.option(
-    "--assume-w2-wages",
-    is_flag=True,
-    default=False,
-    help="Assume large W-2 wages for QBID (aligns with TAXSIM S-Corp handling)",
-)
+@_assume_w2_wages_option
 @click.option("--sample", type=int, help="Sample N records from input")
 @_scorp_option
 @_chunk_size_option
@@ -309,7 +326,7 @@ def policyengine(
             df,
             logs=logs,
             disable_salt=disable_salt,
-            assume_w2_wages=assume_w2_wages,
+            assume_w2_wages=_resolve_assume_w2_wages(assume_w2_wages),
             scorp_treatment=_resolve_scorp_treatment(scorp_treatment),
             chunk_size=_resolve_chunk_size(chunk_size),
         )
@@ -383,12 +400,7 @@ def taxsim(input_file, output, sample, taxsim_path):
     help="Disable SALT deduction in PolicyEngine",
 )
 @click.option("--logs", is_flag=True, help="Generate PolicyEngine YAML logs")
-@click.option(
-    "--assume-w2-wages",
-    is_flag=True,
-    default=False,
-    help="Assume large W-2 wages for QBID (aligns with TAXSIM S-Corp handling)",
-)
+@_assume_w2_wages_option
 @click.option(
     "--rel-tolerance",
     type=float,
@@ -477,7 +489,7 @@ def compare(
             df,
             logs=logs,
             disable_salt=disable_salt,
-            assume_w2_wages=assume_w2_wages,
+            assume_w2_wages=_resolve_assume_w2_wages(assume_w2_wages),
             scorp_treatment=_resolve_scorp_treatment(scorp_treatment),
             chunk_size=_resolve_chunk_size(chunk_size),
         )
