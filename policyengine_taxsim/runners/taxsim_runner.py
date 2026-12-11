@@ -6,7 +6,7 @@ import tempfile
 from pathlib import Path
 import pandas as pd
 from .base_runner import BaseTaxRunner
-from ..core.utils import convert_taxsim32_dependents
+from ..core.utils import convert_taxsim32_dependent_rows
 
 
 class TaxsimRunner(BaseTaxRunner):
@@ -170,12 +170,7 @@ class TaxsimRunner(BaseTaxRunner):
         """Format DataFrame for TAXSIM input requirements"""
         formatted_df = df.copy()
 
-        # Convert TAXSIM32 format to individual ages for each row
-        for idx, row in formatted_df.iterrows():
-            row_dict = row.to_dict()
-            converted_row = convert_taxsim32_dependents(row_dict)
-            for key, value in converted_row.items():
-                formatted_df.loc[idx, key] = value
+        convert_taxsim32_dependent_rows(formatted_df)
 
         # Ensure all columns exist with default values
         for col in self.ALL_COLUMNS:

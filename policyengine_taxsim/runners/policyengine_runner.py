@@ -19,7 +19,8 @@ from policyengine_taxsim.core.utils import (
     get_calculation_state_code,
     nonprop_parts,
     to_roundedup_number,
-    convert_taxsim32_dependents,
+    DEPENDENT_AGE_COLUMNS,
+    TAXSIM32_COUNT_COLUMNS,
     validate_state_number,
     NO_STATE,
 )
@@ -893,6 +894,8 @@ class TaxsimMicrosimDataset(Dataset):
             "page": 40,
             "sage": 40,
         }
+        if "depx" in df.columns:
+            df["depx"] = pd.to_numeric(df["depx"])
         for col, default_val in defaults.items():
             if col in df.columns:
                 df[col] = df[col].fillna(default_val)
@@ -905,30 +908,33 @@ class TaxsimMicrosimDataset(Dataset):
         else:
             df["year"] = 2021
 
-        # Vectorized TAXSIM32 dependent conversion (dep13/dep17/dep18 →
-        # age1..age11), mirroring convert_taxsim32_dependents: a row is
-        # converted when the caller supplied the TAXSIM-32 counts and gave
-        # that row no positive dependent age. Dependents beyond dep18 are
-        # adults (age 21), as in taxsimtest: the $500 credit for other
-        # dependents and head-of-household status, but no EITC or CTC.
+        # Like the scalar converter, infer ages from counts only on rows
+        # with a nonmissing count and no positive age.
         supplied = set(df.columns if supplied_columns is None else supplied_columns)
-        if supplied & {"dep13", "dep17", "dep18"}:
-            supplied_ages = [
-                f"age{i}"
-                for i in range(1, 12)
-                if f"age{i}" in supplied and f"age{i}" in df.columns
-            ]
+        supplied_ages = [col for col in DEPENDENT_AGE_COLUMNS if col in supplied]
+        for col in supplied_ages:
+            df[col] = pd.to_numeric(df[col])
+        supplied_counts = [col for col in TAXSIM32_COUNT_COLUMNS if col in supplied]
+        if supplied_counts:
+            counts = df[supplied_counts].replace("", np.nan)
+            convert = counts.notna().any(axis=1).to_numpy()
             if supplied_ages:
-                convert = ~(df[supplied_ages].fillna(0) > 0).any(axis=1).values
-            else:
-                convert = np.ones(len(df), dtype=bool)
+                has_positive_age = (df[supplied_ages].fillna(0) > 0).any(axis=1)
+                convert = convert & ~has_positive_age.to_numpy()
 
-            def count(col):
-                if col not in df.columns:
-                    return np.zeros(len(df), dtype=int)
-                return df[col].fillna(0).astype(int).values
+            def count(col, previous):
+                if col not in counts:
+                    return previous
+                return (
+                    pd.to_numeric(counts[col].where(convert))
+                    .fillna(previous)
+                    .astype(int)
+                )
 
-            dep13, dep17, dep18 = count("dep13"), count("dep17"), count("dep18")
+            # A missing cumulative count must include the narrower band.
+            dep13 = count("dep13", 0)
+            dep17 = count("dep17", dep13)
+            dep18 = count("dep18", dep17)
             depx = df["depx"].astype(int).values
 
             # The counts are cumulative; turn them into the last dependent
@@ -939,8 +945,7 @@ class TaxsimMicrosimDataset(Dataset):
             last_adult = last_17 + np.maximum(depx - dep18, 0)
 
             df["depx"] = np.where(convert, np.maximum(depx, dep18), depx)
-            for slot in range(1, 12):
-                col = f"age{slot}"
+            for slot, col in enumerate(DEPENDENT_AGE_COLUMNS, start=1):
                 age = np.select(
                     [
                         slot <= last_under_13,
@@ -955,12 +960,12 @@ class TaxsimMicrosimDataset(Dataset):
                     df[col] = 0
                 df[col] = np.where(convert, age, df[col])
 
-        # Normalize ages: NaN or 0 → 10 for dependent age fields
-        for i in range(1, 12):
-            col = f"age{i}"
-            if col in df.columns:
-                df[col] = df[col].fillna(10)
-                df[col] = df[col].where(df[col] != 0, 10)
+        for col in DEPENDENT_AGE_COLUMNS:
+            if col not in df.columns:
+                df[col] = 10
+            else:
+                ages = df[col].fillna(10)
+                df[col] = ages.where(ages != 0, 10)
 
         return df
 

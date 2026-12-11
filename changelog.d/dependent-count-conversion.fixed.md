@@ -1,0 +1,1 @@
+Make single-record and batch TAXSIM-32 dependent conversion agree. Missing or zero ages allow count-based inference, a row whose counts are blank is no longer converted just because the input has count columns, and all eleven age slots receive consistent defaults.
