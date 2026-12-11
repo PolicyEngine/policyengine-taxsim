@@ -36,8 +36,9 @@ export const TOLERANCE_MODES = {
   ABSOLUTE: 'absolute',
   RELATIVE: 'relative',
   // Relative tolerance, with one-time state rebates netted out of siitax on
-  // both sides (srebate column) — removes the TAXSIM payout-year vs
-  // PolicyEngine liability-year rebate timing convention from the metric.
+  // both sides (srebate column). TAXSIM runs with option 30, so both sides
+  // book a rebate in the income year that determines it; this mode removes
+  // differences in which rebates each side reports from the metric.
   RELATIVE_NET: 'relative_net',
 };
 
@@ -152,7 +153,7 @@ export const OUTPUT_VARIABLES = [
 
   // Additional State Results (moved to be with other state variables)
   { code: 'staxbc', name: 'State tax before credits', policyengine: 'taxsim_staxbc' },
-  { code: 'srebate', name: 'State income tax rebates (shown only in year paid even if eligibility depends on prior year)', policyengine: 'state_rebates' },
+  { code: 'srebate', name: 'State income tax rebates (shown in the income year that determines eligibility, not the year paid)', policyengine: 'state_rebates' },
   { code: 'senergy', name: 'State energy/fuel tax credits', policyengine: 'state_energy_credits' },
   { code: 'sctc', name: 'State child tax credit', policyengine: 'taxsim_sctc' },
   { code: 'sptcr', name: 'State property tax credit', policyengine: 'state_property_tax_credit' },
