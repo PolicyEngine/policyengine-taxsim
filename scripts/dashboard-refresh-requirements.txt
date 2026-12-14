@@ -145,11 +145,11 @@ plotly==5.24.1
     # via policyengine-core
 pluggy==1.6.0
     # via pytest
-policyengine-core==3.32.6
+policyengine-core==3.43.0
     # via
     #   -r scripts/dashboard-refresh.in
     #   policyengine-us
-policyengine-us==2.6.17
+policyengine-us==2.184.2
     # via
     #   -r scripts/dashboard-refresh.in
     #   policyengine-taxsim (pyproject.toml)
@@ -197,7 +197,7 @@ six==1.17.0
     # via python-dateutil
 sortedcontainers==2.4.0
     # via policyengine-core
-spm-calculator==1.0.0.post1
+spm-calculator==1.1.0
     # via
     #   -r scripts/dashboard-refresh.in
     #   policyengine-us
