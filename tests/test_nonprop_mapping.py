@@ -24,9 +24,9 @@ that already holds it (pa_forgiveness_counts_nonprop_once_2023). Rhode
 Island's property-tax relief for elderly renters has the same double count;
 it is not pinned because PE's credit already differs from taxsimtest's there.
 
-Every expected tax value below is taxsimtest output: the macOS build
-cd2026081819 (the Linux binary is the same build; the Windows one is
-cd2026081318), idtl=2, run on the record shown.
+Every expected tax value below is taxsimtest output, except PolicyEngine's
+values in PE_SIITAX: the macOS build cd2026081819 (the Linux binary is the
+same build; the Windows one is cd2026081318), idtl=2, run on the record shown.
 test_bundled_taxsimtest_still_produces_expected_values re-runs each
 platform's bundled binary on every one of them, and lists the values that a
 later bundled build changes (tests/taxsim_known_regressions.py). Single filers are age 40 with $50,000 of pwages. MFJ
@@ -38,7 +38,8 @@ jurisdiction in 2021-2025:
   - Positive nonprop raises every income-tax state's base, Pennsylvania and
     New Jersey included.
   - Negative nonprop lowers every state base except Pennsylvania's and New
-    Jersey's, which it leaves unchanged.
+    Jersey's, which it leaves unchanged. PolicyEngine differs in New Jersey,
+    where it deducts negative nonprop as alimony paid (see PE_SIITAX).
   - For MFJ, states that tax spouses separately (DE, IA 2021-22) match
     TAXSIM only when nonprop is split evenly between the spouses.
 
@@ -96,7 +97,9 @@ TAXSIM_RECORDS = [
     (871, 44, 2023, SINGLE, 0, 50_000, 4118.00, 0.00),
     (872, 44, 2023, SINGLE, 10_000, 60_000, 5460.50, 0.00),
     (873, 44, 2023, SINGLE, -5_000, 45_000, 3518.00, 0.00),
-    # Pennsylvania and New Jersey: positive taxed, negative ignored.
+    # Pennsylvania and New Jersey: taxsimtest taxes positive nonprop and
+    # ignores negative nonprop in both. PolicyEngine ignores negative nonprop
+    # in Pennsylvania but deducts it in New Jersey as alimony paid (PE_SIITAX).
     (841, 39, 2023, SINGLE, 0, 50_000, 4118.00, 1535.00),
     (842, 39, 2023, SINGLE, 10_000, 60_000, 5460.50, 1842.00),
     (843, 39, 2023, SINGLE, -5_000, 45_000, 3518.00, 1535.00),
@@ -128,6 +131,18 @@ TAXSIM_RECORDS = [
     (965, 8, 2024, MFJ, 10_000, 60_000, 3232.00, 1987.63),
     (966, 8, 2024, MFJ, -5_000, 45_000, 1580.00, 1207.00),
 ]
+
+# PolicyEngine siitax for records where it differs from taxsimtest by design.
+# New Jersey: the emulator routes negative nonprop to alimony_expense, and
+# since policyengine-us #12187 PE-US deducts alimony paid from New Jersey
+# income (nj_alimony_deduction). taxsimtest leaves New Jersey's base
+# unchanged. So PE's New Jersey taxable income is $5,000 lower, and each gap
+# is $5,000 times the marginal rate in gov.states.nj.tax.income.main:
+#   795, single: $49,000 -> $44,000, both in the 5.525% bracket
+#     ($40,000-$75,000), so 1,214.75 - 276.25 = 938.50;
+#   798, joint: $48,000 -> $43,000, both in the 1.75% bracket
+#     ($20,000-$50,000), so 770.00 - 87.50 = 682.50.
+PE_SIITAX = {795: 938.50, 798: 682.50}
 
 
 def _input_row(taxsimid, state, year, filer, nonprop):
@@ -163,7 +178,8 @@ def test_runner_matches_taxsim(runner_results, rec):
     assert row["fiitax"] == pytest.approx(fiitax, abs=1), "federal income tax"
     # PE rounds a few state computations to the dollar where taxsimtest
     # keeps cents (largest gap in this grid: $1.03, Iowa 2021).
-    assert row["siitax"] == pytest.approx(siitax, abs=1.5), "state income tax"
+    expected = PE_SIITAX.get(taxsimid, siitax)
+    assert row["siitax"] == pytest.approx(expected, abs=1.5), "state income tax"
 
 
 # taxsimtest siitax for MFJ filers at nonprop 0 / +10,000 / -5,000, keyed by
