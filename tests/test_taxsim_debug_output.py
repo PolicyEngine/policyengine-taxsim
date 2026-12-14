@@ -173,15 +173,16 @@ def test_a_record_starting_with_d_is_not_skipped(tmp_path):
     assert result.fiitax.tolist() == [100, 200]
 
 
-def test_a_quoted_field_spanning_lines_is_one_record(tmp_path):
-    """The debug pattern is matched against whole records: a "d5 1" line
-    inside a quoted field neither skips the next record nor splits this
-    one."""
+@pytest.mark.parametrize("line", ["d3 1", "d5 1"])
+def test_a_quoted_field_spanning_lines_is_one_record(tmp_path, line):
+    """The debug pattern is matched against whole records: a debug-shaped
+    line inside a quoted field neither skips the next record nor splits this
+    one. Line-by-line parsers drop "d3 1" from the field."""
     output = tmp_path / "taxsim.csv"
-    output.write_text('taxsimid,state_name\n1,"New\nd5 1\nYork"\n2,Utah\n')
+    output.write_text(f'taxsimid,state_name\n1,"New\n{line}\nYork"\n2,Utah\n')
     result = _parse_without_warnings(output)
     assert result.taxsimid.tolist() == [1, 2]
-    assert result.state_name.tolist() == ["New\nd5 1\nYork", "Utah"]
+    assert result.state_name.tolist() == [f"New\n{line}\nYork", "Utah"]
 
 
 def test_a_debug_line_after_a_multiline_record_is_removed(tmp_path):
@@ -257,3 +258,86 @@ def test_the_build_comes_from_this_file_only(tmp_path):
     unstamped.write_text("taxsimid,fiitax\nbad,20\n")
     with pytest.warns(UserWarning, match="binary build unknown"):
         runner._parse_taxsim_output(str(unstamped))
+
+
+def _parse_error(output):
+    with pytest.raises(Exception) as raised:
+        TaxsimRunner.__new__(TaxsimRunner)._parse_taxsim_output(str(output))
+    return str(raised.value)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        'taxsimid,fiitax\n1,"100\n2,200\n3,300\n',
+        'taxsimid,fiitax\n"1,100\n2,200\n3,300\n',
+    ],
+)
+def test_an_unclosed_quote_is_an_error(tmp_path, text):
+    """An unclosed quote never swallows the records after it, and the error
+    doesn't repeat them."""
+    output = tmp_path / "taxsim.csv"
+    output.write_text(text)
+    message = _parse_error(output)
+    assert "unexpected end of data" in message
+    assert "2,200" not in message and "3,300" not in message
+
+
+def test_a_quoted_whitespace_record_stays_a_row(tmp_path):
+    output = tmp_path / "taxsim.csv"
+    output.write_text('taxsimid,fiitax\n1,10\n"  "\nbad,20\n')
+    with pytest.warns(UserWarning, match="2 of 3 rows") as record:
+        result = TaxsimRunner.__new__(TaxsimRunner)._parse_taxsim_output(str(output))
+    assert result.fiitax.tolist()[::2] == [10, 20]
+    message = str(record[0].message)
+    assert "'\"  \"'" in message and "'bad,20'" in message
+
+
+def test_a_carriage_return_inside_a_field_stays_there(tmp_path):
+    output = tmp_path / "taxsim.csv"
+    output.write_bytes(b'taxsimid,state_name\n1,"New\r123"\n2,Utah\n')
+    result = _parse_without_warnings(output)
+    assert result.taxsimid.tolist() == [1, 2]
+    assert result.state_name.tolist() == ["New\r123", "Utah"]
+
+
+def test_a_width_error_names_only_its_record(tmp_path):
+    output = tmp_path / "taxsim.csv"
+    output.write_text("taxsimid,fiitax\n1,10,99\n2,20\n")
+    message = _parse_error(output)
+    assert "line 2" in message and "'1,10,99'" in message
+    assert "2,20" not in message
+
+
+def test_a_padded_taxsimid_header_is_taxsimid(tmp_path):
+    output = tmp_path / "taxsim.csv"
+    output.write_text(" taxsimid ,fiitax\nbad,200\n")
+    with pytest.warns(UserWarning, match="1 of 1 rows"):
+        result = TaxsimRunner.__new__(TaxsimRunner)._parse_taxsim_output(str(output))
+    assert list(result.columns) == ["taxsimid", "fiitax"]
+
+
+def test_a_byte_order_mark_is_not_part_of_the_header(tmp_path):
+    output = tmp_path / "taxsim.csv"
+    output.write_bytes("\ufefftaxsimid,fiitax\n1,10\n".encode("utf-8"))
+    result = _parse_without_warnings(output)
+    assert result.taxsimid.tolist() == [1]
+
+
+@pytest.mark.parametrize(
+    "text", ["taxsimid,fiitax\nTrue,100\n", "taxsimid,fiitax\nTrue,100\n,\n"]
+)
+def test_a_boolean_taxsimid_is_reported(tmp_path, text):
+    output = tmp_path / "taxsim.csv"
+    output.write_text(text)
+    with pytest.warns(UserWarning, match="'True,100'"):
+        result = TaxsimRunner.__new__(TaxsimRunner)._parse_taxsim_output(str(output))
+    assert pd.isna(result.taxsimid.iloc[0])
+
+
+def test_a_long_field_is_kept(tmp_path):
+    name = "X" * 131073
+    output = tmp_path / "taxsim.csv"
+    output.write_text(f'taxsimid,state_name\n1,"{name}"\n')
+    result = _parse_without_warnings(output)
+    assert result.state_name.tolist() == [name]

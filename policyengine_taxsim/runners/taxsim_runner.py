@@ -339,34 +339,51 @@ class TaxsimRunner(BaseTaxRunner):
         record. Blank records and debug lines are left out, and empty fields
         past the header's width (a trailing comma) are dropped. Raises
         ValueError when anything else comes before the taxsimid header, or a
-        record has a nonempty field past the header's width.
+        record has a nonempty field past the header's width, a quote that
+        never closes or text after a closing quote.
         """
+        # A leading UTF-8 byte order mark is not part of the header.
+        text = text.removeprefix("\ufeff")
         # Lines end at \n, \r\n or \r, as in the csv module and pandas.
         lines = io.StringIO(text, newline="").readlines()
-        reader = csv.reader(lines)
+        # strict: an unclosed quote is an error, never a field that swallows
+        # the rest of the file.
+        reader = csv.reader(lines, strict=True)
         header = None
         records = []
         start = 0
-        for fields in reader:
-            raw = "".join(lines[start : reader.line_num])
-            start = reader.line_num
-            if not raw.strip() or self._DEBUG_LINE.fullmatch(raw):
-                continue
-            if header is None:
-                if not fields or fields[0].strip() != "taxsimid":
+        # No field can be longer than the text; the module default is 131072.
+        limit = csv.field_size_limit()
+        csv.field_size_limit(max(limit, len(text)))
+        try:
+            for fields in reader:
+                raw = "".join(lines[start : reader.line_num])
+                first_line = start + 1
+                start = reader.line_num
+                if not raw.strip() or self._DEBUG_LINE.fullmatch(raw):
+                    continue
+                if header is None:
+                    if not fields or fields[0].strip() != "taxsimid":
+                        raise ValueError(
+                            f"TAXSIM output has {raw.strip()[:80]!r} before its "
+                            "taxsimid header"
+                        )
+                    header = ["taxsimid"] + fields[1:]
+                    continue
+                extra = fields[len(header) :]
+                if any(field.strip() for field in extra):
                     raise ValueError(
-                        f"TAXSIM output has {raw.strip()[:80]!r} before its "
-                        "taxsimid header"
+                        f"The TAXSIM record on line {first_line} has "
+                        f"{len(fields)} fields, more than the header's "
+                        f"{len(header)}: {raw.strip()[:200]!r}"
                     )
-                header = fields
-                continue
-            extra = fields[len(header) :]
-            if any(field.strip() for field in extra):
-                raise ValueError(
-                    f"A TAXSIM record has {len(fields)} fields, more than the "
-                    f"header's {len(header)}: {raw.strip()[:200]!r}"
-                )
-            records.append((raw, fields[: len(header)]))
+                records.append((raw, fields[: len(header)]))
+        except csv.Error as error:
+            raise ValueError(
+                f"TAXSIM output line {reader.line_num}: {error}"
+            ) from error
+        finally:
+            csv.field_size_limit(limit)
         if header is None:
             raise ValueError("TAXSIM output has no taxsimid header")
         return header, records
@@ -377,17 +394,19 @@ class TaxsimRunner(BaseTaxRunner):
         vars(self).pop("binary_build_date", None)
         try:
             # First, try to read as CSV (for idtl values like 2)
-            with open(output_file, newline="") as stream:
+            with open(output_file, newline="", encoding="utf-8") as stream:
                 header, records = self._taxsim_csv_records(stream.read())
             # Pandas reads the records as the csv module split them, one row
-            # per record. index_col=False: never let pandas turn a column into
-            # the index.
+            # per record. Every field is quoted, so a whitespace-only field or
+            # a carriage return stays inside its record, and no record reads
+            # as a blank line. index_col=False: never let pandas turn a column
+            # into the index.
             kept = io.StringIO()
-            writer = csv.writer(kept, lineterminator="\n")
+            writer = csv.writer(kept, lineterminator="\n", quoting=csv.QUOTE_ALL)
             writer.writerow(header)
             writer.writerows(fields for _, fields in records)
             kept.seek(0)
-            output_df = pd.read_csv(kept, index_col=False)
+            output_df = pd.read_csv(kept, index_col=False, skip_blank_lines=False)
 
             # The binary stamps its build date into the last header column
             # ("cdate-2025Dec24" through build 20260521, "cd2026081819" in
@@ -401,6 +420,11 @@ class TaxsimRunner(BaseTaxRunner):
                 if re.fullmatch(r"cd\d{10}", col):
                     self.binary_build_date = col
                     break
+
+            # Pandas reads a column of "True" and "False" as booleans, and a
+            # boolean is no taxsimid.
+            ids = output_df["taxsimid"]
+            output_df["taxsimid"] = ids.where(~ids.map(pd.api.types.is_bool))
 
             # Convert numeric columns
             for col in output_df.columns:
@@ -420,8 +444,7 @@ class TaxsimRunner(BaseTaxRunner):
                     raise Exception(
                         f"Failed to parse TAXSIM output as both CSV and verbose format.\n"
                         f"CSV error: {e}\n"
-                        f"Verbose parsing error: {verbose_error}\n"
-                        f"Raw output:\n{raw_output}"
+                        f"Verbose parsing error: {verbose_error}"
                     )
             else:
                 raise Exception(f"TAXSIM output file not found: {output_file}")
