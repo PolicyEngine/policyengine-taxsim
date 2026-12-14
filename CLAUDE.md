@@ -114,6 +114,11 @@ and taxsim #1424, not emulated):
 - Arkansas: PE-US applies no adjustments to Arkansas income (`ar_agi_indiv` is
   gross income minus exemptions), so negative nonprop does not lower Arkansas
   tax; taxsimtest's does.
+- New Jersey: the emulator treats all negative nonprop as alimony paid, and
+  PE-US deducts alimony paid from New Jersey income (`nj_alimony_deduction`,
+  since policyengine-us #12187), so negative nonprop lowers New Jersey tax;
+  taxsimtest's leaves New Jersey's base unchanged (`PE_SIITAX` in
+  `tests/test_nonprop_mapping.py`).
 
 ## Married filing separately (mstat 6)
 
