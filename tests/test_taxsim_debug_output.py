@@ -171,3 +171,89 @@ def test_a_record_starting_with_d_is_not_skipped(tmp_path):
         result = TaxsimRunner.__new__(TaxsimRunner)._parse_taxsim_output(str(output))
     assert len(result) == 2
     assert result.fiitax.tolist() == [100, 200]
+
+
+def test_a_quoted_field_spanning_lines_is_one_record(tmp_path):
+    """The debug pattern is matched against whole records: a "d5 1" line
+    inside a quoted field neither skips the next record nor splits this
+    one."""
+    output = tmp_path / "taxsim.csv"
+    output.write_text('taxsimid,state_name\n1,"New\nd5 1\nYork"\n2,Utah\n')
+    result = _parse_without_warnings(output)
+    assert result.taxsimid.tolist() == [1, 2]
+    assert result.state_name.tolist() == ["New\nd5 1\nYork", "Utah"]
+
+
+def test_a_debug_line_after_a_multiline_record_is_removed(tmp_path):
+    output = tmp_path / "taxsim.csv"
+    output.write_text('taxsimid,fiitax\n1,"100\n"\n d5 1\n2,200\n')
+    result = _parse_without_warnings(output)
+    assert result.taxsimid.tolist() == [1, 2]
+
+
+def test_unknown_text_before_the_header_is_an_error(tmp_path):
+    """Never let a leftover line become the header."""
+    output = tmp_path / "taxsim.csv"
+    output.write_text(" d2 1 2 3 4\n d5 Infinity\ntaxsimid,fiitax\n1,100\nbad,200\n")
+    with pytest.raises(Exception, match="before its taxsimid header"):
+        TaxsimRunner.__new__(TaxsimRunner)._parse_taxsim_output(str(output))
+
+
+def test_a_trailing_comma_does_not_shift_columns(tmp_path):
+    output = tmp_path / "taxsim.csv"
+    output.write_text("taxsimid,fiitax,siitax\n d2 1 2 3 4\nbroken,10,20,\n2,30,40\n")
+    with pytest.warns(UserWarning, match="1 of 2 rows") as record:
+        result = TaxsimRunner.__new__(TaxsimRunner)._parse_taxsim_output(str(output))
+    assert "'broken,10,20,'" in str(record[0].message)
+    assert pd.isna(result.taxsimid.iloc[0])
+    assert result.taxsimid.iloc[1] == 2
+    assert result.fiitax.tolist() == [10, 30]
+    assert result.siitax.tolist() == [20, 40]
+
+
+def test_a_nonempty_extra_field_is_an_error(tmp_path):
+    output = tmp_path / "taxsim.csv"
+    output.write_text("taxsimid,fiitax,siitax\n1,10,20,99\n2,30,40\n")
+    with pytest.raises(Exception, match="more than the header's 3"):
+        TaxsimRunner.__new__(TaxsimRunner)._parse_taxsim_output(str(output))
+
+
+def test_whitespace_only_lines_are_not_rows(tmp_path):
+    """A form feed or other whitespace-only line is blank, so it neither adds
+    a NaN-id row nor shifts the rows the warning names."""
+    output = tmp_path / "taxsim.csv"
+    output.write_text('taxsimid,fiitax\n1,"100\n"\n2,200\n\f\n\u00a0\n')
+    result = _parse_without_warnings(output)
+    assert result.taxsimid.tolist() == [1, 2]
+
+
+def test_the_warning_names_the_malformed_record_after_a_multiline_one(tmp_path):
+    output = tmp_path / "taxsim.csv"
+    output.write_text('taxsimid,fiitax\n1,"100\n"\n\nbad,200\n3,300\n')
+    with pytest.warns(UserWarning, match="1 of 3 rows") as record:
+        TaxsimRunner.__new__(TaxsimRunner)._parse_taxsim_output(str(output))
+    assert "First: 'bad,200'" in str(record[0].message)
+
+
+def test_warnings_as_errors_raise_the_warning_not_the_batch(tmp_path):
+    """A caller that turns warnings into errors gets the bounded warning, not
+    the verbose fallback with the whole file."""
+    output = tmp_path / "taxsim.csv"
+    output.write_text("taxsimid,fiitax\n1,100\nbad,200\n")
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", UserWarning)
+        with pytest.raises(UserWarning) as raised:
+            TaxsimRunner.__new__(TaxsimRunner)._parse_taxsim_output(str(output))
+    assert "'bad,200'" in str(raised.value)
+    assert "1,100" not in str(raised.value)
+
+
+def test_the_build_comes_from_this_file_only(tmp_path):
+    runner = TaxsimRunner.__new__(TaxsimRunner)
+    stamped = tmp_path / "stamped.csv"
+    stamped.write_text("taxsimid,fiitax,cd2026120313\n1,10,0\n")
+    runner._parse_taxsim_output(str(stamped))
+    unstamped = tmp_path / "unstamped.csv"
+    unstamped.write_text("taxsimid,fiitax\nbad,20\n")
+    with pytest.warns(UserWarning, match="binary build unknown"):
+        runner._parse_taxsim_output(str(unstamped))
