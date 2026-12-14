@@ -3,6 +3,7 @@ import platform
 import re
 import subprocess
 import tempfile
+import warnings
 from pathlib import Path
 import pandas as pd
 from .base_runner import BaseTaxRunner
@@ -316,21 +317,29 @@ class TaxsimRunner(BaseTaxRunner):
         """Parse TAXSIM output file into DataFrame"""
         try:
             # First, try to read as CSV (for idtl values like 2)
-            # The August 2026 binary prints d3/d4 debug counters to stdout,
-            # the October 8 build (cd2026100817) a "d1 <value>" line before
-            # Minnesota 2024-2025 records, the October 27 build
-            # (cd2026102718) a "d1 <integer> <integer>" line before Colorado
-            # 2021 records, and the November 8 build (cd2026110817) "d1" and
-            # "d2" lines with two decimal values before Georgia 2024 records.
-            # Skip only those exact non-CSV diagnostics, not malformed records.
+            # TAXSIM builds print debug lines to stdout, between the CSV
+            # rows and sometimes before the header: "d" and one digit, then
+            # numbers separated by spaces. The May 2026 build (20260521)
+            # prints "d2" with four integers before Utah records with an
+            # elderly filer, the August build d3/d4 counters, the October 8
+            # build (cd2026100817) "d1 <value>" before Minnesota 2024-2025
+            # records, the October 27 build (cd2026102718) "d1 <integer>
+            # <integer>" before Colorado 2021 records, and the November 8
+            # build (cd2026110817) "d1" and "d2" with two decimal values
+            # before Georgia 2024 records. A record has commas and a numeric
+            # first field, so this pattern never matches one: malformed
+            # records stay in the output and are reported below. (Option 30's
+            # state debug modes, 100 plus the state code, also print namelist
+            # blocks, which this parser does not read.)
             debug_line = re.compile(
-                r"^\s*d(?:[12]\s+-?\d+(?:\.\d+)?(?:\s+-?\d+(?:\.\d+)?)?"
-                r"|3\s+-?\d+|4\s+-?\d+\s+-?\d+)\s*$"
+                r"\s*d[0-9](?:\s+[-+]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)"
+                r"(?:[eE][-+]?[0-9]+)?)+\s*"
             )
             with open(output_file) as stream:
-                skip_rows = [
-                    i for i, line in enumerate(stream) if debug_line.fullmatch(line)
-                ]
+                lines = stream.readlines()
+            skip_rows = [
+                i for i, line in enumerate(lines) if debug_line.fullmatch(line)
+            ]
             output_df = pd.read_csv(output_file, skiprows=skip_rows)
 
             # The binary stamps its build date into the last header column
@@ -350,6 +359,33 @@ class TaxsimRunner(BaseTaxRunner):
             for col in output_df.columns:
                 if col != "state_name":  # Keep state name as string
                     output_df[col] = pd.to_numeric(output_df[col], errors="coerce")
+
+            # A row whose taxsimid is not a number is a malformed record or
+            # a diagnostic line this parser does not know. It stays in the
+            # output as a NaN-id row, and the warning says so.
+            if "taxsimid" in output_df.columns:
+                unparsed = output_df["taxsimid"].isna().to_numpy()
+                if unparsed.any():
+                    skipped = set(skip_rows)
+                    kept = [
+                        line.rstrip("\r\n")
+                        for i, line in enumerate(lines)
+                        if i not in skipped and line.strip()
+                    ]
+                    rows = kept[1:]
+                    examples = ""
+                    if len(rows) == len(output_df):
+                        first = [rows[i] for i in unparsed.nonzero()[0][:3]]
+                        examples = " First: " + "; ".join(repr(line) for line in first)
+                    build = getattr(self, "binary_build_date", "unknown")
+                    warnings.warn(
+                        f"{int(unparsed.sum())} of {len(output_df)} rows of "
+                        f"TAXSIM output (binary build {build}) have no numeric "
+                        "taxsimid; they are kept with taxsimid NaN. They may "
+                        "be debug lines from a build this parser does not "
+                        f"know.{examples}",
+                        stacklevel=2,
+                    )
 
             return output_df
 

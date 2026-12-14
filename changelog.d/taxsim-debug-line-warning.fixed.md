@@ -1,0 +1,1 @@
+TAXSIM debug lines of every shape ("d" and a digit, then numbers) are skipped, including the May 2026 build's four-integer "d2" lines and lines before the header, and a row whose taxsimid is not a number now raises a warning that counts and shows them.
