@@ -1,0 +1,1 @@
+The nonprop tests expect PolicyEngine's New Jersey tax for negative nonprop, which PE-US now deducts as alimony paid (policyengine-us #12187) and taxsimtest does not, and CLAUDE.md lists it as a known divergence.
