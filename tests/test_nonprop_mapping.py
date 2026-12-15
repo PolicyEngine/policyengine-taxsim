@@ -25,8 +25,9 @@ Island's property-tax relief for elderly renters has the same double count;
 it is not pinned because PE's credit already differs from taxsimtest's there.
 
 Every expected tax value below is taxsimtest output, except PolicyEngine's
-values in PE_SIITAX: the macOS build cd2026081819 (the Linux binary is the
-same build; the Windows one is cd2026081318), idtl=2, run on the record shown.
+values in PE_SIITAX: the macOS build cd2026081819 unless a record's comment
+names another build (the Linux binary is the same build; the Windows one is
+cd2026081318), idtl=2, run on the record shown.
 test_bundled_taxsimtest_still_produces_expected_values re-runs each
 platform's bundled binary on every one of them, and lists the values that a
 later bundled build changes (tests/taxsim_known_regressions.py). Single filers are age 40 with $50,000 of pwages. MFJ
