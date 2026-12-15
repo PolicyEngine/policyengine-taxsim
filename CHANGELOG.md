@@ -1,3 +1,10 @@
+## [3.4.4] - 2026-12-15
+
+### Fixed
+
+- The nonprop mapping tests now say which records take their expected values from a later TAXSIM build.
+
+
 ## [3.4.3] - 2026-12-14
 
 ### Fixed
