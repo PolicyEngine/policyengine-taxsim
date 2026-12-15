@@ -225,18 +225,42 @@ def to_roundedup_number(value):
         return round(value, 2)
 
 
+# Age given to dependents counted in `dep6` (under 6). TAXSIM's numlt counts
+# every dep6 child below any cutoff under 6 (Oregon's under-3 EITC rate,
+# Utah's under-4 credit, the under-6 credits), and the bundled taxsimtest
+# gives a dep6 child the same fiitax and siitax as a child with age1=1.
+# TAXSIM-35 also says "Code infants as 1".
+DEP6_AGE = 1
+
+
+def _dep6_count(taxsim_vars):
+    """Number of dependents under 6 (`dep6`); 0 when absent or blank."""
+    value = taxsim_vars.get("dep6")
+    if value is None or value == "":
+        return 0
+    try:
+        value = float(value)
+    except (TypeError, ValueError):
+        return 0
+    if np.isnan(value):
+        return 0
+    return max(int(value), 0)
+
+
 def convert_taxsim32_dependents(taxsim_vars):
     """
     Convert TAXSIM32 dependent count format (dep13, dep17, dep18)
     to individual age format (age1, age2, etc.).
 
     TAXSIM32 format uses cumulative counts:
-    - dep13: Number of dependents under 13
+    - dep6: Number of dependents under 6 (TAXSIM-35 input 37)
+    - dep13: Number of dependents under 13 (includes those under 6)
     - dep17: Number of dependents under 17 (includes those under 13)
     - dep18: Number of dependents under 18 (includes those under 17 and 13)
 
     This function infers individual ages based on these counts.
     If depx exceeds dep18, additional dependents are assigned age 21.
+    Dependents counted in dep6 are assigned age 1 (see DEP6_AGE).
 
     Args:
         taxsim_vars (dict): Dictionary containing TAXSIM input variables
@@ -264,15 +288,19 @@ def convert_taxsim32_dependents(taxsim_vars):
     # 1. We have TAXSIM32 fields (dep13/17/18) with meaningful values
     # 2. AND we don't already have individual age fields set
     # This ensures we only convert when TAXSIM32 format is actually being used
+    dep6 = _dep6_count(taxsim_vars)
     if has_taxsim32_fields and not has_individual_age_fields:
-        dep13 = int(taxsim_vars.get("dep13", 0) or 0)
-        dep17 = int(taxsim_vars.get("dep17", 0) or 0)
-        dep18 = int(taxsim_vars.get("dep18", 0) or 0)
+        # dep6 is a narrower count, so it sets a lower bound on the wider
+        # ones (as in TAXSIM's numlt). With dep6 absent or 0 this is a no-op.
+        dep13 = max(int(taxsim_vars.get("dep13", 0) or 0), dep6)
+        dep17 = max(int(taxsim_vars.get("dep17", 0) or 0), dep6)
+        dep18 = max(int(taxsim_vars.get("dep18", 0) or 0), dep6)
         depx = int(taxsim_vars.get("depx", 0) or 0)
 
         # Calculate the number of dependents in each age bracket
         # Note: These are cumulative, so we need to subtract to get individual counts
-        num_under_13 = dep13
+        num_under_6 = dep6
+        num_under_13 = dep13 - dep6
         num_13_to_16 = dep17 - dep13  # Those under 17 but not under 13
         num_17 = dep18 - dep17  # Those under 18 but not under 17 (i.e., exactly 17)
 
@@ -292,7 +320,13 @@ def convert_taxsim32_dependents(taxsim_vars):
         # We'll use typical ages for each bracket
         dep_counter = 1
 
-        # Add dependents under 13 (use age 10 as default)
+        # Add dependents under 6 (age DEP6_AGE)
+        for _ in range(num_under_6):
+            if dep_counter <= 11:
+                taxsim_vars[f"age{dep_counter}"] = DEP6_AGE
+                dep_counter += 1
+
+        # Add the other dependents under 13 (use age 10 as default)
         for _ in range(num_under_13):
             if dep_counter <= 11:  # TAXSIM supports up to 11 dependents
                 taxsim_vars[f"age{dep_counter}"] = 10
@@ -315,6 +349,13 @@ def convert_taxsim32_dependents(taxsim_vars):
             if dep_counter <= 11:
                 taxsim_vars[f"age{dep_counter}"] = 21
                 dep_counter += 1
+
+    elif dep6 > 0 and not has_individual_age_fields:
+        # dep6 without dep13/dep17/dep18: the first dep6 dependents are
+        # under 6; the others keep the default child age, as with depx alone.
+        taxsim_vars["depx"] = max(int(taxsim_vars.get("depx", 0) or 0), dep6)
+        for i in range(1, min(dep6, 11) + 1):
+            taxsim_vars[f"age{i}"] = DEP6_AGE
 
     # Handle NaN and age 0 inputs - default them to age 10
     # Check all age fields up to age11

@@ -51,7 +51,7 @@ const KNOWN_COLUMNS = new Set([
   'age1', 'age2', 'age3', 'age4', 'age5', 'age6',
   'age7', 'age8', 'age9', 'age10', 'age11',
   // Dependent counts by age bracket (TAXSIM-32 format)
-  'dep13', 'dep17', 'dep18',
+  'dep6', 'dep13', 'dep17', 'dep18',
 ]);
 
 const CsvRunner = () => {
