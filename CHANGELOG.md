@@ -1,3 +1,17 @@
+## [3.4.4] - 2026-12-15
+
+### Fixed
+
+- The nonprop mapping tests now say which records take their expected values from a later TAXSIM build.
+
+
+## [3.4.3] - 2026-12-14
+
+### Fixed
+
+- The nonprop tests expect PolicyEngine's New Jersey tax for negative nonprop, which PE-US now deducts as alimony paid (policyengine-us #12187) and taxsimtest does not, and CLAUDE.md lists it as a known divergence.
+
+
 ## [3.4.2] - 2026-12-14
 
 ### Changed
