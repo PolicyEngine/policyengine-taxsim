@@ -336,8 +336,9 @@ class TaxsimRunner(BaseTaxRunner):
 
         Returns the header's fields and, for each data record, its text as
         written and its fields. A quoted field that spans lines stays in one
-        record. Blank records and debug lines are left out, and empty fields
-        past the header's width (a trailing comma) are dropped. Raises
+        record. Returns None if the first meaningful record introduces
+        verbose output. Drops blank records, debug lines and empty fields
+        past the header's width (a trailing comma). Raises
         ValueError when anything else comes before the taxsimid header, or a
         record has a nonempty field past the header's width, a quote that
         never closes or text after a closing quote.
@@ -363,9 +364,17 @@ class TaxsimRunner(BaseTaxRunner):
                 if not raw.strip() or self._DEBUG_LINE.fullmatch(raw):
                     continue
                 if header is None:
+                    # Only the first meaningful record can select idtl=5.
+                    # A quoted CSV field may itself contain "Basic Output:".
+                    first = raw.strip()
+                    if first.startswith("NBER TAXSIM ") or first in (
+                        "Input Data:",
+                        "Basic Output:",
+                    ):
+                        return None
                     if not fields or fields[0].strip() != "taxsimid":
                         raise ValueError(
-                            f"TAXSIM output has {raw.strip()[:80]!r} before its "
+                            f"TAXSIM output has {first[:80]!r} before its "
                             "taxsimid header"
                         )
                     header = ["taxsimid"] + fields[1:]
@@ -392,65 +401,48 @@ class TaxsimRunner(BaseTaxRunner):
         """Parse TAXSIM output file into DataFrame"""
         # Report this file's build only, never an earlier file's.
         vars(self).pop("binary_build_date", None)
-        try:
-            # First, try to read as CSV (for idtl values like 2)
-            with open(output_file, newline="", encoding="utf-8") as stream:
-                header, records = self._taxsim_csv_records(stream.read())
-            # Pandas reads the records as the csv module split them, one row
-            # per record. Every field is quoted, so a whitespace-only field or
-            # a carriage return stays inside its record, and no record reads
-            # as a blank line. index_col=False: never let pandas turn a column
-            # into the index.
-            kept = io.StringIO()
-            writer = csv.writer(kept, lineterminator="\n", quoting=csv.QUOTE_ALL)
-            writer.writerow(header)
-            writer.writerows(fields for _, fields in records)
-            kept.seek(0)
-            output_df = pd.read_csv(kept, index_col=False, skip_blank_lines=False)
+        with open(output_file, newline="", encoding="utf-8") as stream:
+            text = stream.read()
+        parsed = self._taxsim_csv_records(text)
+        if parsed is None:
+            return self._parse_verbose_taxsim_output(text)
+        header, records = parsed
 
-            # The binary stamps its build date into the last header column
-            # ("cdate-2025Dec24" through build 20260521, "cd2026081819" in
-            # later builds). Stash it so run() can report which build
-            # produced the results — a stale bundled binary looks exactly
-            # like an upstream behavior change otherwise (see #1089).
-            for col in output_df.columns:
-                if col.startswith("cdate-"):
-                    self.binary_build_date = col[len("cdate-") :]
-                    break
-                if re.fullmatch(r"cd\d{10}", col):
-                    self.binary_build_date = col
-                    break
+        # Pandas reads the records as the csv module split them, one row
+        # per record. Every field is quoted, so a whitespace-only field or
+        # a carriage return stays inside its record, and no record reads
+        # as a blank line. index_col=False: never let pandas turn a column
+        # into the index.
+        kept = io.StringIO()
+        writer = csv.writer(kept, lineterminator="\n", quoting=csv.QUOTE_ALL)
+        writer.writerow(header)
+        writer.writerows(fields for _, fields in records)
+        kept.seek(0)
+        output_df = pd.read_csv(kept, index_col=False, skip_blank_lines=False)
 
-            # Pandas reads a column of "True" and "False" as booleans, and a
-            # boolean is no taxsimid.
-            ids = output_df["taxsimid"]
-            output_df["taxsimid"] = ids.where(~ids.map(pd.api.types.is_bool))
+        # The binary stamps its build date into the last header column
+        # ("cdate-2025Dec24" through build 20260521, "cd2026081819" in
+        # later builds). Stash it so run() can report which build
+        # produced the results — a stale bundled binary looks exactly
+        # like an upstream behavior change otherwise (see #1089).
+        for col in output_df.columns:
+            if col.startswith("cdate-"):
+                self.binary_build_date = col[len("cdate-") :]
+                break
+            if re.fullmatch(r"cd\d{10}", col):
+                self.binary_build_date = col
+                break
 
-            # Convert numeric columns
-            for col in output_df.columns:
-                if col != "state_name":  # Keep state name as string
-                    output_df[col] = pd.to_numeric(output_df[col], errors="coerce")
+        # Pandas reads a column of "True" and "False" as booleans, and a
+        # boolean is no taxsimid.
+        ids = output_df["taxsimid"]
+        output_df["taxsimid"] = ids.where(~ids.map(pd.api.types.is_bool))
 
-        except Exception as e:
-            # If CSV parsing fails, check if it's verbose output (idtl=5)
-            if os.path.exists(output_file):
-                with open(output_file, "r") as f:
-                    raw_output = f.read()
+        # Convert numeric columns
+        for col in output_df.columns:
+            if col != "state_name":  # Keep state name as string
+                output_df[col] = pd.to_numeric(output_df[col], errors="coerce")
 
-                # Try to parse verbose output format
-                try:
-                    return self._parse_verbose_taxsim_output(raw_output)
-                except Exception as verbose_error:
-                    raise Exception(
-                        f"Failed to parse TAXSIM output as both CSV and verbose format.\n"
-                        f"CSV error: {e}\n"
-                        f"Verbose parsing error: {verbose_error}"
-                    )
-            else:
-                raise Exception(f"TAXSIM output file not found: {output_file}")
-
-        # Outside the try, so a caller that turns warnings into errors gets
-        # this warning, not the verbose-format fallback.
         self._warn_unparsed_ids(output_df, records)
         return output_df
 
@@ -480,7 +472,7 @@ class TaxsimRunner(BaseTaxRunner):
         """Parse verbose TAXSIM output (idtl=5) into DataFrame"""
         import re
 
-        lines = raw_output.strip().split("\n")
+        lines = raw_output.strip().splitlines()
         records = []
 
         # Find the Basic Output section only

@@ -217,6 +217,48 @@ def test_unknown_text_before_the_header_is_an_error(tmp_path):
         TaxsimRunner.__new__(TaxsimRunner)._parse_taxsim_output(str(output))
 
 
+@pytest.mark.parametrize(
+    "text, error",
+    [
+        (
+            'taxsimid,state_name\n1,"Basic Output:\n1. Record ID: 123.\n"\n2,"Utah"x\n',
+            "line 5",
+        ),
+        (
+            'taxsimid,fiitax\n1,10\n2,"broken\nBasic Output:\n  1. Record ID: 3.\n',
+            "line 5: unexpected end of data",
+        ),
+        (
+            # mixed_idtl_basic_first followed by Utah idtl=5, reduced to
+            # the original record widths and the verbose ID section.
+            "taxsimid,year,state,fiitax,siitax,fica,frate,srate,ficar,tfica,cd2026081819\n"
+            f"1{',0' * 10}\n2{',0' * 53}\n"
+            " NBER TAXSIM @(#) $Version of: 20260521\n"
+            " Basic Output:\n  1. Record ID: 2.\n  3. State (SOI code): 45 Utah\n",
+            "line 3 has 54 fields, more than the header's 11",
+        ),
+    ],
+)
+def test_verbose_text_cannot_hide_a_csv_error(tmp_path, text, error):
+    output = _write_output(tmp_path, text)
+    with pytest.raises(ValueError, match=error):
+        TaxsimRunner.__new__(TaxsimRunner)._parse_taxsim_output(str(output))
+
+
+@pytest.mark.parametrize(
+    "prefix", ["", " Input Data:\n", " NBER TAXSIM @(#) $Version of: 20260521\n"]
+)
+def test_verbose_output_without_a_csv_header(tmp_path, prefix):
+    output = _write_output(
+        tmp_path,
+        prefix + " d2 1 2 3 4\n Basic Output:\n  1. Record ID: 2.\n"
+        "  3. State (SOI code): 45 Utah\n",
+    )
+    result = _parse_without_warnings(output)
+    assert result.taxsimid.tolist() == [2]
+    assert result.state_name.tolist() == ["Utah"]
+
+
 def test_a_trailing_comma_does_not_shift_columns(tmp_path):
     output = _write_output(
         tmp_path, "taxsimid,fiitax,siitax\n d2 1 2 3 4\nbroken,10,20,\n2,30,40\n"
