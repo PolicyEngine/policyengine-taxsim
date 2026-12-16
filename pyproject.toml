@@ -21,7 +21,7 @@ classifiers = [
     "Programming Language :: Python :: 3.12",
 ]
 dependencies = [
-    "policyengine-us>=1.711.0",
+    "policyengine-us>=2.231.2",
     "pandas",
     "PyYAML",
     "click",

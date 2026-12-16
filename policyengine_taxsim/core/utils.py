@@ -33,16 +33,17 @@ def load_variable_mappings():
 # TAXSIM column that feeds NONPROP_VARIABLES.
 NONPROP_SOURCE = "nonprop"
 
-# States where the positive part goes to alimony_income instead. Their PE-US
-# gross-income source lists name alimony_income but not miscellaneous_income,
-# so miscellaneous_income would go untaxed there while taxsimtest taxes
-# nonprop. alimony_income is not used elsewhere because PE-US gives alimony
-# treatment taxsimtest does not give nonprop: Georgia's retirement-income
-# exclusion (age 62+), and the Pennsylvania tax-forgiveness and Rhode Island
+# States where the positive part goes to alimony_income instead: a state whose
+# PE-US gross-income source list names alimony_income but not
+# miscellaneous_income, so miscellaneous_income would go untaxed there while
+# taxsimtest taxes nonprop. There are none: AL, AR and MS were here until
+# PE-US 2.231.2 added miscellaneous_income to their lists (PE-US #12567).
+# alimony_income is not used otherwise because PE-US gives alimony treatment
+# taxsimtest does not give nonprop: Georgia's retirement-income exclusion
+# (age 62+), and the Pennsylvania tax-forgiveness and Rhode Island
 # property-tax-relief income tests, which add alimony on top of income that
-# already holds it. Drop a state once PE-US adds miscellaneous_income to its
-# list (taxsim #1424).
-NONPROP_ALIMONY_STATES = frozenset({"AL", "AR", "MS"})
+# already holds it (taxsim #1424).
+NONPROP_ALIMONY_STATES = frozenset()
 
 # PolicyEngine variables fed by nonprop; see nonprop_parts.
 NONPROP_VARIABLES = ("miscellaneous_income", "alimony_income", "alimony_expense")
