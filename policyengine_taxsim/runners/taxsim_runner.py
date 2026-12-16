@@ -7,9 +7,14 @@ import subprocess
 import tempfile
 import warnings
 from pathlib import Path
+from threading import Lock
+
 import pandas as pd
 from .base_runner import BaseTaxRunner
 from ..core.utils import convert_taxsim32_dependents
+
+
+_CSV_FIELD_LIMIT_LOCK = Lock()
 
 
 class TaxsimRunner(BaseTaxRunner):
@@ -347,15 +352,23 @@ class TaxsimRunner(BaseTaxRunner):
         text = text.removeprefix("\ufeff")
         # Lines end at \n, \r\n or \r, as in the csv module and pandas.
         lines = io.StringIO(text, newline="").readlines()
+        # csv.field_size_limit is process-wide. Hold the lock through the
+        # last read so another runner cannot restore the limit mid-record.
+        with _CSV_FIELD_LIMIT_LOCK:
+            limit = csv.field_size_limit()
+            try:
+                csv.field_size_limit(max(limit, len(text)))
+                return self._read_csv_records(lines)
+            finally:
+                csv.field_size_limit(limit)
+
+    def _read_csv_records(self, lines: list[str]):
         # strict: an unclosed quote is an error, never a field that swallows
         # the rest of the file.
         reader = csv.reader(lines, strict=True)
         header = None
         records = []
         start = 0
-        # No field can be longer than the text; the module default is 131072.
-        limit = csv.field_size_limit()
-        csv.field_size_limit(max(limit, len(text)))
         try:
             for fields in reader:
                 raw = "".join(lines[start : reader.line_num])
@@ -391,8 +404,6 @@ class TaxsimRunner(BaseTaxRunner):
             raise ValueError(
                 f"TAXSIM output line {reader.line_num}: {error}"
             ) from error
-        finally:
-            csv.field_size_limit(limit)
         if header is None:
             raise ValueError("TAXSIM output has no taxsimid header")
         return header, records

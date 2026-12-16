@@ -1,6 +1,9 @@
 """TAXSIM debug counters are not household records."""
 
+import csv
 import warnings
+from concurrent.futures import ThreadPoolExecutor
+from threading import Event
 
 import pandas as pd
 import pytest
@@ -391,3 +394,46 @@ def test_a_long_field_is_kept(tmp_path):
     output = _write_output(tmp_path, f'taxsimid,state_name\n1,"{name}"\n')
     result = _parse_without_warnings(output)
     assert result.state_name.tolist() == [name]
+
+
+def test_overlapping_parses_restore_the_csv_field_limit(monkeypatch):
+    many_rows = "taxsimid,fiitax\n" + "1,100\n" * 25000
+    name = "Y" * 160000
+    long_field = f"taxsimid,state_name\n1,{name}\n"
+    first_header = Event()
+    second_header = Event()
+    reader = csv.reader
+
+    def synchronized_lines(lines):
+        lines = iter(lines)
+        header = next(lines)
+        yield header
+        # Start B after A reads its header. If reads are serialized, let
+        # A finish. Otherwise hold B's long field until A restores the limit.
+        if header == "taxsimid,fiitax\n":
+            first_header.set()
+            second_header.wait(timeout=0.5)
+        else:
+            second_header.set()
+            first.result(timeout=5)
+        yield from lines
+
+    def parse(text):
+        return TaxsimRunner.__new__(TaxsimRunner)._taxsim_csv_records(text)
+
+    monkeypatch.setattr(
+        csv, "reader", lambda lines, **kw: reader(synchronized_lines(lines), **kw)
+    )
+    original = csv.field_size_limit(131072)
+    try:
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            first = pool.submit(parse, many_rows)
+            assert first_header.wait(timeout=5)
+            second = pool.submit(parse, long_field)
+            _, rows = first.result()
+            _, long_rows = second.result()
+            assert len(rows) == 25000
+            assert long_rows == [(f"1,{name}\n", ["1", name])]
+        assert csv.field_size_limit() == 131072
+    finally:
+        csv.field_size_limit(original)
