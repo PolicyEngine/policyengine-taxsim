@@ -86,12 +86,11 @@ adjustments (alimony paid, IRA contributions, NOLs) "can be entered here as
 negative income". `nonprop_parts` in `core/utils.py` routes it, and both
 emulator paths use it (taxsim #1424, #1245):
 
-- **Positive → `miscellaneous_income`**, except **`alimony_income` in AL, AR
-  and MS** (`NONPROP_ALIMONY_STATES`). PE-US's gross-income lists for those
-  three states name alimony but not miscellaneous income, so
-  `miscellaneous_income` would go untaxed there while taxsimtest taxes
-  nonprop. Drop a state from the set once PE-US adds `miscellaneous_income`
-  to its list.
+- **Positive → `miscellaneous_income`** in every state. `NONPROP_ALIMONY_STATES`
+  would send it to `alimony_income` in a state whose PE-US gross-income list
+  names alimony but not miscellaneous income; it is empty, because PE-US
+  2.231.2 added `miscellaneous_income` to the AL, AR and MS lists, the last
+  three (PE-US #12567). The package requires that version.
 - **Negative → `alimony_expense`** (magnitude), an uncapped above-the-line
   deduction. PE-US floors each gross-income source at zero, so a negative
   income variable would be lost.

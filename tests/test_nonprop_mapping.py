@@ -10,13 +10,12 @@ TAXSIM documentation (https://taxsim.nber.org/taxsimtest/, input 15):
     negative income.(+/-)
 
 The emulator routes the positive part of nonprop to `miscellaneous_income`
-(`alimony_income` in AL, AR and MS, whose PE-US gross-income lists name
-alimony but not miscellaneous income) and the magnitude of the negative part
-to `alimony_expense` (nonprop_parts in core/utils.py), split 50/50 between
-spouses for MFJ. Before this, a nonzero nonprop was ignored (taxsim #1424).
+and the magnitude of the negative part to `alimony_expense` (nonprop_parts in
+core/utils.py), split 50/50 between spouses for MFJ. Before this, a nonzero
+nonprop was ignored (taxsim #1424).
 
-`alimony_income` is not used in the other states because PE-US gives alimony
-treatment taxsimtest does not give nonprop. Two such cases are pinned below:
+`alimony_income` is not used because PE-US gives alimony treatment taxsimtest
+does not give nonprop. Two such cases are pinned below:
 Georgia's retirement-income exclusion for filers aged 62 and over
 (test_georgia_senior_nonprop_is_not_retirement_income), and Pennsylvania tax
 forgiveness, whose eligibility income adds alimony on top of taxable income
@@ -374,12 +373,13 @@ def test_missing_nonprop_is_zero():
         assert set(nonprop_parts(missing, "CA").values()) == {0.0}
 
 
-def test_alimony_states_are_the_ones_pe_us_needs():
-    """Each state in NONPROP_ALIMONY_STATES has a PE-US gross-income list
-    that names alimony_income but not miscellaneous_income. When PE-US adds
-    miscellaneous_income to one of these lists this test fails: drop that
-    state from NONPROP_ALIMONY_STATES. (It does not search the other states
-    for a list that would need the same exception.)"""
+def test_al_ar_ms_tax_nonprop_as_miscellaneous_income():
+    """AL, AR and MS were the states whose PE-US gross-income lists named
+    alimony_income but not miscellaneous_income, so nonprop went to
+    alimony_income there. PE-US 2.231.2 added miscellaneous_income to their
+    lists, so nonprop goes to miscellaneous_income everywhere. If PE-US drops
+    it from one of these lists this test fails: add that state back to
+    NONPROP_ALIMONY_STATES. (It does not search the other states.)"""
     from policyengine_us import CountryTaxBenefitSystem
 
     states = CountryTaxBenefitSystem().parameters.gov.states
@@ -391,17 +391,19 @@ def test_alimony_states_are_the_ones_pe_us_needs():
         ],
         "MS": [states.ms.tax.income.income_sources],
     }
-    assert NONPROP_ALIMONY_STATES == set(lists)
+    assert NONPROP_ALIMONY_STATES == set()
     for state, parameters in lists.items():
         for parameter in parameters:
             for year in range(2021, 2026):
                 sources = parameter(f"{year}-01-01")
                 assert "alimony_income" in sources, (state, parameter.name, year)
-                assert "miscellaneous_income" not in sources, (
-                    f"PE-US now lists miscellaneous_income in {parameter.name} "
-                    f"({year}): drop {state} from NONPROP_ALIMONY_STATES"
+                assert "miscellaneous_income" in sources, (
+                    f"PE-US no longer lists miscellaneous_income in "
+                    f"{parameter.name} ({year}): add {state} to "
+                    "NONPROP_ALIMONY_STATES"
                 )
-    assert nonprop_parts(100, "al")["alimony_income"] == 100
+    assert nonprop_parts(100, "al")["miscellaneous_income"] == 100
+    assert nonprop_parts(100, "al")["alimony_income"] == 0
     assert nonprop_parts(100, "GA")["miscellaneous_income"] == 100
 
 
@@ -446,8 +448,10 @@ def test_batch_builder_skips_nonprop_accessors_when_unused(monkeypatch):
         rows[3],
     ]
     people = _batch_people(used)
-    np.testing.assert_allclose(people["miscellaneous_income"], [300, 300, 0, 0, 0, 0])
-    np.testing.assert_allclose(people["alimony_income"], [0, 0, 0, 100, 100, 0])
+    np.testing.assert_allclose(
+        people["miscellaneous_income"], [300, 300, 0, 100, 100, 0]
+    )
+    np.testing.assert_allclose(people["alimony_income"], np.zeros(6))
     np.testing.assert_allclose(people["alimony_expense"], [0, 0, 40, 0, 0, 0])
 
 
@@ -550,9 +554,9 @@ EXTRA_CASES = [
         {"v10": 6000.0, "siitax": 0.0},
     ),
     (
-        # Arkansas, the third NONPROP_ALIMONY_STATES member (AL and MS are in
-        # the grid above): with miscellaneous_income PolicyEngine adds no
-        # Arkansas tax and siitax is 0.
+        # Arkansas (AL and MS are in the grid above): before PE-US 2.231.2
+        # its gross-income list left out miscellaneous_income, so
+        # PolicyEngine added no Arkansas tax on nonprop and siitax was 0.
         "ar_joint_retired_2024",
         dict(
             year=2024,
