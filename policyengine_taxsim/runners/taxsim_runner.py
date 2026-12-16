@@ -393,7 +393,7 @@ class TaxsimRunner(BaseTaxRunner):
                     header = ["taxsimid"] + fields[1:]
                     continue
                 extra = fields[len(header) :]
-                if any(field.strip() for field in extra):
+                if any(extra):
                     raise ValueError(
                         f"The TAXSIM record on line {first_line} has "
                         f"{len(fields)} fields, more than the header's "

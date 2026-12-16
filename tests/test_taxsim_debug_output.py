@@ -281,6 +281,14 @@ def test_a_nonempty_extra_field_is_an_error(tmp_path):
         TaxsimRunner.__new__(TaxsimRunner)._parse_taxsim_output(str(output))
 
 
+def test_quoted_spaces_past_the_header_are_not_empty(tmp_path):
+    output = _write_output(tmp_path, 'taxsimid,fiitax\n1,10,"  "\n')
+    with pytest.raises(
+        ValueError, match="line 2 has 3 fields, more than the header's 2"
+    ):
+        TaxsimRunner.__new__(TaxsimRunner)._parse_taxsim_output(str(output))
+
+
 def test_whitespace_only_lines_are_not_rows(tmp_path):
     """A form feed or other whitespace-only line is blank, so it neither adds
     a NaN-id row nor shifts the rows the warning names."""
