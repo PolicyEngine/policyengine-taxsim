@@ -7,10 +7,16 @@ import pytest
 from policyengine_taxsim.runners.taxsim_runner import TaxsimRunner
 
 
+def _write_output(tmp_path, text, name="taxsim.csv"):
+    output = tmp_path / name
+    output.write_text(text, encoding="utf-8", newline="")
+    return output
+
+
 def test_known_debug_lines_are_removed(tmp_path):
-    output = tmp_path / "taxsim.csv"
-    output.write_text(
-        "taxsimid,fiitax,siitax,cdate-test\n1,100,20,0\n d3        1257\n d4        1257           0\n2,200,40,0\n"
+    output = _write_output(
+        tmp_path,
+        "taxsimid,fiitax,siitax,cdate-test\n1,100,20,0\n d3        1257\n d4        1257           0\n2,200,40,0\n",
     )
     runner = TaxsimRunner.__new__(TaxsimRunner)
     result = runner._parse_taxsim_output(str(output))
@@ -21,14 +27,14 @@ def test_known_debug_lines_are_removed(tmp_path):
 
 def test_october_build_d1_lines_are_removed(tmp_path):
     """cd2026100817 prints " d1   <value>" before Minnesota 2024-2025 records."""
-    output = tmp_path / "taxsim.csv"
-    output.write_text(
+    output = _write_output(
+        tmp_path,
         "taxsimid,fiitax,siitax\n"
         " d1   0.0000000000000000     \n"
         "1,100,20\n"
         " d1   80.661443071428039     \n"
         " d1   -3     \n"
-        "2,200,40\n"
+        "2,200,40\n",
     )
     result = TaxsimRunner.__new__(TaxsimRunner)._parse_taxsim_output(str(output))
     assert result.taxsimid.tolist() == [1, 2]
@@ -38,13 +44,13 @@ def test_october_build_d1_lines_are_removed(tmp_path):
 def test_october_27_build_d1_pairs_are_removed(tmp_path):
     """cd2026102718 prints " d1 <integer> <integer>" before Colorado 2021
     records."""
-    output = tmp_path / "taxsim.csv"
-    output.write_text(
+    output = _write_output(
+        tmp_path,
         "taxsimid,fiitax,siitax\n"
         " d1           0           0\n"
         "1,100,20\n"
         " d1       14231       14231\n"
-        "2,200,40\n"
+        "2,200,40\n",
     )
     result = TaxsimRunner.__new__(TaxsimRunner)._parse_taxsim_output(str(output))
     assert result.taxsimid.tolist() == [1, 2]
@@ -53,16 +59,18 @@ def test_october_27_build_d1_pairs_are_removed(tmp_path):
 
 def test_modern_build_stamp_is_reported(tmp_path):
     """Builds since August 2026 stamp "cd2026081819" instead of "cdate-..."."""
-    output = tmp_path / "taxsim.csv"
-    output.write_text('taxsimid,fiitax,siitax,"cd2026081819"\n1,100,20,0\n')
+    output = _write_output(
+        tmp_path, 'taxsimid,fiitax,siitax,"cd2026081819"\n1,100,20,0\n'
+    )
     runner = TaxsimRunner.__new__(TaxsimRunner)
     runner._parse_taxsim_output(str(output))
     assert runner.binary_build_date == "cd2026081819"
 
 
 def test_invalid_records_are_not_silently_dropped(tmp_path):
-    output = tmp_path / "taxsim.csv"
-    output.write_text("taxsimid,fiitax,siitax\n1,100,20\nbroken,200,40\n")
+    output = _write_output(
+        tmp_path, "taxsimid,fiitax,siitax\n1,100,20\nbroken,200,40\n"
+    )
     with pytest.warns(UserWarning, match="1 of 2 rows"):
         result = TaxsimRunner.__new__(TaxsimRunner)._parse_taxsim_output(str(output))
     assert len(result) == 2
@@ -72,15 +80,15 @@ def test_invalid_records_are_not_silently_dropped(tmp_path):
 def test_november_8_build_d1_d2_pairs_are_removed(tmp_path):
     """cd2026110817 prints " d1 <value> <value>" and " d2 <value> <value>"
     before Georgia 2024 records."""
-    output = tmp_path / "taxsim.csv"
-    output.write_text(
+    output = _write_output(
+        tmp_path,
         "taxsimid,fiitax,siitax\n"
         " d1   580203.31250000000        0.0000000000000000     \n"
         " d2   0.0000000000000000        0.0000000000000000     \n"
         "1,100,20\n"
         " d1   3826.2631835937500        3826.2631835937500     \n"
         " d2   2080.0534241938767        2080.0534241938767     \n"
-        "2,200,40\n"
+        "2,200,40\n",
     )
     result = TaxsimRunner.__new__(TaxsimRunner)._parse_taxsim_output(str(output))
     assert result.taxsimid.tolist() == [1, 2]
@@ -96,12 +104,12 @@ def _parse_without_warnings(output):
 def test_may_2026_build_d2_lines_are_removed(tmp_path):
     """The 20260521 build prints six " d2" lines with four integers before a
     Utah record with a filer aged 73 or older (policyengine-taxsim#1425)."""
-    output = tmp_path / "taxsim.csv"
     d2 = " d2       29126       25000         103         346\n"
-    output.write_text(
+    output = _write_output(
+        tmp_path,
         'taxsimid,fiitax,siitax,"cdate-20260521"\n1,100,20,0\n'
         + d2 * 6
-        + "2,200,40,0\n3,300,60,0\n"
+        + "2,200,40,0\n3,300,60,0\n",
     )
     result = _parse_without_warnings(output)
     assert result.taxsimid.tolist() == [1, 2, 3]
@@ -111,9 +119,10 @@ def test_may_2026_build_d2_lines_are_removed(tmp_path):
 def test_debug_lines_before_the_header_are_removed(tmp_path):
     """When the first record triggers them, the lines come before the
     header; the header must still be the taxsimid line."""
-    output = tmp_path / "taxsim.csv"
     d2 = " d2       29126       25000         103         346\n"
-    output.write_text(d2 * 6 + "taxsimid,fiitax,siitax\n2,200,40\n1,100,20\n")
+    output = _write_output(
+        tmp_path, d2 * 6 + "taxsimid,fiitax,siitax\n2,200,40\n1,100,20\n"
+    )
     result = _parse_without_warnings(output)
     assert list(result.columns) == ["taxsimid", "fiitax", "siitax"]
     assert result.taxsimid.tolist() == [2, 1]
@@ -122,14 +131,14 @@ def test_debug_lines_before_the_header_are_removed(tmp_path):
 def test_two_integer_d1_to_d4_lines_are_removed(tmp_path):
     """d1-d4 with two integers each, in the spacing PolicyEngine/taxsim's
     09dc.for prints them."""
-    output = tmp_path / "taxsim.csv"
-    output.write_text(
+    output = _write_output(
+        tmp_path,
         "taxsimid,fiitax,siitax\n"
         " d1       60000       40000\n"
         " d2        6500        6500\n"
         " d3       53500       33500\n"
         " d4        3360        1760\n"
-        "1,100,20\n"
+        "1,100,20\n",
     )
     result = _parse_without_warnings(output)
     assert result.taxsimid.tolist() == [1]
@@ -137,21 +146,21 @@ def test_two_integer_d1_to_d4_lines_are_removed(tmp_path):
 
 def test_d5_table_lines_with_exponents_are_removed(tmp_path):
     """Values in exponent form, as tablki's d5 lines print them."""
-    output = tmp_path / "taxsim.csv"
-    output.write_text(
+    output = _write_output(
+        tmp_path,
         "taxsimid,fiitax,siitax\n"
         " d5           1   10000.0000       0.00000000    \n"
         " d5           2   1.00000002E+20   500.000000    \n"
-        "1,100,20\n"
+        "1,100,20\n",
     )
     result = _parse_without_warnings(output)
     assert result.taxsimid.tolist() == [1]
 
 
 def test_unknown_lines_are_kept_and_reported(tmp_path):
-    output = tmp_path / "taxsim.csv"
-    output.write_text(
-        'taxsimid,fiitax,siitax,"cd2026120313"\n1,100,20,0\n debug x=3\n2,200,40,0\n'
+    output = _write_output(
+        tmp_path,
+        'taxsimid,fiitax,siitax,"cd2026120313"\n1,100,20,0\n debug x=3\n2,200,40,0\n',
     )
     with pytest.warns(UserWarning) as record:
         result = TaxsimRunner.__new__(TaxsimRunner)._parse_taxsim_output(str(output))
@@ -165,8 +174,7 @@ def test_unknown_lines_are_kept_and_reported(tmp_path):
 
 def test_a_record_starting_with_d_is_not_skipped(tmp_path):
     """The debug pattern has no commas, so a malformed record is kept."""
-    output = tmp_path / "taxsim.csv"
-    output.write_text("taxsimid,fiitax,siitax\n1,100,20\nd1,200,40\n")
+    output = _write_output(tmp_path, "taxsimid,fiitax,siitax\n1,100,20\nd1,200,40\n")
     with pytest.warns(UserWarning, match="1 of 2 rows"):
         result = TaxsimRunner.__new__(TaxsimRunner)._parse_taxsim_output(str(output))
     assert len(result) == 2
@@ -175,34 +183,44 @@ def test_a_record_starting_with_d_is_not_skipped(tmp_path):
 
 @pytest.mark.parametrize("line", ["d3 1", "d5 1"])
 def test_a_quoted_field_spanning_lines_is_one_record(tmp_path, line):
-    """The debug pattern is matched against whole records: a debug-shaped
-    line inside a quoted field neither skips the next record nor splits this
-    one. Line-by-line parsers drop "d3 1" from the field."""
-    output = tmp_path / "taxsim.csv"
-    output.write_text(f'taxsimid,state_name\n1,"New\n{line}\nYork"\n2,Utah\n')
+    """The line-by-line parser on main keeps the entire field, including
+    "d3 1", but drops the following Utah record."""
+    output = _write_output(
+        tmp_path, f'taxsimid,state_name\n1,"New\n{line}\nYork"\n2,Utah\n'
+    )
     result = _parse_without_warnings(output)
     assert result.taxsimid.tolist() == [1, 2]
     assert result.state_name.tolist() == [f"New\n{line}\nYork", "Utah"]
 
 
+def test_crlf_inside_a_quoted_field_is_preserved(tmp_path):
+    output = _write_output(
+        tmp_path, 'taxsimid,state_name\r\n1,"New\r\nYork"\r\n2,Utah\r\n'
+    )
+    result = _parse_without_warnings(output)
+    assert result.taxsimid.tolist() == [1, 2]
+    assert result.state_name.tolist() == ["New\r\nYork", "Utah"]
+
+
 def test_a_debug_line_after_a_multiline_record_is_removed(tmp_path):
-    output = tmp_path / "taxsim.csv"
-    output.write_text('taxsimid,fiitax\n1,"100\n"\n d5 1\n2,200\n')
+    output = _write_output(tmp_path, 'taxsimid,fiitax\n1,"100\n"\n d5 1\n2,200\n')
     result = _parse_without_warnings(output)
     assert result.taxsimid.tolist() == [1, 2]
 
 
 def test_unknown_text_before_the_header_is_an_error(tmp_path):
     """Never let a leftover line become the header."""
-    output = tmp_path / "taxsim.csv"
-    output.write_text(" d2 1 2 3 4\n d5 Infinity\ntaxsimid,fiitax\n1,100\nbad,200\n")
+    output = _write_output(
+        tmp_path, " d2 1 2 3 4\n d5 Infinity\ntaxsimid,fiitax\n1,100\nbad,200\n"
+    )
     with pytest.raises(Exception, match="before its taxsimid header"):
         TaxsimRunner.__new__(TaxsimRunner)._parse_taxsim_output(str(output))
 
 
 def test_a_trailing_comma_does_not_shift_columns(tmp_path):
-    output = tmp_path / "taxsim.csv"
-    output.write_text("taxsimid,fiitax,siitax\n d2 1 2 3 4\nbroken,10,20,\n2,30,40\n")
+    output = _write_output(
+        tmp_path, "taxsimid,fiitax,siitax\n d2 1 2 3 4\nbroken,10,20,\n2,30,40\n"
+    )
     with pytest.warns(UserWarning, match="1 of 2 rows") as record:
         result = TaxsimRunner.__new__(TaxsimRunner)._parse_taxsim_output(str(output))
     assert "'broken,10,20,'" in str(record[0].message)
@@ -213,8 +231,7 @@ def test_a_trailing_comma_does_not_shift_columns(tmp_path):
 
 
 def test_a_nonempty_extra_field_is_an_error(tmp_path):
-    output = tmp_path / "taxsim.csv"
-    output.write_text("taxsimid,fiitax,siitax\n1,10,20,99\n2,30,40\n")
+    output = _write_output(tmp_path, "taxsimid,fiitax,siitax\n1,10,20,99\n2,30,40\n")
     with pytest.raises(Exception, match="more than the header's 3"):
         TaxsimRunner.__new__(TaxsimRunner)._parse_taxsim_output(str(output))
 
@@ -222,15 +239,13 @@ def test_a_nonempty_extra_field_is_an_error(tmp_path):
 def test_whitespace_only_lines_are_not_rows(tmp_path):
     """A form feed or other whitespace-only line is blank, so it neither adds
     a NaN-id row nor shifts the rows the warning names."""
-    output = tmp_path / "taxsim.csv"
-    output.write_text('taxsimid,fiitax\n1,"100\n"\n2,200\n\f\n\u00a0\n')
+    output = _write_output(tmp_path, 'taxsimid,fiitax\n1,"100\n"\n2,200\n\f\n\u00a0\n')
     result = _parse_without_warnings(output)
     assert result.taxsimid.tolist() == [1, 2]
 
 
 def test_the_warning_names_the_malformed_record_after_a_multiline_one(tmp_path):
-    output = tmp_path / "taxsim.csv"
-    output.write_text('taxsimid,fiitax\n1,"100\n"\n\nbad,200\n3,300\n')
+    output = _write_output(tmp_path, 'taxsimid,fiitax\n1,"100\n"\n\nbad,200\n3,300\n')
     with pytest.warns(UserWarning, match="1 of 3 rows") as record:
         TaxsimRunner.__new__(TaxsimRunner)._parse_taxsim_output(str(output))
     assert "First: 'bad,200'" in str(record[0].message)
@@ -239,8 +254,7 @@ def test_the_warning_names_the_malformed_record_after_a_multiline_one(tmp_path):
 def test_warnings_as_errors_raise_the_warning_not_the_batch(tmp_path):
     """A caller that turns warnings into errors gets the bounded warning, not
     the verbose fallback with the whole file."""
-    output = tmp_path / "taxsim.csv"
-    output.write_text("taxsimid,fiitax\n1,100\nbad,200\n")
+    output = _write_output(tmp_path, "taxsimid,fiitax\n1,100\nbad,200\n")
     with warnings.catch_warnings():
         warnings.simplefilter("error", UserWarning)
         with pytest.raises(UserWarning) as raised:
@@ -251,11 +265,11 @@ def test_warnings_as_errors_raise_the_warning_not_the_batch(tmp_path):
 
 def test_the_build_comes_from_this_file_only(tmp_path):
     runner = TaxsimRunner.__new__(TaxsimRunner)
-    stamped = tmp_path / "stamped.csv"
-    stamped.write_text("taxsimid,fiitax,cd2026120313\n1,10,0\n")
+    stamped = _write_output(
+        tmp_path, "taxsimid,fiitax,cd2026120313\n1,10,0\n", "stamped.csv"
+    )
     runner._parse_taxsim_output(str(stamped))
-    unstamped = tmp_path / "unstamped.csv"
-    unstamped.write_text("taxsimid,fiitax\nbad,20\n")
+    unstamped = _write_output(tmp_path, "taxsimid,fiitax\nbad,20\n", "unstamped.csv")
     with pytest.warns(UserWarning, match="binary build unknown"):
         runner._parse_taxsim_output(str(unstamped))
 
@@ -276,16 +290,14 @@ def _parse_error(output):
 def test_an_unclosed_quote_is_an_error(tmp_path, text):
     """An unclosed quote never swallows the records after it, and the error
     doesn't repeat them."""
-    output = tmp_path / "taxsim.csv"
-    output.write_text(text)
+    output = _write_output(tmp_path, text)
     message = _parse_error(output)
     assert "unexpected end of data" in message
     assert "2,200" not in message and "3,300" not in message
 
 
 def test_a_quoted_whitespace_record_stays_a_row(tmp_path):
-    output = tmp_path / "taxsim.csv"
-    output.write_text('taxsimid,fiitax\n1,10\n"  "\nbad,20\n')
+    output = _write_output(tmp_path, 'taxsimid,fiitax\n1,10\n"  "\nbad,20\n')
     with pytest.warns(UserWarning, match="2 of 3 rows") as record:
         result = TaxsimRunner.__new__(TaxsimRunner)._parse_taxsim_output(str(output))
     assert result.fiitax.tolist()[::2] == [10, 20]
@@ -302,16 +314,14 @@ def test_a_carriage_return_inside_a_field_stays_there(tmp_path):
 
 
 def test_a_width_error_names_only_its_record(tmp_path):
-    output = tmp_path / "taxsim.csv"
-    output.write_text("taxsimid,fiitax\n1,10,99\n2,20\n")
+    output = _write_output(tmp_path, "taxsimid,fiitax\n1,10,99\n2,20\n")
     message = _parse_error(output)
     assert "line 2" in message and "'1,10,99'" in message
     assert "2,20" not in message
 
 
 def test_a_padded_taxsimid_header_is_taxsimid(tmp_path):
-    output = tmp_path / "taxsim.csv"
-    output.write_text(" taxsimid ,fiitax\nbad,200\n")
+    output = _write_output(tmp_path, " taxsimid ,fiitax\nbad,200\n")
     with pytest.warns(UserWarning, match="1 of 1 rows"):
         result = TaxsimRunner.__new__(TaxsimRunner)._parse_taxsim_output(str(output))
     assert list(result.columns) == ["taxsimid", "fiitax"]
@@ -328,8 +338,7 @@ def test_a_byte_order_mark_is_not_part_of_the_header(tmp_path):
     "text", ["taxsimid,fiitax\nTrue,100\n", "taxsimid,fiitax\nTrue,100\n,\n"]
 )
 def test_a_boolean_taxsimid_is_reported(tmp_path, text):
-    output = tmp_path / "taxsim.csv"
-    output.write_text(text)
+    output = _write_output(tmp_path, text)
     with pytest.warns(UserWarning, match="'True,100'"):
         result = TaxsimRunner.__new__(TaxsimRunner)._parse_taxsim_output(str(output))
     assert pd.isna(result.taxsimid.iloc[0])
@@ -337,7 +346,6 @@ def test_a_boolean_taxsimid_is_reported(tmp_path, text):
 
 def test_a_long_field_is_kept(tmp_path):
     name = "X" * 131073
-    output = tmp_path / "taxsim.csv"
-    output.write_text(f'taxsimid,state_name\n1,"{name}"\n')
+    output = _write_output(tmp_path, f'taxsimid,state_name\n1,"{name}"\n')
     result = _parse_without_warnings(output)
     assert result.state_name.tolist() == [name]
