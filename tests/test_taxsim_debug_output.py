@@ -4,6 +4,7 @@ import csv
 import warnings
 from concurrent.futures import ThreadPoolExecutor
 from threading import Event
+from time import thread_time
 
 import pandas as pd
 import pytest
@@ -175,6 +176,20 @@ def test_unknown_lines_are_kept_and_reported(tmp_path):
     assert pd.isna(result.taxsimid.iloc[1])
 
 
+def test_debug_like_line_with_a_nonnumeric_suffix_is_rejected_quickly(tmp_path):
+    line = "d5 " + "123456 " * 8 + "unknown\n"
+    # Measure only the match, excluding disk IO, pandas and scheduler delays.
+    start = thread_time()
+    assert TaxsimRunner._DEBUG_LINE.fullmatch(line) is None
+    assert thread_time() - start < 0.05
+
+    output = _write_output(tmp_path, "taxsimid,fiitax\n" + line)
+    with pytest.warns(UserWarning, match="1 of 1 rows.*123456 unknown"):
+        result = TaxsimRunner.__new__(TaxsimRunner)._parse_taxsim_output(str(output))
+    assert len(result) == 1
+    assert pd.isna(result.taxsimid.iloc[0])
+
+
 def test_a_record_starting_with_d_is_not_skipped(tmp_path):
     """The debug pattern has no commas, so a malformed record is kept."""
     output = _write_output(tmp_path, "taxsimid,fiitax,siitax\n1,100,20\nd1,200,40\n")
@@ -255,11 +270,13 @@ def test_verbose_output_without_a_csv_header(tmp_path, prefix):
     output = _write_output(
         tmp_path,
         prefix + " d2 1 2 3 4\n Basic Output:\n  1. Record ID: 2.\n"
-        "  3. State (SOI code): 45 Utah\n",
+        "  3. State (SOI code): 45 Utah\n"
+        " Marginal Rates wrt  Earner\n  7. Federal Marginal Rate: 12.50\n",
     )
     result = _parse_without_warnings(output)
     assert result.taxsimid.tolist() == [2]
     assert result.state_name.tolist() == ["Utah"]
+    assert result.frate.tolist() == [12.5]
 
 
 def test_a_trailing_comma_does_not_shift_columns(tmp_path):

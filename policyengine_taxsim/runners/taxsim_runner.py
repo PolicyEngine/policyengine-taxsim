@@ -333,7 +333,7 @@ class TaxsimRunner(BaseTaxRunner):
     # debug modes, 100 plus the state code, also print namelist blocks, which
     # this parser does not read.)
     _DEBUG_LINE = re.compile(
-        r"\s*d[0-9](?:\s+[-+]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][-+]?[0-9]+)?)+\s*"
+        r"\s*d[0-9](?:\s+[-+]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][-+]?[0-9]+)?)+\s*"
     )
 
     def _taxsim_csv_records(self, text: str):
@@ -481,10 +481,8 @@ class TaxsimRunner(BaseTaxRunner):
 
     def _parse_verbose_taxsim_output(self, raw_output: str) -> pd.DataFrame:
         """Parse verbose TAXSIM output (idtl=5) into DataFrame"""
-        import re
-
         lines = raw_output.strip().splitlines()
-        records = []
+        field = re.compile(r"\s*(\d+)\.[^:]+:(.+)")
 
         # Find the Basic Output section only
         in_basic_output = False
@@ -510,11 +508,10 @@ class TaxsimRunner(BaseTaxRunner):
 
             # Parse key-value pairs from the basic output
             # Format: "      1. Record ID:                12323."
-            match = re.match(r"\s*(\d+)\.\s*([^:]+):\s*(.+)", line)
+            match = field.match(line)
             if match:
                 field_num = int(match.group(1))
-                field_name = match.group(2).strip()
-                field_value = match.group(3).strip()
+                field_value = match.group(2).strip()
 
                 # Extract numeric value, removing state name if present
                 value_match = re.search(r"([\d.-]+)", field_value)
@@ -529,7 +526,7 @@ class TaxsimRunner(BaseTaxRunner):
                     elif field_num == 3:  # State
                         record["state"] = numeric_value
                         # Extract state name if present
-                        state_match = re.search(r"\d+\s+(\w+)", field_value)
+                        state_match = re.search(r"(?<!\d)\d+\s+(\w+)", field_value)
                         if state_match:
                             record["state_name"] = state_match.group(1)
                     elif field_num == 4:  # Federal IIT Liability
@@ -548,10 +545,10 @@ class TaxsimRunner(BaseTaxRunner):
             elif in_marginal_rates and "Federal Tax Calculation:" in line:
                 break
             elif in_marginal_rates and line.strip():
-                match = re.match(r"\s*(\d+)\.\s*([^:]+):\s*(.+)", line)
+                match = field.match(line)
                 if match:
                     field_num = int(match.group(1))
-                    field_value = match.group(3).strip()
+                    field_value = match.group(2).strip()
 
                     value_match = re.search(r"([\d.-]+)", field_value)
                     if value_match:
