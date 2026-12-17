@@ -462,3 +462,54 @@ def test_overlapping_parses_restore_the_csv_field_limit(monkeypatch):
         assert csv.field_size_limit() == 131072
     finally:
         csv.field_size_limit(original)
+
+
+@pytest.mark.parametrize(
+    "code, name",
+    [
+        (45, "Utah"),
+        (30, "New Jersey"),
+        (33, "North Carolina"),
+        (9, "DC"),
+        (0, "none"),
+    ],
+)
+def test_verbose_output_keeps_the_whole_state_name(tmp_path, code, name):
+    # TAXSIM writes the code, eight blanks and the name in a 20-character
+    # field (out.for format 5: a31,i11,8x,a20).
+    output = _write_output(
+        tmp_path,
+        " Basic Output:\n  1. Record ID: 2.\n"
+        f"      3. State (SOI code):        {code:11d}        {name:<20s}\n",
+    )
+    result = _parse_without_warnings(output)
+    assert result.state.tolist() == [code]
+    assert result.state_name.tolist() == [name]
+
+
+@pytest.mark.parametrize("bad", ["True", "", "abc"])
+def test_a_large_taxsimid_stays_exact_beside_a_missing_one(tmp_path, bad):
+    output = _write_output(tmp_path, f"taxsimid,fiitax\n9007199254740993,1\n{bad},2\n")
+    with pytest.warns(UserWarning, match="1 of 2 rows"):
+        result = TaxsimRunner.__new__(TaxsimRunner)._parse_taxsim_output(str(output))
+    # Compare as Python ints: numpy compares 9007199254740992.0 equal to
+    # 9007199254740993 because it converts the int to a float.
+    assert int(result.taxsimid.iloc[0]) == 9007199254740993
+    assert result.taxsimid.dtype == "Int64"
+    assert pd.isna(result.taxsimid.iloc[1])
+    assert result.fiitax.tolist() == [1, 2]
+
+
+def test_large_taxsimids_without_a_missing_one_stay_exact(tmp_path):
+    output = _write_output(tmp_path, "taxsimid,fiitax\n9007199254740993,1\n2,2\n")
+    result = _parse_without_warnings(output)
+    assert result.taxsimid.dtype == "int64"
+    assert [int(i) for i in result.taxsimid] == [9007199254740993, 2]
+
+
+def test_a_fractional_taxsimid_beside_a_missing_one_stays_a_number(tmp_path):
+    output = _write_output(tmp_path, "taxsimid,fiitax\n1.5,1\nTrue,2\n")
+    with pytest.warns(UserWarning, match="1 of 2 rows"):
+        result = TaxsimRunner.__new__(TaxsimRunner)._parse_taxsim_output(str(output))
+    assert result.taxsimid.iloc[0] == 1.5
+    assert pd.isna(result.taxsimid.iloc[1])

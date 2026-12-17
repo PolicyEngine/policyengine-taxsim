@@ -6,6 +6,7 @@ import re
 import subprocess
 import tempfile
 import warnings
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from threading import Lock
 
@@ -429,7 +430,13 @@ class TaxsimRunner(BaseTaxRunner):
         writer.writerow(header)
         writer.writerows(fields for _, fields in records)
         kept.seek(0)
-        output_df = pd.read_csv(kept, index_col=False, skip_blank_lines=False)
+        # taxsimid is read as text so _numeric_ids can keep large IDs exact.
+        output_df = pd.read_csv(
+            kept,
+            index_col=False,
+            skip_blank_lines=False,
+            dtype={"taxsimid": str},
+        )
 
         # The binary stamps its build date into the last header column
         # ("cdate-2025Dec24" through build 20260521, "cd2026081819" in
@@ -444,23 +451,53 @@ class TaxsimRunner(BaseTaxRunner):
                 self.binary_build_date = col
                 break
 
-        # Pandas reads a column of "True" and "False" as booleans, and a
-        # boolean is no taxsimid.
-        ids = output_df["taxsimid"]
-        output_df["taxsimid"] = ids.where(~ids.map(pd.api.types.is_bool))
-
         # Convert numeric columns
         for col in output_df.columns:
-            if col != "state_name":  # Keep state name as string
+            if col == "taxsimid":
+                output_df[col] = self._numeric_ids(output_df[col])
+            elif col != "state_name":  # Keep state name as string
                 output_df[col] = pd.to_numeric(output_df[col], errors="coerce")
 
         self._warn_unparsed_ids(output_df, records)
         return output_df
 
+    @staticmethod
+    def _numeric_ids(ids: pd.Series) -> pd.Series:
+        """Convert taxsimid text to numbers. Text that is not a number,
+        such as "True", becomes missing. If any ID is missing, pandas would
+        make the column float64, which rounds whole numbers above 2**53, so
+        the column is then a nullable integer, as long as every other ID is
+        a whole number."""
+        numeric = pd.to_numeric(ids, errors="coerce")
+        if not numeric.isna().any():
+            return numeric
+
+        def exact(value):
+            if pd.isna(value):
+                return pd.NA
+            try:
+                number = Decimal(str(value).strip())
+            except InvalidOperation:
+                return pd.NA
+            if not number.is_finite():
+                return pd.NA
+            if number != number.to_integral_value():
+                raise ValueError(value)
+            return int(number)
+
+        try:
+            return pd.Series(
+                [exact(value) for value in ids], index=ids.index, dtype="Int64"
+            )
+        except (ValueError, OverflowError, TypeError):
+            # A fractional ID, or one too large for Int64: keep pandas'
+            # column.
+            return numeric
+
     def _warn_unparsed_ids(self, output_df: pd.DataFrame, records: list) -> None:
         """Warn about rows whose taxsimid is not a number: a malformed record
         or a debug line this parser does not know. They stay in the output
-        as NaN-id rows."""
+        as rows with a missing taxsimid."""
         if "taxsimid" not in output_df.columns:
             return
         unparsed = output_df["taxsimid"].isna().to_numpy()
@@ -474,7 +511,7 @@ class TaxsimRunner(BaseTaxRunner):
         warnings.warn(
             f"{int(unparsed.sum())} of {len(output_df)} rows of TAXSIM output "
             f"(binary build {build}) have no numeric taxsimid; they are kept "
-            "with taxsimid NaN. They may be debug lines from a build this "
+            "with a missing taxsimid. They may be debug lines from a build this "
             f"parser does not know.{examples}",
             stacklevel=3,
         )
@@ -526,9 +563,12 @@ class TaxsimRunner(BaseTaxRunner):
                     elif field_num == 3:  # State
                         record["state"] = numeric_value
                         # Extract state name if present
-                        state_match = re.search(r"(?<!\d)\d+\s+(\w+)", field_value)
+                        # TAXSIM writes the name in a 20-character field
+                        # ("New Jersey" and blanks), so take everything after
+                        # the code, not just the first word.
+                        state_match = re.search(r"(?<!\d)\d+\s+(\S.*)", field_value)
                         if state_match:
-                            record["state_name"] = state_match.group(1)
+                            record["state_name"] = state_match.group(1).strip()
                     elif field_num == 4:  # Federal IIT Liability
                         record["fiitax"] = numeric_value
                     elif field_num == 5:  # State IIT Liability
