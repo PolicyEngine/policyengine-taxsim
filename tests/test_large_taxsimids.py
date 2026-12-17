@@ -1,8 +1,12 @@
-"""Household IDs must survive comparison and CSV export alongside float values."""
+"""Household IDs must survive comparison and CLI output alongside float values."""
+
+from io import StringIO
+from unittest.mock import patch
 
 import pandas as pd
 import pytest
 
+from policyengine_taxsim.cli import _emit_results, _generate_yaml_files
 from policyengine_taxsim.comparison import ComparisonStatistics, TaxComparator
 
 EVEN = 2**53
@@ -56,3 +60,47 @@ def test_missing_state_is_unassigned_in_reports():
     (state,) = stats.state_breakdown().values()
     assert state["federal_mismatches"] == 0
     assert "State-by-State Breakdown" in stats.detailed_report()
+
+
+@pytest.fixture
+def cli_frames():
+    inputs = pd.DataFrame(
+        {"taxsimid": [ODD], "pwages": 1.5, "idtl": 5, "year": 2024, "state": 1},
+        index=[7],
+    )
+    results = pd.DataFrame(
+        {"taxsimid": pd.array([ODD, None], dtype="Int64"), "fiitax": [25.5, 0]}
+    )
+    return inputs, results
+
+
+def test_cli_writes_exact_id_in_both_verbose_sections(cli_frames):
+    output = StringIO()
+    _emit_results(*cli_frames, output)
+    lines = [line for line in output.getvalue().splitlines() if "Record ID" in line]
+    assert [line.split()[-1] for line in lines] == [f"{ODD}.00", f"{ODD}.0"]
+
+
+def test_cli_keeps_the_csv_id_in_mixed_output():
+    inputs = pd.DataFrame(
+        {"taxsimid": [EVEN, ODD], "pwages": 1.5, "idtl": [5, 2], "state": 1}
+    )
+    results = pd.DataFrame({"taxsimid": [ODD, EVEN], "fiitax": [25.5, 0]})
+    output = StringIO()
+    _emit_results(inputs, results, output)
+    assert output.getvalue().splitlines()[-2:] == ["taxsimid,fiitax", f"{ODD},25.5"]
+
+
+def test_cli_uses_exact_id_for_yaml_lookup_and_filename(cli_frames):
+    with (
+        patch(
+            "policyengine_taxsim.cli.form_household_situation",
+            return_value={"people": {}},
+        ),
+        patch("policyengine_taxsim.cli.generate_pe_tests_yaml") as write_yaml,
+    ):
+        _generate_yaml_files(*cli_frames)
+    write_yaml.assert_called_once()
+    _, outputs, filename = write_yaml.call_args.args
+    assert filename == f"taxsim_record_{ODD}_2024.yaml"
+    assert {"variable": "income_tax", "value": 25.5} in outputs

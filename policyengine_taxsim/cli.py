@@ -83,6 +83,12 @@ def _resolve_chunk_size(value):
     return value
 
 
+def _input_records(input_df):
+    """Read values from their columns so float wages cannot round integer IDs."""
+    for idx, *values in input_df.itertuples(name=None):
+        yield idx, dict(zip(input_df.columns, values))
+
+
 def _generate_yaml_files(
     input_df: pd.DataFrame, results_df: pd.DataFrame, scorp_treatment=None
 ):
@@ -91,14 +97,14 @@ def _generate_yaml_files(
     # breaks when StitchedRunner reorders rows from two engines).
     results_by_id = results_df.set_index("taxsimid")
 
-    for idx, row in input_df.iterrows():
+    for idx, taxsim_data in _input_records(input_df):
         try:
             # Create household data for this record
-            year = int(float(row["year"]))
-            state = get_calculation_state_code(row["state"])
+            year = int(float(taxsim_data["year"]))
+            state = get_calculation_state_code(taxsim_data["state"])
+            taxsim_id = taxsim_data["taxsimid"]
 
             # Convert taxsim data to proper types
-            taxsim_data = row.to_dict()
             for key, value in taxsim_data.items():
                 if isinstance(value, float) and value.is_integer():
                     taxsim_data[key] = int(value)
@@ -113,7 +119,7 @@ def _generate_yaml_files(
             )
 
             # Get results for this record by taxsimid
-            result_row = results_by_id.loc[row["taxsimid"]]
+            result_row = results_by_id.loc[taxsim_id]
 
             # Extract key outputs for YAML
             outputs = []
@@ -128,9 +134,7 @@ def _generate_yaml_files(
             )
 
             # Generate YAML file
-            # Use taxsimid from row if available, otherwise use index + 1
-            taxsim_id = int(row["taxsimid"]) if "taxsimid" in row else idx + 1
-            yaml_filename = f"taxsim_record_{taxsim_id}_{year}.yaml"
+            yaml_filename = f"taxsim_record_{int(taxsim_id)}_{year}.yaml"
             generate_pe_tests_yaml(household, outputs, yaml_filename, logs=True)
 
         except Exception as e:
@@ -161,14 +165,14 @@ def _emit_results(input_df, results_df, out_stream):
 
     text_chunks = []
     csv_indices = []
-    for _, in_row in input_df.iterrows():
+    for _, in_row in _input_records(input_df):
         idtl = int(float(in_row.get("idtl", 0)))
         taxsimid = in_row["taxsimid"]
         result_dict = results_rows.get(taxsimid)
         if result_dict is None:
             continue
         if idtl == 5:
-            text_chunks.append(format_row(in_row.to_dict(), result_dict))
+            text_chunks.append(format_row(in_row, result_dict))
         else:
             csv_indices.append(taxsimid)
 

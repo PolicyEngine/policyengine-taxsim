@@ -6,6 +6,7 @@ output from `generate_text_description_output` so the cli stdin/stdout
 flow can emit idtl=5 output without falling back to per-row Simulation.
 """
 
+from numbers import Integral
 from typing import Mapping
 
 from .utils import (
@@ -67,6 +68,9 @@ def _input_data_section(input_row: Mapping, state_label: str) -> list:
                 f"{' ' * indent}{name:<{_LABEL_WIDTH}}"
                 f"{float(value):>{_VALUE_WIDTH}.2f} {state_label}"
             )
+        elif field == "taxsimid" and isinstance(value, Integral):
+            # Float formatting rounds integer IDs above 2**53.
+            lines.append(_format_label_line(name, f"{value:d}.00"))
         else:
             try:
                 fv = float(value)
@@ -112,6 +116,8 @@ def _grouped_output_sections(result_row: Mapping, year, state: int) -> list:
         for desc, var_name, _info in sorted(variables, key=lambda x: x[0]):
             if var_name == "taxsimid":
                 value = result_row.get("taxsimid", 0)
+                if isinstance(value, Integral):
+                    value = f"{value:d}.0"
             elif var_name == "year":
                 value = year
             elif var_name == "state":
