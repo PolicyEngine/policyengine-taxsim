@@ -1,3 +1,11 @@
+## [3.4.7] - 2026-12-17
+
+### Fixed
+
+- When a TAXSIM output row has a missing or invalid taxsimid, the parser preserves exact IDs if every numeric ID in the batch is a whole number that fits in a signed 64-bit integer. Otherwise it keeps the existing floating-point conversion.
+- The verbose (idtl=5) parser keeps the whole state name, such as "New Jersey", not just its first word.
+
+
 ## [3.4.6] - 2026-12-17
 
 ### Fixed

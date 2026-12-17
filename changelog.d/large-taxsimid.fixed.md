@@ -1,1 +1,0 @@
-When a TAXSIM output row has a missing or invalid taxsimid, the parser preserves exact IDs if every numeric ID in the batch is a whole number that fits in a signed 64-bit integer. Otherwise it keeps the existing floating-point conversion.
