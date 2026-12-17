@@ -1,0 +1,1 @@
+Read the TAXSIM `dep6` input (number of dependents under 6). Dependents given as counts now get age 1 for the first `dep6` children instead of age 10, so the 2021 $3,600 child tax credit, the California Young Child Tax Credit and other under-6 credits match taxsimtest. Without `dep6`, or with `dep6=0`, the conversion is unchanged.

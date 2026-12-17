@@ -101,6 +101,7 @@ KNOWN_COLUMNS = {
     "age10",
     "age11",
     # Dependent counts by age bracket (TAXSIM-32 format)
+    "dep6",
     "dep13",
     "dep17",
     "dep18",

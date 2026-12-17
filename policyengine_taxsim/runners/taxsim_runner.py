@@ -56,6 +56,7 @@ class TaxsimRunner(BaseTaxRunner):
 
     # TAXSIM32 format columns for dependent counts by age bracket
     TAXSIM32_COLUMNS = [
+        "dep6",  # Number of dependents under 6
         "dep13",  # Number of dependents under 13
         "dep17",  # Number of dependents under 17 (includes under 13)
         "dep18",  # Number of dependents under 18 (includes under 17 and 13)
