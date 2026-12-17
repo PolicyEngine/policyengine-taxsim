@@ -522,16 +522,28 @@ def test_malformed_taxsimid_cannot_duplicate_a_valid_id(tmp_path):
     assert result.loc[result.taxsimid == 1, "fiitax"].tolist() == [0]
 
 
+def test_exact_recovery_uses_original_tokens_up_to_signed_limits(tmp_path):
+    output = _write_output(
+        tmp_path,
+        "taxsimid,fiitax\n-9223372036854775808,1\n9223372036854775807,2\n"
+        "9.007199254740993e15,3\n,4\n",
+    )
+    with pytest.warns(UserWarning, match="1 of 4 rows"):
+        result = TaxsimRunner.__new__(TaxsimRunner)._parse_taxsim_output(str(output))
+    assert result.taxsimid.dtype == "Int64"
+    assert result.taxsimid.dropna().tolist() == [-(2**63), 2**63 - 1, 2**53 + 1]
+
+
 @pytest.mark.parametrize("other", ["2.5", "9223372036854775808", "inf"])
-def test_ids_outside_signed_integer_range_keep_float_fallback(tmp_path, other):
+def test_ids_that_cannot_use_int64_keep_float_fallback(tmp_path, other):
     output = _write_output(
         tmp_path, f"taxsimid,fiitax\n9007199254740993,1\n{other},2\nbad,3\n"
     )
     with pytest.warns(UserWarning, match="1 of 3 rows.*'bad,3'"):
         result = TaxsimRunner.__new__(TaxsimRunner)._parse_taxsim_output(str(output))
+    expected = pd.to_numeric(pd.read_csv(output).taxsimid, errors="coerce")
     assert result.taxsimid.dtype == "float64"
-    assert result.taxsimid.iloc[1] == float(other)
-    assert pd.isna(result.taxsimid.iloc[2])
+    pd.testing.assert_series_equal(result.taxsimid, expected, check_exact=True)
 
 
 @pytest.mark.parametrize("bad", ["True", "", "abc"])
