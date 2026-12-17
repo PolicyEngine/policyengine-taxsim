@@ -143,7 +143,7 @@ export default function DashboardContent() {
                   ? 'bg-primary-600 text-white shadow-sm'
                   : 'text-gray-600 hover:text-gray-900'
               }`}
-              title="±1% of income, with one-time state rebates netted out of state tax on both sides — removes the TAXSIM payout-year vs PolicyEngine liability-year rebate timing difference (issue #1068)"
+              title="±1% of income, with one-time state rebates netted out of state tax on both sides. Both sides book a rebate in the income year that determines it (TAXSIM option 30); this mode removes differences in which rebates each side reports."
             >
               ±1% net of rebates
             </button>

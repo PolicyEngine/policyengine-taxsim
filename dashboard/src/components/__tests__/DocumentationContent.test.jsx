@@ -127,6 +127,23 @@ describe('DocumentationContent', () => {
     ).toBeInTheDocument();
   });
 
+  it('labels srebate as shown in the income year, not the year paid', async () => {
+    await renderDoc();
+    const [mappingsTab] = screen.getAllByRole('button', {
+      name: 'Variable Mappings',
+    });
+    fireEvent.click(mappingsTab);
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Output Variables' })
+    );
+    expect(
+      screen.getByText(
+        'State income tax rebates (shown in the income year that determines eligibility, not the year paid)'
+      )
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/shown only in year paid/)).not.toBeInTheDocument();
+  });
+
   it('Future Plans section links Axiom and the contract tests behind the stable surfaces', async () => {
     const { container } = await renderDoc();
     const [plansTab] = screen.getAllByRole('button', { name: 'Future Plans' });
