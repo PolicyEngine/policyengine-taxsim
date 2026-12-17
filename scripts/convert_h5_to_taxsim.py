@@ -260,7 +260,8 @@ def extract_taxsim_csv(sim, year: int) -> pd.DataFrame:
 
         # Add dependent ages
         for i, dep_idx in enumerate(dep_indices[:11]):  # TAXSIM max 11 dependents
-            row[f"age{i + 1}"] = max(int(age[dep_idx]), 0)
+            # TAXSIM codes infants as 1; age 0 means "no qualifying child".
+            row[f"age{i + 1}"] = max(int(age[dep_idx]), 1)
 
         rows.append(row)
 
