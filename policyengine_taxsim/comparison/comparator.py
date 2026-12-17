@@ -184,8 +184,9 @@ class TaxComparator:
                 taxsim_val = taxsim_values.iloc[i]
                 pe_val = pe_values.iloc[i]
 
+                # A mixed numeric row can round integer IDs to float64.
                 mismatch = MismatchRecord(
-                    taxsimid=self.taxsim_results.iloc[i][self.config.id_col],
+                    taxsimid=self.taxsim_results[self.config.id_col].iloc[i],
                     tax_type=tax_type,
                     taxsim_value=taxsim_val,
                     policyengine_value=pe_val,
@@ -194,7 +195,9 @@ class TaxComparator:
 
                 # Add state info for both federal and state tax mismatches
                 if "state" in self.taxsim_results.columns:
-                    mismatch.state = self.taxsim_results.iloc[i]["state"]
+                    state = self.taxsim_results["state"].iloc[i]
+                    if pd.notna(state):
+                        mismatch.state = state
 
                 mismatches.append(mismatch)
 
@@ -357,17 +360,16 @@ class ComparisonResults:
             federal_match = taxsim_id not in federal_mismatch_ids
             state_match = taxsim_id not in state_mismatch_ids
 
-            # Create TAXSIM row
-            taxsim_row = self._create_consolidated_row(
-                taxsim_record, input_record, "taxsim", federal_match, state_match
-            )
-            consolidated_rows.append(taxsim_row)
-
-            # Create PolicyEngine row
-            pe_row = self._create_consolidated_row(
-                pe_record, input_record, "policyengine", federal_match, state_match
-            )
-            consolidated_rows.append(pe_row)
+            for source, record in (
+                ("taxsim", taxsim_record),
+                ("policyengine", pe_record),
+            ):
+                row = self._create_consolidated_row(
+                    record, input_record, source, federal_match, state_match
+                )
+                # Both input and result rows can contain rounded IDs.
+                row[self.config.id_col] = taxsim_id
+                consolidated_rows.append(row)
 
         # Create DataFrame and save
         consolidated_df = pd.DataFrame(consolidated_rows)
