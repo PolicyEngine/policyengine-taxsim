@@ -83,6 +83,20 @@ def _resolve_chunk_size(value):
     return value
 
 
+def _engine_versions(taxsim_path=None):
+    """One line naming the TAXSIM build and the policyengine-us version."""
+    from importlib.metadata import PackageNotFoundError, version
+
+    from policyengine_taxsim.core.taxsim_binaries import describe_binary
+
+    path = taxsim_path or TaxsimRunner._detect_taxsim_executable(None)
+    try:
+        pe_version = version("policyengine-us")
+    except PackageNotFoundError:
+        pe_version = "unknown"
+    return f"TAXSIM executable: {describe_binary(path)}; policyengine-us {pe_version}"
+
+
 def _generate_yaml_files(
     input_df: pd.DataFrame, results_df: pd.DataFrame, scorp_treatment=None
 ):
@@ -427,6 +441,15 @@ def taxsim(input_file, output, sample, taxsim_path):
         "See https://taxsim.nber.org/taxsimtest/options.html"
     ),
 )
+@click.option(
+    "--taxsim-path",
+    type=click.Path(exists=True),
+    help=(
+        "Run this TAXSIM executable instead of the bundled one (for example "
+        "to pin a TAXSIM build). The build and the policyengine-us version "
+        "are printed at the start of the run."
+    ),
+)
 @_scorp_option
 @_chunk_size_option
 def compare(
@@ -440,6 +463,7 @@ def compare(
     rel_tolerance,
     net_of_rebates,
     taxsim_opt30,
+    taxsim_path,
     scorp_treatment,
     chunk_size,
 ):
@@ -470,6 +494,7 @@ def compare(
             df = df.sample(n=sample, random_state=42)
 
         click.echo(f"Processing {len(df)} records for comparison")
+        click.echo(_engine_versions(taxsim_path))
 
         # Run PolicyEngine
         click.echo("Running PolicyEngine...")
@@ -508,7 +533,7 @@ def compare(
                 taxsim_input["opt1"] = 30
                 taxsim_input["opt1v"] = 1
             click.echo("Running TAXSIM with opt(30)=1 (PSL-conformance test mode)")
-        taxsim_runner = TaxsimRunner(taxsim_input)
+        taxsim_runner = TaxsimRunner(taxsim_input, taxsim_path=taxsim_path)
         taxsim_results = taxsim_runner.run()
 
         # Compare results

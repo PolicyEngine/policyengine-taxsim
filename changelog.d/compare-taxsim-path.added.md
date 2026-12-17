@@ -1,0 +1,1 @@
+Add --taxsim-path to the compare command, print the TAXSIM build and policyengine-us version at the start of each comparison, and accept a string path in TaxsimRunner (the taxsim command's --taxsim-path failed before).
