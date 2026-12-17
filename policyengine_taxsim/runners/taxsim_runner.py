@@ -6,6 +6,7 @@ import re
 import subprocess
 import tempfile
 import warnings
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from threading import Lock
 
@@ -444,23 +445,51 @@ class TaxsimRunner(BaseTaxRunner):
                 self.binary_build_date = col
                 break
 
-        # Pandas reads a column of "True" and "False" as booleans, and a
-        # boolean is no taxsimid.
-        ids = output_df["taxsimid"]
-        output_df["taxsimid"] = ids.where(~ids.map(pd.api.types.is_bool))
-
         # Convert numeric columns
         for col in output_df.columns:
-            if col != "state_name":  # Keep state name as string
+            if col == "taxsimid":
+                output_df[col] = self._numeric_ids(output_df[col], records)
+            elif col != "state_name":  # Keep state name as string
                 output_df[col] = pd.to_numeric(output_df[col], errors="coerce")
 
         self._warn_unparsed_ids(output_df, records)
         return output_df
 
+    @staticmethod
+    def _numeric_ids(ids: pd.Series, records: list) -> pd.Series:
+        """Keep pandas' inferred IDs unless missing values require exact recovery."""
+        # read_csv can infer booleans for a column of True and False.
+        ids = ids.where(~ids.map(pd.api.types.is_bool))
+        numeric = pd.to_numeric(ids, errors="coerce")
+        missing = numeric.isna()
+        if not missing.any():
+            return numeric
+
+        # A missing ID can force float64, rounding whole numbers above 2**53.
+        # Recover only IDs pandas accepted. Decimal also accepts malformed
+        # tokens such as "_1", which must remain missing.
+        exact = []
+        for is_missing, (_, fields) in zip(missing, records, strict=True):
+            if is_missing:
+                exact.append(pd.NA)
+                continue
+            try:
+                number = Decimal(fields[0])
+            except InvalidOperation:
+                return numeric
+            if (
+                not number.is_finite()
+                or not -(2**63) <= number < 2**63
+                or number != number.to_integral_value()
+            ):
+                return numeric
+            exact.append(int(number))
+        return pd.Series(exact, index=ids.index, dtype="Int64")
+
     def _warn_unparsed_ids(self, output_df: pd.DataFrame, records: list) -> None:
         """Warn about rows whose taxsimid is not a number: a malformed record
         or a debug line this parser does not know. They stay in the output
-        as NaN-id rows."""
+        as rows with a missing taxsimid."""
         if "taxsimid" not in output_df.columns:
             return
         unparsed = output_df["taxsimid"].isna().to_numpy()
@@ -474,7 +503,7 @@ class TaxsimRunner(BaseTaxRunner):
         warnings.warn(
             f"{int(unparsed.sum())} of {len(output_df)} rows of TAXSIM output "
             f"(binary build {build}) have no numeric taxsimid; they are kept "
-            "with taxsimid NaN. They may be debug lines from a build this "
+            "with a missing taxsimid. They may be debug lines from a build this "
             f"parser does not know.{examples}",
             stacklevel=3,
         )
@@ -526,9 +555,12 @@ class TaxsimRunner(BaseTaxRunner):
                     elif field_num == 3:  # State
                         record["state"] = numeric_value
                         # Extract state name if present
-                        state_match = re.search(r"(?<!\d)\d+\s+(\w+)", field_value)
+                        # TAXSIM writes the name in a 20-character field
+                        # ("New Jersey" and blanks), so take everything after
+                        # the code, not just the first word.
+                        state_match = re.search(r"(?<!\d)\d+\s+(\S.*)", field_value)
                         if state_match:
-                            record["state_name"] = state_match.group(1)
+                            record["state_name"] = state_match.group(1).strip()
                     elif field_num == 4:  # Federal IIT Liability
                         record["fiitax"] = numeric_value
                     elif field_num == 5:  # State IIT Liability

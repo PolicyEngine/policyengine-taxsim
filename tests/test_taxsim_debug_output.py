@@ -462,3 +462,113 @@ def test_overlapping_parses_restore_the_csv_field_limit(monkeypatch):
         assert csv.field_size_limit() == 131072
     finally:
         csv.field_size_limit(original)
+
+
+@pytest.mark.parametrize(
+    "code, name",
+    [
+        (45, "Utah"),
+        (31, "New Jersey"),
+        (34, "North Carolina"),
+        (9, "DC"),
+        (9, "District of Columbia"),
+        (0, "none"),
+    ],
+)
+def test_verbose_output_keeps_the_whole_state_name(tmp_path, code, name):
+    # TAXSIM writes the code, eight blanks and the name in a 20-character
+    # field (out.for format 5: a31,i11,8x,a20).
+    output = _write_output(
+        tmp_path,
+        " Basic Output:\n  1. Record ID: 2.\n"
+        f"      3. State (SOI code):        {code:11d}        {name:<20s}\n",
+    )
+    result = _parse_without_warnings(output)
+    assert result.state.tolist() == [code]
+    assert result.state_name.tolist() == [name]
+
+
+def test_verbose_state_name_from_issue_1580(tmp_path):
+    # Reproduce #1580's synthetic substitution of "30 New Jersey" for
+    # "45 Utah". SOI code 30 is really New Hampshire.
+    output = _write_output(
+        tmp_path, " Basic Output:\n  3. State (SOI code): 30 New Jersey\n"
+    )
+    result = _parse_without_warnings(output)
+    assert result.state_name.tolist() == ["New Jersey"]
+
+
+@pytest.mark.parametrize(
+    "first, second",
+    [
+        ("+1152921504606846976", "2."),
+        ("+1152921504606846976", "2.5"),
+        ("9223372036854775808 ", "2"),
+    ],
+)
+def test_valid_taxsimids_keep_csv_inference(tmp_path, first, second):
+    output = _write_output(tmp_path, f"taxsimid,fiitax\n{first},1\n{second},2\n")
+    # Reading as strings first can change both float rounding and dtype.
+    expected = pd.to_numeric(pd.read_csv(output).taxsimid, errors="coerce")
+    result = _parse_without_warnings(output)
+    pd.testing.assert_series_equal(result.taxsimid, expected, check_exact=True)
+
+
+def test_malformed_taxsimid_cannot_duplicate_a_valid_id(tmp_path):
+    output = _write_output(tmp_path, "taxsimid,fiitax,siitax\n_1,99,0\n1,0,0\n")
+    with pytest.warns(UserWarning, match="1 of 2 rows.*'_1,99,0'"):
+        result = TaxsimRunner.__new__(TaxsimRunner)._parse_taxsim_output(str(output))
+    assert pd.isna(result.taxsimid.iloc[0])
+    assert result.loc[result.taxsimid == 1, "fiitax"].tolist() == [0]
+
+
+def test_exact_recovery_uses_original_tokens_up_to_signed_limits(tmp_path):
+    output = _write_output(
+        tmp_path,
+        "taxsimid,fiitax\n-9223372036854775808,1\n9223372036854775807,2\n"
+        "9.007199254740993e15,3\n,4\n",
+    )
+    with pytest.warns(UserWarning, match="1 of 4 rows"):
+        result = TaxsimRunner.__new__(TaxsimRunner)._parse_taxsim_output(str(output))
+    assert result.taxsimid.dtype == "Int64"
+    assert result.taxsimid.dropna().tolist() == [-(2**63), 2**63 - 1, 2**53 + 1]
+
+
+@pytest.mark.parametrize("other", ["2.5", "9223372036854775808", "inf"])
+def test_ids_that_cannot_use_int64_keep_float_fallback(tmp_path, other):
+    output = _write_output(
+        tmp_path, f"taxsimid,fiitax\n9007199254740993,1\n{other},2\nbad,3\n"
+    )
+    with pytest.warns(UserWarning, match="1 of 3 rows.*'bad,3'"):
+        result = TaxsimRunner.__new__(TaxsimRunner)._parse_taxsim_output(str(output))
+    expected = pd.to_numeric(pd.read_csv(output).taxsimid, errors="coerce")
+    assert result.taxsimid.dtype == "float64"
+    pd.testing.assert_series_equal(result.taxsimid, expected, check_exact=True)
+
+
+@pytest.mark.parametrize("bad", ["True", "", "abc"])
+def test_a_large_taxsimid_stays_exact_beside_a_missing_one(tmp_path, bad):
+    output = _write_output(tmp_path, f"taxsimid,fiitax\n9007199254740993,1\n{bad},2\n")
+    with pytest.warns(UserWarning, match="1 of 2 rows"):
+        result = TaxsimRunner.__new__(TaxsimRunner)._parse_taxsim_output(str(output))
+    # Compare as Python ints: numpy compares 9007199254740992.0 equal to
+    # 9007199254740993 because it converts the int to a float.
+    assert int(result.taxsimid.iloc[0]) == 9007199254740993
+    assert result.taxsimid.dtype == "Int64"
+    assert pd.isna(result.taxsimid.iloc[1])
+    assert result.fiitax.tolist() == [1, 2]
+
+
+def test_large_taxsimids_without_a_missing_one_stay_exact(tmp_path):
+    output = _write_output(tmp_path, "taxsimid,fiitax\n9007199254740993,1\n2,2\n")
+    result = _parse_without_warnings(output)
+    assert result.taxsimid.dtype == "int64"
+    assert [int(i) for i in result.taxsimid] == [9007199254740993, 2]
+
+
+def test_a_fractional_taxsimid_beside_a_missing_one_stays_a_number(tmp_path):
+    output = _write_output(tmp_path, "taxsimid,fiitax\n1.5,1\nTrue,2\n")
+    with pytest.warns(UserWarning, match="1 of 2 rows"):
+        result = TaxsimRunner.__new__(TaxsimRunner)._parse_taxsim_output(str(output))
+    assert result.taxsimid.iloc[0] == 1.5
+    assert pd.isna(result.taxsimid.iloc[1])
