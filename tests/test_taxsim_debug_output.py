@@ -468,9 +468,10 @@ def test_overlapping_parses_restore_the_csv_field_limit(monkeypatch):
     "code, name",
     [
         (45, "Utah"),
-        (30, "New Jersey"),
-        (33, "North Carolina"),
+        (31, "New Jersey"),
+        (34, "North Carolina"),
         (9, "DC"),
+        (9, "District of Columbia"),
         (0, "none"),
     ],
 )
@@ -485,6 +486,52 @@ def test_verbose_output_keeps_the_whole_state_name(tmp_path, code, name):
     result = _parse_without_warnings(output)
     assert result.state.tolist() == [code]
     assert result.state_name.tolist() == [name]
+
+
+def test_verbose_state_name_from_issue_1580(tmp_path):
+    # Reproduce #1580's synthetic substitution of "30 New Jersey" for
+    # "45 Utah". SOI code 30 is really New Hampshire.
+    output = _write_output(
+        tmp_path, " Basic Output:\n  3. State (SOI code): 30 New Jersey\n"
+    )
+    result = _parse_without_warnings(output)
+    assert result.state_name.tolist() == ["New Jersey"]
+
+
+@pytest.mark.parametrize(
+    "first, second",
+    [
+        ("+1152921504606846976", "2."),
+        ("+1152921504606846976", "2.5"),
+        ("9223372036854775808 ", "2"),
+    ],
+)
+def test_valid_taxsimids_keep_csv_inference(tmp_path, first, second):
+    output = _write_output(tmp_path, f"taxsimid,fiitax\n{first},1\n{second},2\n")
+    # Reading as strings first can change both float rounding and dtype.
+    expected = pd.to_numeric(pd.read_csv(output).taxsimid, errors="coerce")
+    result = _parse_without_warnings(output)
+    pd.testing.assert_series_equal(result.taxsimid, expected, check_exact=True)
+
+
+def test_malformed_taxsimid_cannot_duplicate_a_valid_id(tmp_path):
+    output = _write_output(tmp_path, "taxsimid,fiitax,siitax\n_1,99,0\n1,0,0\n")
+    with pytest.warns(UserWarning, match="1 of 2 rows.*'_1,99,0'"):
+        result = TaxsimRunner.__new__(TaxsimRunner)._parse_taxsim_output(str(output))
+    assert pd.isna(result.taxsimid.iloc[0])
+    assert result.loc[result.taxsimid == 1, "fiitax"].tolist() == [0]
+
+
+@pytest.mark.parametrize("other", ["2.5", "9223372036854775808", "inf"])
+def test_ids_outside_signed_integer_range_keep_float_fallback(tmp_path, other):
+    output = _write_output(
+        tmp_path, f"taxsimid,fiitax\n9007199254740993,1\n{other},2\nbad,3\n"
+    )
+    with pytest.warns(UserWarning, match="1 of 3 rows.*'bad,3'"):
+        result = TaxsimRunner.__new__(TaxsimRunner)._parse_taxsim_output(str(output))
+    assert result.taxsimid.dtype == "float64"
+    assert result.taxsimid.iloc[1] == float(other)
+    assert pd.isna(result.taxsimid.iloc[2])
 
 
 @pytest.mark.parametrize("bad", ["True", "", "abc"])

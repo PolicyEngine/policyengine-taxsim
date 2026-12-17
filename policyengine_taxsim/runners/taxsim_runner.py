@@ -430,13 +430,7 @@ class TaxsimRunner(BaseTaxRunner):
         writer.writerow(header)
         writer.writerows(fields for _, fields in records)
         kept.seek(0)
-        # taxsimid is read as text so _numeric_ids can keep large IDs exact.
-        output_df = pd.read_csv(
-            kept,
-            index_col=False,
-            skip_blank_lines=False,
-            dtype={"taxsimid": str},
-        )
+        output_df = pd.read_csv(kept, index_col=False, skip_blank_lines=False)
 
         # The binary stamps its build date into the last header column
         # ("cdate-2025Dec24" through build 20260521, "cd2026081819" in
@@ -454,7 +448,7 @@ class TaxsimRunner(BaseTaxRunner):
         # Convert numeric columns
         for col in output_df.columns:
             if col == "taxsimid":
-                output_df[col] = self._numeric_ids(output_df[col])
+                output_df[col] = self._numeric_ids(output_df[col], records)
             elif col != "state_name":  # Keep state name as string
                 output_df[col] = pd.to_numeric(output_df[col], errors="coerce")
 
@@ -462,37 +456,35 @@ class TaxsimRunner(BaseTaxRunner):
         return output_df
 
     @staticmethod
-    def _numeric_ids(ids: pd.Series) -> pd.Series:
-        """Convert taxsimid text to numbers. Text that is not a number,
-        such as "True", becomes missing. If any ID is missing, pandas would
-        make the column float64, which rounds whole numbers above 2**53, so
-        the column is then a nullable integer, as long as every other ID is
-        a whole number."""
+    def _numeric_ids(ids: pd.Series, records: list) -> pd.Series:
+        """Keep pandas' inferred IDs unless missing values require exact recovery."""
+        # read_csv can infer booleans for a column of True and False.
+        ids = ids.where(~ids.map(pd.api.types.is_bool))
         numeric = pd.to_numeric(ids, errors="coerce")
-        if not numeric.isna().any():
+        missing = numeric.isna()
+        if not missing.any():
             return numeric
 
-        def exact(value):
-            if pd.isna(value):
-                return pd.NA
+        # A missing ID can force float64, rounding whole numbers above 2**53.
+        # Recover only IDs pandas accepted. Decimal also accepts malformed
+        # tokens such as "_1", which must remain missing.
+        exact = []
+        for is_missing, (_, fields) in zip(missing, records, strict=True):
+            if is_missing:
+                exact.append(pd.NA)
+                continue
             try:
-                number = Decimal(str(value).strip())
+                number = Decimal(fields[0])
             except InvalidOperation:
-                return pd.NA
-            if not number.is_finite():
-                return pd.NA
-            if number != number.to_integral_value():
-                raise ValueError(value)
-            return int(number)
-
-        try:
-            return pd.Series(
-                [exact(value) for value in ids], index=ids.index, dtype="Int64"
-            )
-        except (ValueError, OverflowError, TypeError):
-            # A fractional ID, or one too large for Int64: keep pandas'
-            # column.
-            return numeric
+                return numeric
+            if (
+                not number.is_finite()
+                or not -(2**63) <= number < 2**63
+                or number != number.to_integral_value()
+            ):
+                return numeric
+            exact.append(int(number))
+        return pd.Series(exact, index=ids.index, dtype="Int64")
 
     def _warn_unparsed_ids(self, output_df: pd.DataFrame, records: list) -> None:
         """Warn about rows whose taxsimid is not a number: a malformed record
