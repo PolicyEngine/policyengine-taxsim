@@ -21,7 +21,8 @@ export const AVAILABLE_YEARS = [2021, 2022, 2023, 2024, 2025];
 export const GITHUB_CONFIG = {
   API_BASE: 'https://api.github.com',
   REPO_OWNER: 'PolicyEngine',
-  REPO_NAME: 'policyengine-taxsim',
+  // TAXSIM issues moved to PolicyEngine/taxsim on 2026-12-05; read both
+  REPO_NAMES: ['taxsim', 'policyengine-taxsim'],
   CACHE_DURATION: 5 * 60 * 1000, // 5 minutes
   ISSUES_PER_PAGE: 100,
   MAX_ISSUE_PAGES: 10

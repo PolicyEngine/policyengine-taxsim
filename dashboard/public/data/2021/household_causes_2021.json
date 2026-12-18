@@ -1,0 +1,4973 @@
+{
+ "1108": [
+  {
+   "side": "state",
+   "gap": 1.73,
+   "cause": "VT 2021 bracket thresholds below the rate schedule (#1300 Q2, not answered; 2022 counterpart #1276 de minimis)",
+   "status": "dan_question",
+   "links": [
+    {
+     "label": "policyengine-taxsim #1300",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/1300"
+    },
+    {
+     "label": "policyengine-taxsim #1276",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/1276"
+    }
+   ]
+  }
+ ],
+ "1319": [
+  {
+   "side": "state",
+   "gap": 1.73,
+   "cause": "VT 2021 bracket thresholds below the rate schedule (#1300 Q2, not answered; 2022 counterpart #1276 de minimis)",
+   "status": "dan_question",
+   "links": [
+    {
+     "label": "policyengine-taxsim #1300",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/1300"
+    },
+    {
+     "label": "policyengine-taxsim #1276",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/1276"
+    }
+   ]
+  }
+ ],
+ "1414": [
+  {
+   "side": "state",
+   "gap": 1.73,
+   "cause": "VT 2021 bracket thresholds below the rate schedule (#1300 Q2, not answered; 2022 counterpart #1276 de minimis)",
+   "status": "dan_question",
+   "links": [
+    {
+     "label": "policyengine-taxsim #1300",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/1300"
+    },
+    {
+     "label": "policyengine-taxsim #1276",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/1276"
+    }
+   ]
+  }
+ ],
+ "1600": [
+  {
+   "side": "state",
+   "gap": 1.73,
+   "cause": "VT 2021 bracket thresholds below the rate schedule (#1300 Q2, not answered; 2022 counterpart #1276 de minimis)",
+   "status": "dan_question",
+   "links": [
+    {
+     "label": "policyengine-taxsim #1300",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/1300"
+    },
+    {
+     "label": "policyengine-taxsim #1276",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/1276"
+    }
+   ]
+  }
+ ],
+ "1636": [
+  {
+   "side": "state",
+   "gap": 1.73,
+   "cause": "VT 2021 bracket thresholds below the rate schedule (#1300 Q2, not answered; 2022 counterpart #1276 de minimis)",
+   "status": "dan_question",
+   "links": [
+    {
+     "label": "policyengine-taxsim #1300",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/1300"
+    },
+    {
+     "label": "policyengine-taxsim #1276",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/1276"
+    }
+   ]
+  }
+ ],
+ "1739": [
+  {
+   "side": "state",
+   "gap": 1.73,
+   "cause": "VT 2021 bracket thresholds below the rate schedule (#1300 Q2, not answered; 2022 counterpart #1276 de minimis)",
+   "status": "dan_question",
+   "links": [
+    {
+     "label": "policyengine-taxsim #1300",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/1300"
+    },
+    {
+     "label": "policyengine-taxsim #1276",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/1276"
+    }
+   ]
+  }
+ ],
+ "2340": [
+  {
+   "side": "state",
+   "gap": -179.99,
+   "cause": "MA Form 1 line 46 (2021-2022): $180 per dependent under age 12, at most two; TAXSIM counted under 13. Commit 049a153 (#1323).",
+   "status": "fixed",
+   "links": [
+    {
+     "label": "taxsim PR #19",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/19"
+    },
+    {
+     "label": "policyengine-taxsim #1323",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/1323"
+    }
+   ]
+  }
+ ],
+ "4271": [
+  {
+   "side": "fed",
+   "gap": -1497.46,
+   "cause": "federal: qbid_se_deduction (TAXSIM #1417)",
+   "status": "explained",
+   "links": [
+    {
+     "label": "taxsim #35",
+     "url": "https://github.com/PolicyEngine/taxsim/issues/35"
+    }
+   ]
+  }
+ ],
+ "4549": [
+  {
+   "side": "state",
+   "gap": 40.64,
+   "cause": "NY child and dependent care credit: nytax22 applied the 606(c)(1-b) factors twice (1.8 instead of 0.600 for NYAGI 65k-150k), 35-50k segment; nytax77...",
+   "status": "fixed",
+   "links": [
+    {
+     "label": "taxsim PR #16",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/16"
+    }
+   ]
+  }
+ ],
+ "6072": [
+  {
+   "side": "state",
+   "gap": 5.0,
+   "cause": "NY 2017-2021 household credit table 2 missing $5 per extra person for AGI $25,000-$32,000",
+   "status": "fixed",
+   "links": [
+    {
+     "label": "taxsim PR #86",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/86"
+    }
+   ]
+  }
+ ],
+ "6092": [
+  {
+   "side": "state",
+   "gap": -200.17,
+   "cause": "NY Empire State child credit follows IT-213 2018-2025",
+   "status": "fixed",
+   "links": [
+    {
+     "label": "taxsim PR #1",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/1"
+    }
+   ]
+  }
+ ],
+ "8116": [
+  {
+   "side": "fed",
+   "gap": 2500.0,
+   "cause": "dependent coded age 0: TAXSIM non-qualifying, emulator maps to 10",
+   "status": "dan_question",
+   "links": [
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
+    }
+   ]
+  }
+ ],
+ "9901": [
+  {
+   "side": "fed",
+   "gap": 2499.99,
+   "cause": "dependent coded age 0: TAXSIM non-qualifying, emulator maps to 10",
+   "status": "dan_question",
+   "links": [
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
+    }
+   ]
+  },
+  {
+   "side": "state",
+   "gap": -76.77,
+   "cause": "OH joint filing credit: business income deducted under the BID is not qualifying income (2021 booklet p.20-21). Commit 0a96a57.",
+   "status": "fixed",
+   "links": [
+    {
+     "label": "taxsim PR #20",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/20"
+    }
+   ]
+  }
+ ],
+ "10994": [
+  {
+   "side": "fed",
+   "gap": 2500.0,
+   "cause": "dependent coded age 0: TAXSIM non-qualifying, emulator maps to 10",
+   "status": "dan_question",
+   "links": [
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
+    }
+   ]
+  }
+ ],
+ "12718": [
+  {
+   "side": "state",
+   "gap": -51.04,
+   "cause": "MI Schedule 1 line 2 add-back of the federal SE tax deduction (#1269)",
+   "status": "fixed",
+   "links": [
+    {
+     "label": "taxsim PR #17",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/17"
+    },
+    {
+     "label": "policyengine-taxsim #1269",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/1269"
+    }
+   ]
+  }
+ ],
+ "12809": [
+  {
+   "side": "state",
+   "gap": -63.81,
+   "cause": "MI Schedule 1 line 2 add-back of the federal SE tax deduction (#1269)",
+   "status": "fixed",
+   "links": [
+    {
+     "label": "taxsim PR #17",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/17"
+    },
+    {
+     "label": "policyengine-taxsim #1269",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/1269"
+    }
+   ]
+  }
+ ],
+ "13021": [
+  {
+   "side": "state",
+   "gap": -1.0,
+   "cause": "MI home heating credit standard allowance steps ($208/$175 vs Table A $207/$174) (#1294, Dan: de minimis)",
+   "status": "dan_declined",
+   "links": [
+    {
+     "label": "policyengine-taxsim #1294",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/1294"
+    }
+   ]
+  }
+ ],
+ "13142": [
+  {
+   "side": "state",
+   "gap": -57.43,
+   "cause": "MI Schedule 1 line 2 add-back of the federal SE tax deduction (#1269)",
+   "status": "fixed",
+   "links": [
+    {
+     "label": "taxsim PR #17",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/17"
+    },
+    {
+     "label": "policyengine-taxsim #1269",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/1269"
+    }
+   ]
+  }
+ ],
+ "13257": [
+  {
+   "side": "state",
+   "gap": -31.9,
+   "cause": "MI Schedule 1 line 2 add-back of the federal SE tax deduction (#1269)",
+   "status": "fixed",
+   "links": [
+    {
+     "label": "taxsim PR #17",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/17"
+    },
+    {
+     "label": "policyengine-taxsim #1269",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/1269"
+    }
+   ]
+  }
+ ],
+ "14410": [
+  {
+   "side": "state",
+   "gap": -8.49,
+   "cause": "WI 2021-2022 head of household standard deduction too high (#1347, Dan: de minimis)",
+   "status": "dan_declined",
+   "links": [
+    {
+     "label": "policyengine-taxsim #1347",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/1347"
+    }
+   ]
+  }
+ ],
+ "14935": [
+  {
+   "side": "state",
+   "gap": -71.44,
+   "cause": "MN: marriage credit uses half the joint standard deduction; 2022-2025 table amounts",
+   "status": "fixed: mn-marriage-credit",
+   "links": [
+    {
+     "label": "taxsim PR #99",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/99"
+    }
+   ]
+  }
+ ],
+ "15243": [
+  {
+   "side": "state",
+   "gap": -2.15,
+   "cause": "MN: marriage credit uses half the joint standard deduction; 2022-2025 table amounts",
+   "status": "fixed: mn-marriage-credit",
+   "links": [
+    {
+     "label": "taxsim PR #99",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/99"
+    }
+   ]
+  }
+ ],
+ "15322": [
+  {
+   "side": "state",
+   "gap": 2371.34,
+   "cause": "16ia.for: 2021-2022 federal tax deduction omitted NIIT c(173), subtracted Additional Medicare tax c(180) not in c(52), and subtracted the refundable CTC...",
+   "status": "fixed",
+   "links": [
+    {
+     "label": "taxsim PR #10",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/10"
+    }
+   ]
+  }
+ ],
+ "15672": [
+  {
+   "side": "state",
+   "gap": 381.8,
+   "cause": "16ia.for: 2021-2022 federal tax deduction omitted NIIT c(173), subtracted Additional Medicare tax c(180) not in c(52), and subtracted the refundable CTC...",
+   "status": "fixed",
+   "links": [
+    {
+     "label": "taxsim PR #10",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/10"
+    }
+   ]
+  }
+ ],
+ "16132": [
+  {
+   "side": "state",
+   "gap": -2.15,
+   "cause": "MO: federal tax deduction uses tax after credits, less the EITC (2021+)",
+   "status": "fixed: mo-federal-tax-credits",
+   "links": [
+    {
+     "label": "taxsim PR #98",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/98"
+    }
+   ]
+  }
+ ],
+ "16523": [
+  {
+   "side": "state",
+   "gap": -19.86,
+   "cause": "MO: federal tax deduction uses tax after credits, less the EITC (2021+)",
+   "status": "fixed: mo-federal-tax-credits",
+   "links": [
+    {
+     "label": "taxsim PR #98",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/98"
+    }
+   ]
+  }
+ ],
+ "16602": [
+  {
+   "side": "fed",
+   "gap": 5000.0,
+   "cause": "dependent coded age 0: TAXSIM non-qualifying, emulator maps to 10",
+   "status": "dan_question",
+   "links": [
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
+    }
+   ]
+  }
+ ],
+ "17607": [
+  {
+   "side": "fed",
+   "gap": 2500.0,
+   "cause": "dependent coded age 0: TAXSIM non-qualifying, emulator maps to 10",
+   "status": "dan_question",
+   "links": [
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
+    }
+   ]
+  }
+ ],
+ "17643": [
+  {
+   "side": "fed",
+   "gap": 2500.0,
+   "cause": "dependent coded age 0: TAXSIM non-qualifying, emulator maps to 10",
+   "status": "dan_question",
+   "links": [
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
+    }
+   ]
+  }
+ ],
+ "18107": [
+  {
+   "side": "state",
+   "gap": -3.77,
+   "cause": "NE 2021 brackets inflated from the 2014 base (#1290, Dan: deliberate, no action)",
+   "status": "dan_declined",
+   "links": [
+    {
+     "label": "policyengine-taxsim #1290",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/1290"
+    }
+   ]
+  }
+ ],
+ "18193": [
+  {
+   "side": "state",
+   "gap": -1.95,
+   "cause": "NE 2021 brackets inflated from the 2014 base (#1290, Dan: deliberate, no action)",
+   "status": "dan_declined",
+   "links": [
+    {
+     "label": "policyengine-taxsim #1290",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/1290"
+    }
+   ]
+  }
+ ],
+ "18371": [
+  {
+   "side": "state",
+   "gap": -3.77,
+   "cause": "NE 2021 brackets inflated from the 2014 base (#1290, Dan: deliberate, no action)",
+   "status": "dan_declined",
+   "links": [
+    {
+     "label": "policyengine-taxsim #1290",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/1290"
+    }
+   ]
+  }
+ ],
+ "18422": [
+  {
+   "side": "state",
+   "gap": -1.95,
+   "cause": "NE 2021 brackets inflated from the 2014 base (#1290, Dan: deliberate, no action)",
+   "status": "dan_declined",
+   "links": [
+    {
+     "label": "policyengine-taxsim #1290",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/1290"
+    }
+   ]
+  }
+ ],
+ "18479": [
+  {
+   "side": "state",
+   "gap": -3.77,
+   "cause": "NE 2021 brackets inflated from the 2014 base (#1290, Dan: deliberate, no action)",
+   "status": "dan_declined",
+   "links": [
+    {
+     "label": "policyengine-taxsim #1290",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/1290"
+    }
+   ]
+  }
+ ],
+ "18608": [
+  {
+   "side": "state",
+   "gap": -3.78,
+   "cause": "NE 2021 brackets inflated from the 2014 base (#1290, Dan: deliberate, no action)",
+   "status": "dan_declined",
+   "links": [
+    {
+     "label": "policyengine-taxsim #1290",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/1290"
+    }
+   ]
+  }
+ ],
+ "18628": [
+  {
+   "side": "state",
+   "gap": -3.77,
+   "cause": "NE 2021 brackets inflated from the 2014 base (#1290, Dan: deliberate, no action)",
+   "status": "dan_declined",
+   "links": [
+    {
+     "label": "policyengine-taxsim #1290",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/1290"
+    }
+   ]
+  }
+ ],
+ "18630": [
+  {
+   "side": "state",
+   "gap": -3.77,
+   "cause": "NE 2021 brackets inflated from the 2014 base (#1290, Dan: deliberate, no action)",
+   "status": "dan_declined",
+   "links": [
+    {
+     "label": "policyengine-taxsim #1290",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/1290"
+    }
+   ]
+  }
+ ],
+ "18805": [
+  {
+   "side": "state",
+   "gap": -128.25,
+   "cause": "KS 2021-2023 head of household extra exemption: K-40 instructions vs K.S.A. 79-32,121(a) source conflict (censusF ledger, explained)",
+   "status": "explained",
+   "links": []
+  }
+ ],
+ "19453": [
+  {
+   "side": "state",
+   "gap": -2.74,
+   "cause": "DE 2021-2023: detax77 adds interest/dividends/capital gains to the pension exclusion before the age test, so under-60 filers exclude up to $2,000 of...",
+   "status": "taxsim_bug",
+   "links": [
+    {
+     "label": "taxsim PR #92",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/92"
+    }
+   ]
+  }
+ ],
+ "19528": [
+  {
+   "side": "state",
+   "gap": -39.52,
+   "cause": "DE 2021-2023: detax77 adds interest/dividends/capital gains to the pension exclusion before the age test, so under-60 filers exclude up to $2,000 of...",
+   "status": "taxsim_bug",
+   "links": [
+    {
+     "label": "taxsim PR #92",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/92"
+    }
+   ]
+  }
+ ],
+ "19665": [
+  {
+   "side": "state",
+   "gap": -1.42,
+   "cause": "DE 2021-2023: detax77 adds interest/dividends/capital gains to the pension exclusion before the age test, so under-60 filers exclude up to $2,000 of...",
+   "status": "taxsim_bug",
+   "links": [
+    {
+     "label": "taxsim PR #92",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/92"
+    }
+   ]
+  }
+ ],
+ "19682": [
+  {
+   "side": "state",
+   "gap": 1.0,
+   "cause": "DE 2014-2023 tminus table: 5.55% bracket subtraction 386 instead of 386.50 (30 Del.C. 1102(a)(14) arithmetic); $0.50 per return/per spouse with taxable...",
+   "status": "taxsim_bug",
+   "links": [
+    {
+     "label": "taxsim PR #94",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/94"
+    }
+   ]
+  }
+ ],
+ "19708": [
+  {
+   "side": "state",
+   "gap": -132.0,
+   "cause": "DE 2021-2023: detax77 adds interest/dividends/capital gains to the pension exclusion before the age test, so under-60 filers exclude up to $2,000 of...",
+   "status": "taxsim_bug",
+   "links": [
+    {
+     "label": "taxsim PR #92",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/92"
+    }
+   ]
+  }
+ ],
+ "19758": [
+  {
+   "side": "state",
+   "gap": 1.0,
+   "cause": "DE 2014-2023 tminus table: 5.55% bracket subtraction 386 instead of 386.50 (30 Del.C. 1102(a)(14) arithmetic); $0.50 per return/per spouse with taxable...",
+   "status": "taxsim_bug",
+   "links": [
+    {
+     "label": "taxsim PR #94",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/94"
+    }
+   ]
+  }
+ ],
+ "19766": [
+  {
+   "side": "fed",
+   "gap": 2500.0,
+   "cause": "dependent coded age 0: TAXSIM non-qualifying, emulator maps to 10",
+   "status": "dan_question",
+   "links": [
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
+    }
+   ]
+  },
+  {
+   "side": "state",
+   "gap": 1.0,
+   "cause": "DE 2014-2023 tminus table: 5.55% bracket subtraction 386 instead of 386.50 (30 Del.C. 1102(a)(14) arithmetic); $0.50 per return/per spouse with taxable...",
+   "status": "taxsim_bug",
+   "links": [
+    {
+     "label": "taxsim PR #94",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/94"
+    }
+   ]
+  }
+ ],
+ "19892": [
+  {
+   "side": "state",
+   "gap": -36.85,
+   "cause": "DE 2021-2023: detax77 adds interest/dividends/capital gains to the pension exclusion before the age test, so under-60 filers exclude up to $2,000 of...",
+   "status": "taxsim_bug",
+   "links": [
+    {
+     "label": "taxsim PR #92",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/92"
+    }
+   ]
+  }
+ ],
+ "21702": [
+  {
+   "side": "state",
+   "gap": 500.0,
+   "cause": "47va.for vatax77: 2021 rebate ($250/$500) reported in full in srebate when the liability after credits was smaller",
+   "status": "fixed",
+   "links": [
+    {
+     "label": "taxsim PR #9",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/9"
+    }
+   ]
+  }
+ ],
+ "21730": [
+  {
+   "side": "state",
+   "gap": 500.0,
+   "cause": "47va.for vatax77: 2021 rebate ($250/$500) reported in full in srebate when the liability after credits was smaller",
+   "status": "fixed",
+   "links": [
+    {
+     "label": "taxsim PR #9",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/9"
+    }
+   ]
+  }
+ ],
+ "21749": [
+  {
+   "side": "state",
+   "gap": 250.0,
+   "cause": "47va.for vatax77: 2021 rebate ($250/$500) reported in full in srebate when the liability after credits was smaller",
+   "status": "fixed",
+   "links": [
+    {
+     "label": "taxsim PR #9",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/9"
+    }
+   ]
+  }
+ ],
+ "21863": [
+  {
+   "side": "state",
+   "gap": 70.86,
+   "cause": "47va.for vatax77: 2021 rebate ($250/$500) reported in full in srebate when the liability after credits was smaller",
+   "status": "fixed",
+   "links": [
+    {
+     "label": "taxsim PR #9",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/9"
+    }
+   ]
+  }
+ ],
+ "21963": [
+  {
+   "side": "state",
+   "gap": 690.0,
+   "cause": "47va.for vatax77: filer born before 1939 got no age deduction (only birth years >=1939 counted); $12,000 x 5.75% = $690",
+   "status": "fixed",
+   "links": [
+    {
+     "label": "taxsim PR #9",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/9"
+    }
+   ]
+  }
+ ],
+ "22465": [
+  {
+   "side": "state",
+   "gap": 250.0,
+   "cause": "47va.for vatax77: 2021 rebate ($250/$500) reported in full in srebate when the liability after credits was smaller",
+   "status": "fixed",
+   "links": [
+    {
+     "label": "taxsim PR #9",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/9"
+    }
+   ]
+  }
+ ],
+ "22567": [
+  {
+   "side": "state",
+   "gap": 500.0,
+   "cause": "47va.for vatax77: 2021 rebate ($250/$500) reported in full in srebate when the liability after credits was smaller",
+   "status": "fixed",
+   "links": [
+    {
+     "label": "taxsim PR #9",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/9"
+    }
+   ]
+  }
+ ],
+ "22571": [
+  {
+   "side": "fed",
+   "gap": 2500.0,
+   "cause": "dependent coded age 0: TAXSIM non-qualifying, emulator maps to 10",
+   "status": "dan_question",
+   "links": [
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
+    }
+   ]
+  }
+ ],
+ "23025": [
+  {
+   "side": "fed",
+   "gap": 2889.45,
+   "cause": "dependent coded age 0: TAXSIM non-qualifying, emulator maps to 10",
+   "status": "dan_question",
+   "links": [
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
+    }
+   ]
+  }
+ ],
+ "25463": [
+  {
+   "side": "fed",
+   "gap": 2500.0,
+   "cause": "dependent coded age 0: TAXSIM non-qualifying, emulator maps to 10",
+   "status": "dan_question",
+   "links": [
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
+    }
+   ]
+  }
+ ],
+ "28772": [
+  {
+   "side": "fed",
+   "gap": 1500.0,
+   "cause": "dependent coded age 0: TAXSIM non-qualifying, emulator maps to 10",
+   "status": "dan_question",
+   "links": [
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
+    }
+   ]
+  }
+ ],
+ "29234": [
+  {
+   "side": "fed",
+   "gap": 3123.19,
+   "cause": "dependent coded age 0: TAXSIM non-qualifying, emulator maps to 10",
+   "status": "dan_question",
+   "links": [
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
+    }
+   ]
+  }
+ ],
+ "30555": [
+  {
+   "side": "state",
+   "gap": -38.98,
+   "cause": "KY 2021 child care credit uses the ARPA federal CDCC; KY conforms to IRC as of 12/31/2018 (2021 740 instructions, Form 2441-K)",
+   "status": "taxsim_bug_not_fixed",
+   "links": []
+  }
+ ],
+ "34210": [
+  {
+   "side": "state",
+   "gap": 1.39,
+   "cause": "Rounding: AR Regular Tax Table: PE uses rounded row midpoint, TAXSIM exact bracket formula",
+   "status": "open",
+   "links": []
+  }
+ ],
+ "34270": [
+  {
+   "side": "state",
+   "gap": -4.66,
+   "cause": "Rounding: AR Low Income Tax Table: TAXSIM interpolates linearly, PE looks up the table row",
+   "status": "open",
+   "links": []
+  }
+ ],
+ "34304": [
+  {
+   "side": "state",
+   "gap": -2.48,
+   "cause": "Rounding: AR Regular Tax Table: PE uses rounded row midpoint, TAXSIM exact bracket formula",
+   "status": "open",
+   "links": []
+  }
+ ],
+ "34337": [
+  {
+   "side": "state",
+   "gap": 4.66,
+   "cause": "Rounding: AR Regular Tax Table: PE uses rounded row midpoint, TAXSIM exact bracket formula",
+   "status": "open",
+   "links": []
+  }
+ ],
+ "34481": [
+  {
+   "side": "state",
+   "gap": 3.49,
+   "cause": "Rounding: AR Regular Tax Table: PE uses rounded row midpoint, TAXSIM exact bracket formula",
+   "status": "open",
+   "links": []
+  }
+ ],
+ "34576": [
+  {
+   "side": "state",
+   "gap": -1.23,
+   "cause": "Rounding: AR Regular Tax Table: PE uses rounded row midpoint, TAXSIM exact bracket formula",
+   "status": "open",
+   "links": []
+  }
+ ],
+ "34630": [
+  {
+   "side": "state",
+   "gap": 3.75,
+   "cause": "Rounding: AR Regular Tax Table: PE uses rounded row midpoint, TAXSIM exact bracket formula",
+   "status": "open",
+   "links": []
+  }
+ ],
+ "34700": [
+  {
+   "side": "state",
+   "gap": 2.14,
+   "cause": "Rounding: AR Regular Tax Table: PE uses rounded row midpoint, TAXSIM exact bracket formula",
+   "status": "open",
+   "links": []
+  }
+ ],
+ "35099": [
+  {
+   "side": "state",
+   "gap": -16.58,
+   "cause": "LA 2021 federal tax deduction: TAXSIM subtracts the refundable 2021 CDCC c(53) and not the credit for other dependents; 2021 IT-540 Line 9 worksheet: Form...",
+   "status": "taxsim_bug",
+   "links": [
+    {
+     "label": "taxsim PR #95",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/95"
+    },
+    {
+     "label": "policyengine-taxsim #1345",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/1345"
+    },
+    {
+     "label": "policyengine-taxsim #1467",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/1467"
+    }
+   ]
+  }
+ ],
+ "35356": [
+  {
+   "side": "state",
+   "gap": -30.0,
+   "cause": "LA 2021 federal tax deduction: TAXSIM subtracts the refundable 2021 CDCC c(53) and not the credit for other dependents; 2021 IT-540 Line 9 worksheet: Form...",
+   "status": "taxsim_bug",
+   "links": [
+    {
+     "label": "taxsim PR #95",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/95"
+    },
+    {
+     "label": "policyengine-taxsim #1345",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/1345"
+    },
+    {
+     "label": "policyengine-taxsim #1467",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/1467"
+    }
+   ]
+  }
+ ],
+ "35846": [
+  {
+   "side": "state",
+   "gap": 97.09,
+   "cause": "LA 2021 federal tax deduction: TAXSIM subtracts the refundable 2021 CDCC c(53) and not the credit for other dependents; 2021 IT-540 Line 9 worksheet: Form...",
+   "status": "taxsim_bug",
+   "links": [
+    {
+     "label": "taxsim PR #95",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/95"
+    },
+    {
+     "label": "policyengine-taxsim #1345",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/1345"
+    },
+    {
+     "label": "policyengine-taxsim #1467",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/1467"
+    }
+   ]
+  }
+ ],
+ "36463": [
+  {
+   "side": "state",
+   "gap": 25.0,
+   "cause": "OK 2021 child tax credit base drops the federal credit for other dependents (2020/2022 include it)",
+   "status": "taxsim_bug_not_fixed",
+   "links": []
+  }
+ ],
+ "36808": [
+  {
+   "side": "state",
+   "gap": -500.0,
+   "cause": "68 O.S. 2021 2358(E)(14)(a): no age test after 2004 ('received by an individual'); oktax77 allocated the pension at age 62, oktax22 at 55. Now 55 for 2005+...",
+   "status": "fixed",
+   "links": [
+    {
+     "label": "taxsim PR #18",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/18"
+    }
+   ]
+  }
+ ],
+ "37951": [
+  {
+   "side": "fed",
+   "gap": 2931.56,
+   "cause": "dependent coded age 0: TAXSIM non-qualifying, emulator maps to 10",
+   "status": "dan_question",
+   "links": [
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
+    }
+   ]
+  }
+ ],
+ "39322": [
+  {
+   "side": "fed",
+   "gap": 3742.28,
+   "cause": "dependent coded age 0: TAXSIM non-qualifying, emulator maps to 10",
+   "status": "dan_question",
+   "links": [
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
+    }
+   ]
+  }
+ ],
+ "39968": [
+  {
+   "side": "fed",
+   "gap": 2500.0,
+   "cause": "dependent coded age 0: TAXSIM non-qualifying, emulator maps to 10",
+   "status": "dan_question",
+   "links": [
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
+    }
+   ]
+  }
+ ],
+ "40781": [
+  {
+   "side": "state",
+   "gap": -2500.0,
+   "cause": "MT 2021 rebate for spouses filing separately on the same form (cherry-picked ca1ddba, PR PolicyEngine/taxsim#7, #1189). Residuals below threshold: 23.46...",
+   "status": "fixed",
+   "links": [
+    {
+     "label": "taxsim PR #7",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/7"
+    },
+    {
+     "label": "taxsim #44",
+     "url": "https://github.com/PolicyEngine/taxsim/issues/44"
+    }
+   ]
+  }
+ ],
+ "40828": [
+  {
+   "side": "state",
+   "gap": -560.0,
+   "cause": "MT 2021 rebate for spouses filing separately on the same form (cherry-picked ca1ddba, PR PolicyEngine/taxsim#7, #1189). Residuals below threshold: 23.46...",
+   "status": "fixed",
+   "links": [
+    {
+     "label": "taxsim PR #7",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/7"
+    },
+    {
+     "label": "taxsim #44",
+     "url": "https://github.com/PolicyEngine/taxsim/issues/44"
+    }
+   ]
+  }
+ ],
+ "40934": [
+  {
+   "side": "state",
+   "gap": 23.46,
+   "cause": "MT: split the federal tax deduction before the $5,000 per-spouse limit",
+   "status": "fixed: mt-separate-federal-tax-split",
+   "links": [
+    {
+     "label": "taxsim PR #104",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/104"
+    }
+   ]
+  }
+ ],
+ "41094": [
+  {
+   "side": "state",
+   "gap": -1395.39,
+   "cause": "MT 2021 rebate for spouses filing separately on the same form (cherry-picked ca1ddba, PR PolicyEngine/taxsim#7, #1189). Residuals below threshold: 23.46...",
+   "status": "fixed",
+   "links": [
+    {
+     "label": "taxsim PR #7",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/7"
+    },
+    {
+     "label": "taxsim #44",
+     "url": "https://github.com/PolicyEngine/taxsim/issues/44"
+    }
+   ]
+  }
+ ],
+ "41226": [
+  {
+   "side": "state",
+   "gap": 23.46,
+   "cause": "MT: split the federal tax deduction before the $5,000 per-spouse limit",
+   "status": "fixed: mt-separate-federal-tax-split",
+   "links": [
+    {
+     "label": "taxsim PR #104",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/104"
+    }
+   ]
+  }
+ ],
+ "41313": [
+  {
+   "side": "state",
+   "gap": -419.47,
+   "cause": "TAXSIM bug: siitax after mt-separate-federal-tax-split 11,405.93 = PE with emulator 628fa1a5 (#1541) 11,405.93; census gap mixes PR #7 rebate reporting",
+   "status": "fixed with emulator #1541",
+   "links": [
+    {
+     "label": "policyengine-taxsim PR #1541",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1541"
+    },
+    {
+     "label": "taxsim PR #7",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/7"
+    }
+   ]
+  }
+ ],
+ "41322": [
+  {
+   "side": "state",
+   "gap": 23.46,
+   "cause": "Open question for TAXSIM: federal tax deduction: TAXSIM c(1) is after refundable credits (2021 RRC, refundable CTC); PE uses tax before refundable credits...",
+   "status": "open",
+   "links": []
+  }
+ ],
+ "41537": [
+  {
+   "side": "state",
+   "gap": -2499.99,
+   "cause": "MT 2021 rebate for spouses filing separately on the same form (cherry-picked ca1ddba, PR PolicyEngine/taxsim#7, #1189). Residuals below threshold: 23.46...",
+   "status": "fixed",
+   "links": [
+    {
+     "label": "taxsim PR #7",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/7"
+    },
+    {
+     "label": "taxsim #44",
+     "url": "https://github.com/PolicyEngine/taxsim/issues/44"
+    }
+   ]
+  }
+ ],
+ "41575": [
+  {
+   "side": "state",
+   "gap": -715.85,
+   "cause": "MT 2021 rebate for spouses filing separately on the same form (cherry-picked ca1ddba, PR PolicyEngine/taxsim#7, #1189). Residuals below threshold: 23.46...",
+   "status": "fixed",
+   "links": [
+    {
+     "label": "taxsim PR #7",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/7"
+    },
+    {
+     "label": "taxsim #44",
+     "url": "https://github.com/PolicyEngine/taxsim/issues/44"
+    }
+   ]
+  }
+ ],
+ "41593": [
+  {
+   "side": "state",
+   "gap": 23.46,
+   "cause": "Open question for TAXSIM: federal tax deduction: TAXSIM c(1) is after refundable credits (2021 RRC, refundable CTC); PE uses tax before refundable credits...",
+   "status": "open",
+   "links": []
+  }
+ ],
+ "41598": [
+  {
+   "side": "state",
+   "gap": -2500.01,
+   "cause": "MT 2021 rebate for spouses filing separately on the same form (cherry-picked ca1ddba, PR PolicyEngine/taxsim#7, #1189). Residuals below threshold: 23.46...",
+   "status": "fixed",
+   "links": [
+    {
+     "label": "taxsim PR #7",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/7"
+    },
+    {
+     "label": "taxsim #44",
+     "url": "https://github.com/PolicyEngine/taxsim/issues/44"
+    }
+   ]
+  }
+ ],
+ "41674": [
+  {
+   "side": "state",
+   "gap": 78.65,
+   "cause": "PolicyEngine difference: 55.20 = 800 x 6.9%: PE gives separate filers a share of the $1,600 joint interest exemption; instr. p.18 limits a separate filer...",
+   "status": "PE-US proposal",
+   "links": []
+  }
+ ],
+ "43205": [
+  {
+   "side": "fed",
+   "gap": 2500.0,
+   "cause": "dependent coded age 0: TAXSIM non-qualifying, emulator maps to 10",
+   "status": "dan_question",
+   "links": [
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
+    }
+   ]
+  }
+ ],
+ "43209": [
+  {
+   "side": "fed",
+   "gap": 1500.01,
+   "cause": "dependent coded age 0: TAXSIM non-qualifying, emulator maps to 10",
+   "status": "dan_question",
+   "links": [
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
+    }
+   ]
+  }
+ ],
+ "43990": [
+  {
+   "side": "fed",
+   "gap": 1500.0,
+   "cause": "dependent coded age 0: TAXSIM non-qualifying, emulator maps to 10",
+   "status": "dan_question",
+   "links": [
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
+    }
+   ]
+  }
+ ],
+ "44368": [
+  {
+   "side": "state",
+   "gap": -5.8,
+   "cause": "NM net capital gains deduction: TAXSIM uses c(6) (all gains, short-term included) for the 40% option, and 2022-2024 gives $1,000 on a gain below $1,000...",
+   "status": "taxsim_bug",
+   "links": [
+    {
+     "label": "taxsim PR #87",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/87"
+    }
+   ]
+  }
+ ],
+ "45600": [
+  {
+   "side": "fed",
+   "gap": 2499.99,
+   "cause": "dependent coded age 0: TAXSIM non-qualifying, emulator maps to 10",
+   "status": "dan_question",
+   "links": [
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
+    }
+   ]
+  }
+ ],
+ "51208": [
+  {
+   "side": "state",
+   "gap": 1209.36,
+   "cause": "TAXSIM CA AMTI adds business income (catax21 Schedule P lines 17-18 sign), #1521 follow-up",
+   "status": "fixed",
+   "links": [
+    {
+     "label": "taxsim PR #12",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/12"
+    },
+    {
+     "label": "policyengine-taxsim #1521",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/1521"
+    }
+   ]
+  }
+ ],
+ "51259": [
+  {
+   "side": "state",
+   "gap": 1.18,
+   "cause": "CalEITC schedule differs from the FTB 3514 table (#1328; Dan offered to update parameters from PE's)",
+   "status": "dan_question",
+   "links": [
+    {
+     "label": "policyengine-taxsim #1328",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/1328"
+    }
+   ]
+  }
+ ],
+ "51431": [
+  {
+   "side": "state",
+   "gap": 4232.15,
+   "cause": "TAXSIM CA AMTI adds business income (catax21 Schedule P lines 17-18 sign), #1521 follow-up",
+   "status": "fixed",
+   "links": [
+    {
+     "label": "taxsim PR #12",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/12"
+    },
+    {
+     "label": "policyengine-taxsim #1521",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/1521"
+    }
+   ]
+  }
+ ],
+ "53161": [
+  {
+   "side": "fed",
+   "gap": 2500.0,
+   "cause": "dependent coded age 0: TAXSIM non-qualifying, emulator maps to 10",
+   "status": "dan_question",
+   "links": [
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
+    }
+   ]
+  }
+ ],
+ "53507": [
+  {
+   "side": "fed",
+   "gap": -1018.11,
+   "cause": "TAXSIM QBI keeps SE-tax deduction (#1417)",
+   "status": "open",
+   "links": [
+    {
+     "label": "taxsim #35",
+     "url": "https://github.com/PolicyEngine/taxsim/issues/35"
+    }
+   ]
+  },
+  {
+   "side": "state",
+   "gap": 24400.41,
+   "cause": "TAXSIM CA AMTI adds business income (catax21 Schedule P lines 17-18 sign), #1521 follow-up",
+   "status": "fixed",
+   "links": [
+    {
+     "label": "taxsim PR #12",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/12"
+    },
+    {
+     "label": "policyengine-taxsim #1521",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/1521"
+    }
+   ]
+  }
+ ],
+ "54234": [
+  {
+   "side": "fed",
+   "gap": -1008.15,
+   "cause": "TAXSIM QBI keeps SE-tax deduction (#1417)",
+   "status": "open",
+   "links": [
+    {
+     "label": "taxsim #35",
+     "url": "https://github.com/PolicyEngine/taxsim/issues/35"
+    }
+   ]
+  },
+  {
+   "side": "state",
+   "gap": 23308.51,
+   "cause": "TAXSIM CA AMTI adds business income (catax21 Schedule P lines 17-18 sign), #1521 follow-up",
+   "status": "fixed",
+   "links": [
+    {
+     "label": "taxsim PR #12",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/12"
+    },
+    {
+     "label": "policyengine-taxsim #1521",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/1521"
+    }
+   ]
+  }
+ ],
+ "55387": [
+  {
+   "side": "state",
+   "gap": 123.47,
+   "cause": "salt_convention: state income tax in PE HI itemized deductions, not in TAXSIM (opt1=30 mode)",
+   "status": "explained",
+   "links": []
+  }
+ ],
+ "55454": [
+  {
+   "side": "state",
+   "gap": 81.49,
+   "cause": "salt_convention: state income tax in PE HI itemized deductions, not in TAXSIM (opt1=30 mode)",
+   "status": "explained",
+   "links": []
+  }
+ ],
+ "55506": [
+  {
+   "side": "fed",
+   "gap": 2500.0,
+   "cause": "dependent coded age 0: TAXSIM non-qualifying, emulator maps to 10",
+   "status": "dan_question",
+   "links": [
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
+    }
+   ]
+  },
+  {
+   "side": "state",
+   "gap": 325.36,
+   "cause": "salt_convention: state income tax in PE HI itemized deductions, not in TAXSIM (opt1=30 mode)",
+   "status": "explained",
+   "links": []
+  }
+ ],
+ "55534": [
+  {
+   "side": "state",
+   "gap": 348.03,
+   "cause": "salt_convention: state income tax in PE HI itemized deductions, not in TAXSIM (opt1=30 mode)",
+   "status": "explained",
+   "links": []
+  }
+ ],
+ "55932": [
+  {
+   "side": "state",
+   "gap": 109.88,
+   "cause": "salt_convention: state income tax in PE HI itemized deductions, not in TAXSIM (opt1=30 mode)",
+   "status": "explained",
+   "links": []
+  }
+ ],
+ "55944": [
+  {
+   "side": "state",
+   "gap": 296.5,
+   "cause": "salt_convention: state income tax in PE HI itemized deductions, not in TAXSIM (opt1=30 mode)",
+   "status": "explained",
+   "links": []
+  }
+ ],
+ "55950": [
+  {
+   "side": "state",
+   "gap": 97.92,
+   "cause": "salt_convention: state income tax in PE HI itemized deductions, not in TAXSIM (opt1=30 mode)",
+   "status": "explained",
+   "links": []
+  }
+ ],
+ "55961": [
+  {
+   "side": "state",
+   "gap": 287.76,
+   "cause": "salt_convention: state income tax in PE HI itemized deductions, not in TAXSIM (opt1=30 mode)",
+   "status": "explained",
+   "links": []
+  }
+ ],
+ "56020": [
+  {
+   "side": "state",
+   "gap": 457.61,
+   "cause": "salt_convention: state income tax in PE HI itemized deductions, not in TAXSIM (opt1=30 mode)",
+   "status": "explained",
+   "links": []
+  }
+ ],
+ "56148": [
+  {
+   "side": "fed",
+   "gap": 2499.99,
+   "cause": "dependent coded age 0: TAXSIM non-qualifying, emulator maps to 10",
+   "status": "dan_question",
+   "links": [
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
+    }
+   ]
+  },
+  {
+   "side": "state",
+   "gap": 558.72,
+   "cause": "salt_convention: state income tax in PE HI itemized deductions, not in TAXSIM (opt1=30 mode)",
+   "status": "explained",
+   "links": []
+  }
+ ],
+ "56155": [
+  {
+   "side": "state",
+   "gap": 256.63,
+   "cause": "salt_convention: state income tax in PE HI itemized deductions, not in TAXSIM (opt1=30 mode)",
+   "status": "explained",
+   "links": []
+  }
+ ],
+ "56203": [
+  {
+   "side": "state",
+   "gap": 668.11,
+   "cause": "salt_convention: state income tax in PE HI itemized deductions, not in TAXSIM (opt1=30 mode)",
+   "status": "explained",
+   "links": []
+  }
+ ],
+ "56567": [
+  {
+   "side": "fed",
+   "gap": 1.46,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "57055": [
+  {
+   "side": "fed",
+   "gap": 1.64,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "57343": [
+  {
+   "side": "state",
+   "gap": 5.44,
+   "cause": "VT 2021 bracket thresholds below the rate schedule (#1300 Q2, not answered; 2022 counterpart #1276 de minimis)",
+   "status": "dan_question",
+   "links": [
+    {
+     "label": "policyengine-taxsim #1300",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/1300"
+    },
+    {
+     "label": "policyengine-taxsim #1276",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/1276"
+    }
+   ]
+  }
+ ],
+ "57357": [
+  {
+   "side": "state",
+   "gap": 2.71,
+   "cause": "VT 2021 bracket thresholds below the rate schedule (#1300 Q2, not answered; 2022 counterpart #1276 de minimis)",
+   "status": "dan_question",
+   "links": [
+    {
+     "label": "policyengine-taxsim #1300",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/1300"
+    },
+    {
+     "label": "policyengine-taxsim #1276",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/1276"
+    }
+   ]
+  }
+ ],
+ "57375": [
+  {
+   "side": "state",
+   "gap": 1.73,
+   "cause": "VT 2021 bracket thresholds below the rate schedule (#1300 Q2, not answered; 2022 counterpart #1276 de minimis)",
+   "status": "dan_question",
+   "links": [
+    {
+     "label": "policyengine-taxsim #1300",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/1300"
+    },
+    {
+     "label": "policyengine-taxsim #1276",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/1276"
+    }
+   ]
+  }
+ ],
+ "57503": [
+  {
+   "side": "state",
+   "gap": 5.26,
+   "cause": "VT 2021 bracket thresholds below the rate schedule (#1300 Q2, not answered; 2022 counterpart #1276 de minimis); plus VT AGI -3.02 (federal-side residual)",
+   "status": "dan_question",
+   "links": [
+    {
+     "label": "policyengine-taxsim #1300",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/1300"
+    },
+    {
+     "label": "policyengine-taxsim #1276",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/1276"
+    }
+   ]
+  }
+ ],
+ "57507": [
+  {
+   "side": "state",
+   "gap": 5.45,
+   "cause": "VT 2021 bracket thresholds below the rate schedule (#1300 Q2, not answered; 2022 counterpart #1276 de minimis)",
+   "status": "dan_question",
+   "links": [
+    {
+     "label": "policyengine-taxsim #1300",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/1300"
+    },
+    {
+     "label": "policyengine-taxsim #1276",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/1276"
+    }
+   ]
+  }
+ ],
+ "57982": [
+  {
+   "side": "state",
+   "gap": 5.45,
+   "cause": "VT 2021 bracket thresholds below the rate schedule (#1300 Q2, not answered; 2022 counterpart #1276 de minimis)",
+   "status": "dan_question",
+   "links": [
+    {
+     "label": "policyengine-taxsim #1300",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/1300"
+    },
+    {
+     "label": "policyengine-taxsim #1276",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/1276"
+    }
+   ]
+  }
+ ],
+ "58000": [
+  {
+   "side": "state",
+   "gap": 2.73,
+   "cause": "VT 2021 bracket thresholds below the rate schedule (#1300 Q2, not answered; 2022 counterpart #1276 de minimis)",
+   "status": "dan_question",
+   "links": [
+    {
+     "label": "policyengine-taxsim #1300",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/1300"
+    },
+    {
+     "label": "policyengine-taxsim #1276",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/1276"
+    }
+   ]
+  }
+ ],
+ "58240": [
+  {
+   "side": "fed",
+   "gap": -50778.62,
+   "cause": "TAXSIM law87/law24 netted the whole S-corp loss against NII, including the part 26 USC 461(l)(1)(B) disallows; 1411(c)(1)(B) allows only 'the deductions...",
+   "status": "fixed",
+   "links": [
+    {
+     "label": "taxsim PR #22",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/22"
+    }
+   ]
+  }
+ ],
+ "58398": [
+  {
+   "side": "state",
+   "gap": 3.95,
+   "cause": "Not traced: 2021 (matax77) +3.95; same LIC AGI area, not traced",
+   "status": "open",
+   "links": []
+  }
+ ],
+ "58466": [
+  {
+   "side": "state",
+   "gap": -179.99,
+   "cause": "MA Form 1 line 46 (2021-2022): $180 per dependent under age 12, at most two; TAXSIM counted under 13. Commit 049a153 (#1323).",
+   "status": "fixed",
+   "links": [
+    {
+     "label": "taxsim PR #19",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/19"
+    },
+    {
+     "label": "policyengine-taxsim #1323",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/1323"
+    }
+   ]
+  }
+ ],
+ "58607": [
+  {
+   "side": "fed",
+   "gap": 7.59,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "58977": [
+  {
+   "side": "state",
+   "gap": -180.0,
+   "cause": "MA Form 1 line 46 (2021-2022): $180 per dependent under age 12, at most two; TAXSIM counted under 13. Commit 049a153 (#1323).",
+   "status": "fixed",
+   "links": [
+    {
+     "label": "taxsim PR #19",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/19"
+    },
+    {
+     "label": "policyengine-taxsim #1323",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/1323"
+    }
+   ]
+  }
+ ],
+ "59073": [
+  {
+   "side": "fed",
+   "gap": 1.77,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "59707": [
+  {
+   "side": "fed",
+   "gap": -4.27,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "60155": [
+  {
+   "side": "fed",
+   "gap": 645.91,
+   "cause": "EITC phase-out used pre-2002 modified AGI (adds back S-corp/Schedule E loss) (#1398 family)",
+   "status": "fixed",
+   "links": [
+    {
+     "label": "taxsim PR #22",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/22"
+    },
+    {
+     "label": "policyengine-taxsim #1398",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/1398"
+    }
+   ]
+  }
+ ],
+ "60210": [
+  {
+   "side": "fed",
+   "gap": 3.09,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "60587": [
+  {
+   "side": "fed",
+   "gap": 3618.0,
+   "cause": "EITC phase-out used pre-2002 modified AGI (adds back S-corp/Schedule E loss) (#1398 family)",
+   "status": "fixed",
+   "links": [
+    {
+     "label": "taxsim PR #22",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/22"
+    },
+    {
+     "label": "policyengine-taxsim #1398",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/1398"
+    }
+   ]
+  },
+  {
+   "side": "state",
+   "gap": 1085.4,
+   "cause": "NY EITC (30% of federal EITC) follows the federal EITC difference on a large S-corp loss (eitc_ebl_income, TAXSIM #1398)",
+   "status": "explained",
+   "links": [
+    {
+     "label": "policyengine-taxsim #1398",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/1398"
+    }
+   ]
+  }
+ ],
+ "60653": [
+  {
+   "side": "fed",
+   "gap": 2.99,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  },
+  {
+   "side": "state",
+   "gap": -1.09,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "60988": [
+  {
+   "side": "state",
+   "gap": -199.7,
+   "cause": "NY Empire State child credit follows IT-213 2018-2025",
+   "status": "fixed",
+   "links": [
+    {
+     "label": "taxsim PR #1",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/1"
+    }
+   ]
+  }
+ ],
+ "61112": [
+  {
+   "side": "state",
+   "gap": 2.61,
+   "cause": "NY 2021 EIC for no qualifying children: TAXSIM approximates pre-ARPA 2021 with 2020 law x 1.01; IT-215 2021 table gives the PE amount",
+   "status": "taxsim_bug_not_fixed",
+   "links": []
+  }
+ ],
+ "61427": [
+  {
+   "side": "state",
+   "gap": 2.07,
+   "cause": "NY 2021 EIC for no qualifying children: TAXSIM approximates pre-ARPA 2021 with 2020 law x 1.01; IT-215 2021 table gives the PE amount",
+   "status": "taxsim_bug_not_fixed",
+   "links": []
+  }
+ ],
+ "61803": [
+  {
+   "side": "state",
+   "gap": -200.17,
+   "cause": "NY Empire State child credit follows IT-213 2018-2025",
+   "status": "fixed",
+   "links": [
+    {
+     "label": "taxsim PR #1",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/1"
+    }
+   ]
+  }
+ ],
+ "62073": [
+  {
+   "side": "fed",
+   "gap": -5.85,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  },
+  {
+   "side": "state",
+   "gap": -2.34,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "62393": [
+  {
+   "side": "fed",
+   "gap": 3.93,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "62656": [
+  {
+   "side": "fed",
+   "gap": 1346.18,
+   "cause": "EITC phase-out used pre-2002 modified AGI (adds back S-corp/Schedule E loss) (#1398 family)",
+   "status": "fixed",
+   "links": [
+    {
+     "label": "taxsim PR #22",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/22"
+    },
+    {
+     "label": "policyengine-taxsim #1398",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/1398"
+    }
+   ]
+  },
+  {
+   "side": "state",
+   "gap": 538.47,
+   "cause": "NJ EITC = 40% of federal EITC; TAXSIM federal EITC 0 vs PE 1,346.18 (fed side, TAXSIM #1398 excess business loss in EITC income; fed group). 538.47 = 0.4 x...",
+   "status": "explained",
+   "links": [
+    {
+     "label": "policyengine-taxsim #1398",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/1398"
+    }
+   ]
+  }
+ ],
+ "63471": [
+  {
+   "side": "fed",
+   "gap": -1.18,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "63918": [
+  {
+   "side": "fed",
+   "gap": 2.22,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "64204": [
+  {
+   "side": "fed",
+   "gap": 1.41,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "64540": [
+  {
+   "side": "fed",
+   "gap": 6.85,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "64609": [
+  {
+   "side": "fed",
+   "gap": 664.45,
+   "cause": "EITC phase-out used pre-2002 modified AGI (adds back S-corp/Schedule E loss) (#1398 family)",
+   "status": "fixed",
+   "links": [
+    {
+     "label": "taxsim PR #22",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/22"
+    },
+    {
+     "label": "policyengine-taxsim #1398",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/1398"
+    }
+   ]
+  }
+ ],
+ "65148": [
+  {
+   "side": "state",
+   "gap": 649.89,
+   "cause": "OH joint filing credit ($650 cap): TAXSIM puts S-corp income in neither spouse's qualifying income (head has an SE loss) -> no credit; emulator splits...",
+   "status": "convention",
+   "links": [
+    {
+     "label": "taxsim PR #20",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/20"
+    }
+   ]
+  }
+ ],
+ "65315": [
+  {
+   "side": "fed",
+   "gap": 5808.71,
+   "cause": "EITC phase-out used pre-2002 modified AGI (adds back S-corp/Schedule E loss) (#1398 family)",
+   "status": "fixed",
+   "links": [
+    {
+     "label": "taxsim PR #22",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/22"
+    },
+    {
+     "label": "policyengine-taxsim #1398",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/1398"
+    }
+   ]
+  }
+ ],
+ "66690": [
+  {
+   "side": "fed",
+   "gap": 1.67,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "67076": [
+  {
+   "side": "fed",
+   "gap": 1.58,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "67400": [
+  {
+   "side": "fed",
+   "gap": 3.97,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "68203": [
+  {
+   "side": "fed",
+   "gap": 3000.0,
+   "cause": "dependent coded age 0: TAXSIM non-qualifying, emulator maps to 10",
+   "status": "dan_question",
+   "links": [
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
+    }
+   ]
+  }
+ ],
+ "69044": [
+  {
+   "side": "state",
+   "gap": -490.25,
+   "cause": "MI retirement subtraction by key person birth year (ibyr unset, stale penpct, 2024 limit)",
+   "status": "fixed",
+   "links": [
+    {
+     "label": "taxsim PR #17",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/17"
+    }
+   ]
+  }
+ ],
+ "69049": [
+  {
+   "side": "state",
+   "gap": 515.4,
+   "cause": "MI pre-1946 interest/dividend deduction: joint limit and pension offset (#1319)",
+   "status": "fixed",
+   "links": [
+    {
+     "label": "taxsim PR #6",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/6"
+    },
+    {
+     "label": "taxsim #36",
+     "url": "https://github.com/PolicyEngine/taxsim/issues/36"
+    }
+   ]
+  }
+ ],
+ "69095": [
+  {
+   "side": "state",
+   "gap": -1.0,
+   "cause": "MI home heating credit standard allowance steps ($208/$175 vs Table A $207/$174) (#1294, Dan: de minimis)",
+   "status": "dan_declined",
+   "links": [
+    {
+     "label": "policyengine-taxsim #1294",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/1294"
+    }
+   ]
+  }
+ ],
+ "69124": [
+  {
+   "side": "fed",
+   "gap": -21702.17,
+   "cause": "TAXSIM law87/law24 netted the whole S-corp loss against NII, including the part 26 USC 461(l)(1)(B) disallows; 1411(c)(1)(B) allows only 'the deductions...",
+   "status": "fixed",
+   "links": [
+    {
+     "label": "taxsim PR #22",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/22"
+    }
+   ]
+  }
+ ],
+ "69332": [
+  {
+   "side": "fed",
+   "gap": 3178.31,
+   "cause": "dependent coded age 0: TAXSIM non-qualifying, emulator maps to 10",
+   "status": "dan_question",
+   "links": [
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
+    }
+   ]
+  },
+  {
+   "side": "state",
+   "gap": -1.0,
+   "cause": "MI home heating credit standard allowance steps ($208/$175 vs Table A $207/$174) (#1294, Dan: de minimis)",
+   "status": "dan_declined",
+   "links": [
+    {
+     "label": "policyengine-taxsim #1294",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/1294"
+    }
+   ]
+  }
+ ],
+ "69350": [
+  {
+   "side": "state",
+   "gap": 193.33,
+   "cause": "MI pre-1946 interest/dividend deduction: joint limit and pension offset (#1319)",
+   "status": "fixed",
+   "links": [
+    {
+     "label": "taxsim PR #6",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/6"
+    },
+    {
+     "label": "taxsim #36",
+     "url": "https://github.com/PolicyEngine/taxsim/issues/36"
+    }
+   ]
+  }
+ ],
+ "69488": [
+  {
+   "side": "fed",
+   "gap": 1.92,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "69548": [
+  {
+   "side": "state",
+   "gap": -1.0,
+   "cause": "MI home heating credit standard allowance steps ($208/$175 vs Table A $207/$174) (#1294, Dan: de minimis)",
+   "status": "dan_declined",
+   "links": [
+    {
+     "label": "policyengine-taxsim #1294",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/1294"
+    }
+   ]
+  }
+ ],
+ "69658": [
+  {
+   "side": "state",
+   "gap": -1.0,
+   "cause": "MI home heating credit standard allowance steps ($208/$175 vs Table A $207/$174) (#1294, Dan: de minimis)",
+   "status": "dan_declined",
+   "links": [
+    {
+     "label": "policyengine-taxsim #1294",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/1294"
+    }
+   ]
+  }
+ ],
+ "69980": [
+  {
+   "side": "fed",
+   "gap": 1500.0,
+   "cause": "dependent coded age 0: TAXSIM non-qualifying, emulator maps to 10",
+   "status": "dan_question",
+   "links": [
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
+    }
+   ]
+  }
+ ],
+ "70148": [
+  {
+   "side": "fed",
+   "gap": 2.19,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "70666": [
+  {
+   "side": "fed",
+   "gap": 2.51,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "70689": [
+  {
+   "side": "fed",
+   "gap": -1.94,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  },
+  {
+   "side": "state",
+   "gap": -1.21,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "71285": [
+  {
+   "side": "fed",
+   "gap": 3.32,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "71502": [
+  {
+   "side": "fed",
+   "gap": 1.53,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  },
+  {
+   "side": "state",
+   "gap": -200.45,
+   "cause": "MN: marriage credit uses half the joint standard deduction; 2022-2025 table amounts",
+   "status": "fixed: mn-marriage-credit",
+   "links": [
+    {
+     "label": "taxsim PR #99",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/99"
+    }
+   ]
+  }
+ ],
+ "71539": [
+  {
+   "side": "fed",
+   "gap": 3.68,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  },
+  {
+   "side": "state",
+   "gap": 710.25,
+   "cause": "IA 2021-2022 half-SE-tax add-back (fixed); residual -$1.3/-$1.4 is PE float32 output precision on $146M AGI (ulp 16 x 8.53%)",
+   "status": "taxsim_bug",
+   "links": [
+    {
+     "label": "taxsim PR #90",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/90"
+    }
+   ]
+  }
+ ],
+ "71645": [
+  {
+   "side": "state",
+   "gap": 275.85,
+   "cause": "IA 2021-2022: iatax77 adds .5*SE tax back to Iowa net income; IA 1040 line 17 (2021/2022 Expanded Instr. p.24) subtracts the deductible part of SE tax",
+   "status": "taxsim_bug",
+   "links": [
+    {
+     "label": "taxsim PR #90",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/90"
+    }
+   ]
+  }
+ ],
+ "71886": [
+  {
+   "side": "state",
+   "gap": 5.69,
+   "cause": "IA 2021-2022: iatax77 adds .5*SE tax back to Iowa net income; IA 1040 line 17 (2021/2022 Expanded Instr. p.24) subtracts the deductible part of SE tax",
+   "status": "taxsim_bug",
+   "links": [
+    {
+     "label": "taxsim PR #90",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/90"
+    }
+   ]
+  }
+ ],
+ "71917": [
+  {
+   "side": "state",
+   "gap": 77.2,
+   "cause": "IA 2021-2022: iatax77 adds .5*SE tax back to Iowa net income; IA 1040 line 17 (2021/2022 Expanded Instr. p.24) subtracts the deductible part of SE tax",
+   "status": "taxsim_bug",
+   "links": [
+    {
+     "label": "taxsim PR #90",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/90"
+    }
+   ]
+  }
+ ],
+ "71923": [
+  {
+   "side": "state",
+   "gap": 38.23,
+   "cause": "IA 2021-2022: iatax77 adds .5*SE tax back to Iowa net income; IA 1040 line 17 (2021/2022 Expanded Instr. p.24) subtracts the deductible part of SE tax",
+   "status": "taxsim_bug",
+   "links": [
+    {
+     "label": "taxsim PR #90",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/90"
+    }
+   ]
+  }
+ ],
+ "72243": [
+  {
+   "side": "fed",
+   "gap": 2500.0,
+   "cause": "dependent coded age 0: TAXSIM non-qualifying, emulator maps to 10",
+   "status": "dan_question",
+   "links": [
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
+    }
+   ]
+  }
+ ],
+ "72373": [
+  {
+   "side": "state",
+   "gap": -1.02,
+   "cause": "MO: federal tax deduction uses tax after credits, less the EITC (2021+)",
+   "status": "fixed: mo-federal-tax-credits",
+   "links": [
+    {
+     "label": "taxsim PR #98",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/98"
+    }
+   ]
+  }
+ ],
+ "72896": [
+  {
+   "side": "state",
+   "gap": -7.83,
+   "cause": "MO: federal tax deduction uses tax after credits, less the EITC (2021+)",
+   "status": "fixed: mo-federal-tax-credits",
+   "links": [
+    {
+     "label": "taxsim PR #98",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/98"
+    }
+   ]
+  }
+ ],
+ "73830": [
+  {
+   "side": "fed",
+   "gap": 2.23,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "74066": [
+  {
+   "side": "fed",
+   "gap": -1.37,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "74440": [
+  {
+   "side": "state",
+   "gap": -3.77,
+   "cause": "NE 2021 brackets inflated from the 2014 base (#1290, Dan: deliberate, no action)",
+   "status": "dan_declined",
+   "links": [
+    {
+     "label": "policyengine-taxsim #1290",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/1290"
+    }
+   ]
+  }
+ ],
+ "74561": [
+  {
+   "side": "state",
+   "gap": -1.95,
+   "cause": "NE 2021 brackets inflated from the 2014 base (#1290, Dan: deliberate, no action)",
+   "status": "dan_declined",
+   "links": [
+    {
+     "label": "policyengine-taxsim #1290",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/1290"
+    }
+   ]
+  }
+ ],
+ "74622": [
+  {
+   "side": "state",
+   "gap": -3.78,
+   "cause": "NE 2021 brackets inflated from the 2014 base (#1290, Dan: deliberate, no action)",
+   "status": "dan_declined",
+   "links": [
+    {
+     "label": "policyengine-taxsim #1290",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/1290"
+    }
+   ]
+  }
+ ],
+ "74730": [
+  {
+   "side": "state",
+   "gap": -1.41,
+   "cause": "NE 2021 brackets inflated from the 2014 base (#1290, Dan: deliberate, no action)",
+   "status": "dan_declined",
+   "links": [
+    {
+     "label": "policyengine-taxsim #1290",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/1290"
+    }
+   ]
+  }
+ ],
+ "74883": [
+  {
+   "side": "state",
+   "gap": -3.77,
+   "cause": "NE 2021 brackets inflated from the 2014 base (#1290, Dan: deliberate, no action)",
+   "status": "dan_declined",
+   "links": [
+    {
+     "label": "policyengine-taxsim #1290",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/1290"
+    }
+   ]
+  }
+ ],
+ "75300": [
+  {
+   "side": "fed",
+   "gap": 3000.0,
+   "cause": "dependent coded age 0: TAXSIM non-qualifying, emulator maps to 10",
+   "status": "dan_question",
+   "links": [
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
+    }
+   ]
+  }
+ ],
+ "75584": [
+  {
+   "side": "fed",
+   "gap": -1.85,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "75632": [
+  {
+   "side": "fed",
+   "gap": -1.31,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "75824": [
+  {
+   "side": "fed",
+   "gap": -2.35,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  },
+  {
+   "side": "state",
+   "gap": 1015.92,
+   "cause": "DE 2021-2023 combined separate (status 4): splitagi gets AGI before the pension exclusion, so agit+agis keep the exclusion; PIT-RES line 6/12 subtract it...",
+   "status": "taxsim_bug",
+   "links": [
+    {
+     "label": "taxsim PR #93",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/93"
+    },
+    {
+     "label": "taxsim PR #92",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/92"
+    }
+   ]
+  }
+ ],
+ "75983": [
+  {
+   "side": "state",
+   "gap": -110.72,
+   "cause": "DE 2021 refundable EITC (4.5%): PE-US starts it in 2022 per 30 Del.C. 1117 / HB 16 (pe-us #10958, PR #10960 merged); 2021 PIT-RES p.9 line 33 says 4.5%...",
+   "status": "convention",
+   "links": [
+    {
+     "label": "policyengine-us #10958",
+     "url": "https://github.com/PolicyEngine/policyengine-us/issues/10958"
+    },
+    {
+     "label": "policyengine-us #10960",
+     "url": "https://github.com/PolicyEngine/policyengine-us/issues/10960"
+    }
+   ]
+  }
+ ],
+ "75993": [
+  {
+   "side": "state",
+   "gap": 50.3,
+   "cause": "DE 2021-2023 combined separate (status 4): splitagi gets AGI before the pension exclusion, so agit+agis keep the exclusion; PIT-RES line 6/12 subtract it...",
+   "status": "taxsim_bug",
+   "links": [
+    {
+     "label": "taxsim PR #93",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/93"
+    },
+    {
+     "label": "taxsim PR #92",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/92"
+    }
+   ]
+  }
+ ],
+ "76087": [
+  {
+   "side": "state",
+   "gap": 1016.5,
+   "cause": "DE 2021-2023 combined separate (status 4): splitagi gets AGI before the pension exclusion, so agit+agis keep the exclusion; PIT-RES line 6/12 subtract it...",
+   "status": "taxsim_bug",
+   "links": [
+    {
+     "label": "taxsim PR #93",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/93"
+    },
+    {
+     "label": "taxsim PR #92",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/92"
+    }
+   ]
+  }
+ ],
+ "76183": [
+  {
+   "side": "state",
+   "gap": 1016.52,
+   "cause": "DE 2021-2023 combined separate (status 4): splitagi gets AGI before the pension exclusion, so agit+agis keep the exclusion; PIT-RES line 6/12 subtract it...",
+   "status": "taxsim_bug",
+   "links": [
+    {
+     "label": "taxsim PR #93",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/93"
+    },
+    {
+     "label": "taxsim PR #92",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/92"
+    }
+   ]
+  }
+ ],
+ "76185": [
+  {
+   "side": "state",
+   "gap": 1016.5,
+   "cause": "DE 2021-2023 combined separate (status 4): splitagi gets AGI before the pension exclusion, so agit+agis keep the exclusion; PIT-RES line 6/12 subtract it...",
+   "status": "taxsim_bug",
+   "links": [
+    {
+     "label": "taxsim PR #93",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/93"
+    },
+    {
+     "label": "taxsim PR #92",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/92"
+    }
+   ]
+  }
+ ],
+ "76469": [
+  {
+   "side": "fed",
+   "gap": -3.7,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "76477": [
+  {
+   "side": "fed",
+   "gap": 5362.0,
+   "cause": "dependent coded age 0: TAXSIM non-qualifying, emulator maps to 10",
+   "status": "dan_question",
+   "links": [
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
+    }
+   ]
+  },
+  {
+   "side": "state",
+   "gap": 1062.91,
+   "cause": "dep_age0_convention: a dependent with age 0 (depx > nonzero ages). taxsim.for counts a dependent for CTC/EIC/CDCC only if age > 0 (idtl=5 shows '#deps for...",
+   "status": "dan_question",
+   "links": [
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
+    }
+   ]
+  }
+ ],
+ "76503": [
+  {
+   "side": "fed",
+   "gap": 1.82,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "76619": [
+  {
+   "side": "fed",
+   "gap": 1.0,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "76830": [
+  {
+   "side": "fed",
+   "gap": 7.27,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "77684": [
+  {
+   "side": "fed",
+   "gap": 1.46,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "77685": [
+  {
+   "side": "fed",
+   "gap": 2.1,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "77697": [
+  {
+   "side": "fed",
+   "gap": -2.22,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "77721": [
+  {
+   "side": "fed",
+   "gap": -2.6,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  },
+  {
+   "side": "state",
+   "gap": -2.66,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "77936": [
+  {
+   "side": "fed",
+   "gap": 1.9,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "77942": [
+  {
+   "side": "state",
+   "gap": 250.0,
+   "cause": "47va.for vatax77: 2021 rebate ($250/$500) reported in full in srebate when the liability after credits was smaller",
+   "status": "fixed",
+   "links": [
+    {
+     "label": "taxsim PR #9",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/9"
+    }
+   ]
+  }
+ ],
+ "78042": [
+  {
+   "side": "state",
+   "gap": 250.0,
+   "cause": "47va.for vatax77: 2021 rebate ($250/$500) reported in full in srebate when the liability after credits was smaller",
+   "status": "fixed",
+   "links": [
+    {
+     "label": "taxsim PR #9",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/9"
+    }
+   ]
+  }
+ ],
+ "78291": [
+  {
+   "side": "state",
+   "gap": 250.0,
+   "cause": "47va.for vatax77: 2021 rebate ($250/$500) reported in full in srebate when the liability after credits was smaller",
+   "status": "fixed",
+   "links": [
+    {
+     "label": "taxsim PR #9",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/9"
+    }
+   ]
+  }
+ ],
+ "78403": [
+  {
+   "side": "state",
+   "gap": 250.0,
+   "cause": "47va.for vatax77: 2021 rebate ($250/$500) reported in full in srebate when the liability after credits was smaller",
+   "status": "fixed",
+   "links": [
+    {
+     "label": "taxsim PR #9",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/9"
+    }
+   ]
+  }
+ ],
+ "78526": [
+  {
+   "side": "state",
+   "gap": 250.0,
+   "cause": "47va.for vatax77: 2021 rebate ($250/$500) reported in full in srebate when the liability after credits was smaller",
+   "status": "fixed",
+   "links": [
+    {
+     "label": "taxsim PR #9",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/9"
+    }
+   ]
+  }
+ ],
+ "78548": [
+  {
+   "side": "state",
+   "gap": 500.0,
+   "cause": "47va.for vatax77: 2021 rebate ($250/$500) reported in full in srebate when the liability after credits was smaller",
+   "status": "fixed",
+   "links": [
+    {
+     "label": "taxsim PR #9",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/9"
+    }
+   ]
+  }
+ ],
+ "78565": [
+  {
+   "side": "fed",
+   "gap": -3.11,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "78603": [
+  {
+   "side": "state",
+   "gap": 372.32,
+   "cause": "47va.for vatax77: 2021 rebate ($250/$500) reported in full in srebate when the liability after credits was smaller",
+   "status": "fixed",
+   "links": [
+    {
+     "label": "taxsim PR #9",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/9"
+    }
+   ]
+  }
+ ],
+ "78644": [
+  {
+   "side": "state",
+   "gap": 250.0,
+   "cause": "47va.for vatax77: 2021 rebate ($250/$500) reported in full in srebate when the liability after credits was smaller",
+   "status": "fixed",
+   "links": [
+    {
+     "label": "taxsim PR #9",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/9"
+    }
+   ]
+  }
+ ],
+ "78696": [
+  {
+   "side": "state",
+   "gap": 690.0,
+   "cause": "47va.for vatax77: filer born before 1939 got no age deduction (only birth years >=1939 counted); $12,000 x 5.75% = $690",
+   "status": "fixed",
+   "links": [
+    {
+     "label": "taxsim PR #9",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/9"
+    }
+   ]
+  }
+ ],
+ "78748": [
+  {
+   "side": "state",
+   "gap": 500.0,
+   "cause": "47va.for vatax77: 2021 rebate ($250/$500) reported in full in srebate when the liability after credits was smaller",
+   "status": "fixed",
+   "links": [
+    {
+     "label": "taxsim PR #9",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/9"
+    }
+   ]
+  }
+ ],
+ "79487": [
+  {
+   "side": "fed",
+   "gap": 1.73,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "79551": [
+  {
+   "side": "fed",
+   "gap": 5.83,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "79995": [
+  {
+   "side": "fed",
+   "gap": 3176.33,
+   "cause": "EITC phase-out used pre-2002 modified AGI (adds back S-corp/Schedule E loss) (#1398 family)",
+   "status": "fixed",
+   "links": [
+    {
+     "label": "taxsim PR #22",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/22"
+    },
+    {
+     "label": "policyengine-taxsim #1398",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/1398"
+    }
+   ]
+  }
+ ],
+ "80108": [
+  {
+   "side": "fed",
+   "gap": -1.06,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "80431": [
+  {
+   "side": "fed",
+   "gap": 1.09,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "80598": [
+  {
+   "side": "fed",
+   "gap": -7.09,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "80879": [
+  {
+   "side": "fed",
+   "gap": -4.4,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "81130": [
+  {
+   "side": "fed",
+   "gap": -1.49,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "81500": [
+  {
+   "side": "state",
+   "gap": 104.94,
+   "cause": "SC age 65 deduction: TAXSIM reduces 15,000 x (number 65+) by the couple's total retirement deduction; 12-6-1170(B): each person's $15,000 less that person's...",
+   "status": "taxsim_bug",
+   "links": [
+    {
+     "label": "taxsim PR #91",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/91"
+    }
+   ]
+  }
+ ],
+ "81503": [
+  {
+   "side": "fed",
+   "gap": 1.2,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "81981": [
+  {
+   "side": "fed",
+   "gap": 1.56,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "82333": [
+  {
+   "side": "fed",
+   "gap": 3000.0,
+   "cause": "dependent coded age 0: TAXSIM non-qualifying, emulator maps to 10",
+   "status": "dan_question",
+   "links": [
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
+    }
+   ]
+  }
+ ],
+ "83515": [
+  {
+   "side": "fed",
+   "gap": -3.79,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "84970": [
+  {
+   "side": "fed",
+   "gap": 4.03,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "85135": [
+  {
+   "side": "fed",
+   "gap": -1.12,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "86387": [
+  {
+   "side": "fed",
+   "gap": 1.96,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "86808": [
+  {
+   "side": "fed",
+   "gap": 1500.01,
+   "cause": "dependent coded age 0: TAXSIM non-qualifying, emulator maps to 10",
+   "status": "dan_question",
+   "links": [
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
+    }
+   ]
+  },
+  {
+   "side": "state",
+   "gap": 4.11,
+   "cause": "KY 2021 child care credit uses the ARPA federal CDCC; KY conforms to IRC as of 12/31/2018 (2021 740 instructions, Form 2441-K)",
+   "status": "taxsim_bug_not_fixed",
+   "links": []
+  }
+ ],
+ "87108": [
+  {
+   "side": "fed",
+   "gap": 2751.78,
+   "cause": "dependent coded age 0: TAXSIM non-qualifying, emulator maps to 10",
+   "status": "dan_question",
+   "links": [
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
+    }
+   ]
+  }
+ ],
+ "87357": [
+  {
+   "side": "fed",
+   "gap": 2.97,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "88129": [
+  {
+   "side": "fed",
+   "gap": 3000.0,
+   "cause": "dependent coded age 0: TAXSIM non-qualifying, emulator maps to 10",
+   "status": "dan_question",
+   "links": [
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
+    }
+   ]
+  }
+ ],
+ "88217": [
+  {
+   "side": "fed",
+   "gap": 1.82,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "88828": [
+  {
+   "side": "fed",
+   "gap": -2.96,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "89580": [
+  {
+   "side": "fed",
+   "gap": 1499.99,
+   "cause": "dependent coded age 0: TAXSIM non-qualifying, emulator maps to 10",
+   "status": "dan_question",
+   "links": [
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
+    }
+   ]
+  }
+ ],
+ "89812": [
+  {
+   "side": "fed",
+   "gap": 6618.0,
+   "cause": "EITC modified AGI (fixed in 51b9b0e) + dependent age 0 (CTC remains)",
+   "status": "dan_question",
+   "links": [
+    {
+     "label": "taxsim PR #22",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/22"
+    },
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
+    }
+   ]
+  }
+ ],
+ "90042": [
+  {
+   "side": "fed",
+   "gap": -1.08,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "90167": [
+  {
+   "side": "fed",
+   "gap": 3.31,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "90297": [
+  {
+   "side": "fed",
+   "gap": -1.08,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "90656": [
+  {
+   "side": "state",
+   "gap": -23.42,
+   "cause": "PolicyEngine difference: 2024 AR1000F: taxpayer 65+ not claiming the retirement income exemption gets the $29 credit; PE always claims the exemption...",
+   "status": "PE-US proposal",
+   "links": []
+  }
+ ],
+ "90702": [
+  {
+   "side": "state",
+   "gap": -2.38,
+   "cause": "Rounding: AR Regular Tax Table: PE uses rounded row midpoint, TAXSIM exact bracket formula",
+   "status": "open",
+   "links": []
+  }
+ ],
+ "90828": [
+  {
+   "side": "fed",
+   "gap": 953.13,
+   "cause": "EITC phase-out used pre-2002 modified AGI (adds back S-corp/Schedule E loss) (#1398 family)",
+   "status": "fixed",
+   "links": [
+    {
+     "label": "taxsim PR #22",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/22"
+    },
+    {
+     "label": "policyengine-taxsim #1398",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/1398"
+    }
+   ]
+  }
+ ],
+ "90885": [
+  {
+   "side": "state",
+   "gap": -4.12,
+   "cause": "Rounding: AR Regular Tax Table: PE uses rounded row midpoint, TAXSIM exact bracket formula",
+   "status": "open",
+   "links": []
+  }
+ ],
+ "90967": [
+  {
+   "side": "fed",
+   "gap": -4.29,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "91025": [
+  {
+   "side": "fed",
+   "gap": 1.01,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "91848": [
+  {
+   "side": "fed",
+   "gap": 4843.9,
+   "cause": "dependent coded age 0: TAXSIM non-qualifying, emulator maps to 10",
+   "status": "dan_question",
+   "links": [
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
+    }
+   ]
+  },
+  {
+   "side": "state",
+   "gap": 92.2,
+   "cause": "LA EITC is 5% of the federal EITC; the federal EITC differs because of an age-0 dependent",
+   "status": "dan_question",
+   "links": [
+    {
+     "label": "policyengine-taxsim #381",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/381"
+    },
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
+    }
+   ]
+  }
+ ],
+ "92058": [
+  {
+   "side": "fed",
+   "gap": -2.92,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "92109": [
+  {
+   "side": "state",
+   "gap": 8.19,
+   "cause": "LA 2021 federal tax deduction: TAXSIM subtracts the refundable 2021 CDCC c(53) and not the credit for other dependents; 2021 IT-540 Line 9 worksheet: Form...",
+   "status": "taxsim_bug",
+   "links": [
+    {
+     "label": "taxsim PR #95",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/95"
+    },
+    {
+     "label": "policyengine-taxsim #1345",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/1345"
+    },
+    {
+     "label": "policyengine-taxsim #1467",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/1467"
+    }
+   ]
+  }
+ ],
+ "92281": [
+  {
+   "side": "fed",
+   "gap": 4041.11,
+   "cause": "dependent coded age 0: TAXSIM non-qualifying, emulator maps to 10",
+   "status": "dan_question",
+   "links": [
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
+    }
+   ]
+  },
+  {
+   "side": "state",
+   "gap": 52.06,
+   "cause": "LA EITC is 5% of the federal EITC; the federal EITC differs because of an age-0 dependent",
+   "status": "dan_question",
+   "links": [
+    {
+     "label": "policyengine-taxsim #381",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/381"
+    },
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
+    }
+   ]
+  }
+ ],
+ "92294": [
+  {
+   "side": "state",
+   "gap": -12.05,
+   "cause": "LA 2021 federal tax deduction: TAXSIM subtracts the refundable 2021 CDCC c(53) and not the credit for other dependents; 2021 IT-540 Line 9 worksheet: Form...",
+   "status": "taxsim_bug",
+   "links": [
+    {
+     "label": "taxsim PR #95",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/95"
+    },
+    {
+     "label": "policyengine-taxsim #1345",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/1345"
+    },
+    {
+     "label": "policyengine-taxsim #1467",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/1467"
+    }
+   ]
+  }
+ ],
+ "92368": [
+  {
+   "side": "fed",
+   "gap": 8.09,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "92660": [
+  {
+   "side": "fed",
+   "gap": 3935.96,
+   "cause": "dependent coded age 0: TAXSIM non-qualifying, emulator maps to 10",
+   "status": "dan_question",
+   "links": [
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
+    }
+   ]
+  },
+  {
+   "side": "state",
+   "gap": 140.17,
+   "cause": "dep_age0_convention: a dependent with age 0 (depx > nonzero ages). taxsim.for counts a dependent for CTC/EIC/CDCC only if age > 0 (idtl=5 shows '#deps for...",
+   "status": "dan_question",
+   "links": [
+    {
+     "label": "taxsim PR #18",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/18"
+    },
+    {
+     "label": "taxsim #30",
+     "url": "https://github.com/PolicyEngine/taxsim/issues/30"
+    },
+    {
+     "label": "policyengine-taxsim #1306",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/1306"
+    },
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
+    }
+   ]
+  }
+ ],
+ "93013": [
+  {
+   "side": "fed",
+   "gap": 3.48,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "93183": [
+  {
+   "side": "state",
+   "gap": 25.0,
+   "cause": "OK 2021 child tax credit base drops the federal credit for other dependents (2020/2022 include it)",
+   "status": "taxsim_bug_not_fixed",
+   "links": []
+  }
+ ],
+ "93257": [
+  {
+   "side": "fed",
+   "gap": 1.02,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "93335": [
+  {
+   "side": "fed",
+   "gap": -1.15,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "93468": [
+  {
+   "side": "fed",
+   "gap": -2.96,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "93475": [
+  {
+   "side": "fed",
+   "gap": 4.71,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "93642": [
+  {
+   "side": "fed",
+   "gap": 1.81,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "94126": [
+  {
+   "side": "fed",
+   "gap": 2.41,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "94699": [
+  {
+   "side": "fed",
+   "gap": -2.67,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "95240": [
+  {
+   "side": "fed",
+   "gap": -1.49,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "96404": [
+  {
+   "side": "fed",
+   "gap": -2.16,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "96598": [
+  {
+   "side": "fed",
+   "gap": -1.03,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "97085": [
+  {
+   "side": "state",
+   "gap": 23.44,
+   "cause": "MT: split the federal tax deduction before the $5,000 per-spouse limit",
+   "status": "fixed: mt-separate-federal-tax-split",
+   "links": [
+    {
+     "label": "taxsim PR #104",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/104"
+    }
+   ]
+  }
+ ],
+ "97464": [
+  {
+   "side": "state",
+   "gap": 23.48,
+   "cause": "MT: split the federal tax deduction before the $5,000 per-spouse limit",
+   "status": "fixed: mt-separate-federal-tax-split",
+   "links": [
+    {
+     "label": "taxsim PR #104",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/104"
+    }
+   ]
+  }
+ ],
+ "97575": [
+  {
+   "side": "fed",
+   "gap": -3.0,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  },
+  {
+   "side": "state",
+   "gap": 16.48,
+   "cause": "MT: split the federal tax deduction before the $5,000 per-spouse limit",
+   "status": "fixed: mt-separate-federal-tax-split",
+   "links": [
+    {
+     "label": "taxsim PR #104",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/104"
+    }
+   ]
+  }
+ ],
+ "97653": [
+  {
+   "side": "fed",
+   "gap": -1.57,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "97709": [
+  {
+   "side": "state",
+   "gap": -1591.58,
+   "cause": "MT 2021 rebate for spouses filing separately on the same form (cherry-picked ca1ddba, PR PolicyEngine/taxsim#7, #1189). Residuals below threshold: 23.46...",
+   "status": "fixed",
+   "links": [
+    {
+     "label": "taxsim PR #7",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/7"
+    },
+    {
+     "label": "taxsim #44",
+     "url": "https://github.com/PolicyEngine/taxsim/issues/44"
+    }
+   ]
+  }
+ ],
+ "97727": [
+  {
+   "side": "state",
+   "gap": -34.08,
+   "cause": "MT 2021 rebate for spouses filing separately on the same form (cherry-picked ca1ddba, PR PolicyEngine/taxsim#7, #1189). Residuals below threshold: 23.46...",
+   "status": "fixed",
+   "links": [
+    {
+     "label": "taxsim PR #7",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/7"
+    },
+    {
+     "label": "taxsim #44",
+     "url": "https://github.com/PolicyEngine/taxsim/issues/44"
+    }
+   ]
+  }
+ ],
+ "98627": [
+  {
+   "side": "fed",
+   "gap": 3.62,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  },
+  {
+   "side": "state",
+   "gap": 1.95,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "98792": [
+  {
+   "side": "fed",
+   "gap": 2500.0,
+   "cause": "dependent coded age 0: TAXSIM non-qualifying, emulator maps to 10",
+   "status": "dan_question",
+   "links": [
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
+    }
+   ]
+  },
+  {
+   "side": "state",
+   "gap": 204.93,
+   "cause": "dep_age0_convention: a dependent with age 0 (depx > nonzero ages). taxsim.for counts a dependent for CTC/EIC/CDCC only if age > 0 (idtl=5 shows '#deps for...",
+   "status": "dan_question",
+   "links": [
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
+    }
+   ]
+  }
+ ],
+ "98800": [
+  {
+   "side": "fed",
+   "gap": 2.2,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "99009": [
+  {
+   "side": "fed",
+   "gap": 2.55,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "99063": [
+  {
+   "side": "fed",
+   "gap": 8.08,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "99867": [
+  {
+   "side": "fed",
+   "gap": -7.45,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "100166": [
+  {
+   "side": "fed",
+   "gap": 3653.68,
+   "cause": "dependent coded age 0: TAXSIM non-qualifying, emulator maps to 10",
+   "status": "dan_question",
+   "links": [
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
+    }
+   ]
+  },
+  {
+   "side": "state",
+   "gap": 65.37,
+   "cause": "dep_age0_convention: a dependent with age 0 (depx > nonzero ages). taxsim.for counts a dependent for CTC/EIC/CDCC only if age > 0 (idtl=5 shows '#deps for...",
+   "status": "dan_question",
+   "links": [
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
+    }
+   ]
+  }
+ ],
+ "100265": [
+  {
+   "side": "fed",
+   "gap": -1.44,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "100614": [
+  {
+   "side": "fed",
+   "gap": -2.84,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  },
+  {
+   "side": "state",
+   "gap": -10759.82,
+   "cause": "NM net capital gains deduction: TAXSIM uses c(6) (all gains, short-term included) for the 40% option, and 2022-2024 gives $1,000 on a gain below $1,000...",
+   "status": "taxsim_bug",
+   "links": [
+    {
+     "label": "taxsim PR #87",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/87"
+    }
+   ]
+  }
+ ],
+ "101041": [
+  {
+   "side": "state",
+   "gap": -9066.13,
+   "cause": "NM net capital gains deduction: TAXSIM uses c(6) (all gains, short-term included) for the 40% option, and 2022-2024 gives $1,000 on a gain below $1,000...",
+   "status": "taxsim_bug",
+   "links": [
+    {
+     "label": "taxsim PR #87",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/87"
+    }
+   ]
+  }
+ ],
+ "101288": [
+  {
+   "side": "fed",
+   "gap": 5116.0,
+   "cause": "dependent coded age 0: TAXSIM non-qualifying, emulator maps to 10",
+   "status": "dan_question",
+   "links": [
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
+    }
+   ]
+  },
+  {
+   "side": "state",
+   "gap": 423.2,
+   "cause": "dep_age0_convention: a dependent with age 0 (depx > nonzero ages). taxsim.for counts a dependent for CTC/EIC/CDCC only if age > 0 (idtl=5 shows '#deps for...",
+   "status": "dan_question",
+   "links": [
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
+    }
+   ]
+  }
+ ],
+ "101581": [
+  {
+   "side": "fed",
+   "gap": 1.1,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "101751": [
+  {
+   "side": "fed",
+   "gap": -1.98,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "101758": [
+  {
+   "side": "fed",
+   "gap": 2.63,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "102220": [
+  {
+   "side": "fed",
+   "gap": 1.31,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "102872": [
+  {
+   "side": "fed",
+   "gap": -11.96,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "102893": [
+  {
+   "side": "fed",
+   "gap": 3.84,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "104345": [
+  {
+   "side": "fed",
+   "gap": 3000.0,
+   "cause": "dependent coded age 0: TAXSIM non-qualifying, emulator maps to 10",
+   "status": "dan_question",
+   "links": [
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
+    }
+   ]
+  }
+ ],
+ "104738": [
+  {
+   "side": "fed",
+   "gap": -1.01,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "105500": [
+  {
+   "side": "fed",
+   "gap": -19150.68,
+   "cause": "TAXSIM law87/law24 netted the whole S-corp loss against NII, including the part 26 USC 461(l)(1)(B) disallows; 1411(c)(1)(B) allows only 'the deductions...",
+   "status": "fixed",
+   "links": [
+    {
+     "label": "taxsim PR #22",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/22"
+    }
+   ]
+  }
+ ],
+ "105641": [
+  {
+   "side": "state",
+   "gap": 1.0,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "105672": [
+  {
+   "side": "fed",
+   "gap": 3.15,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "106189": [
+  {
+   "side": "state",
+   "gap": 3875.32,
+   "cause": "TAXSIM CA AMTI adds business income (catax21 Schedule P lines 17-18 sign), #1521 follow-up",
+   "status": "fixed",
+   "links": [
+    {
+     "label": "taxsim PR #12",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/12"
+    },
+    {
+     "label": "policyengine-taxsim #1521",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/1521"
+    }
+   ]
+  }
+ ],
+ "106305": [
+  {
+   "side": "fed",
+   "gap": 2.13,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  },
+  {
+   "side": "state",
+   "gap": 1.46,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "106389": [
+  {
+   "side": "fed",
+   "gap": -2.48,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "106428": [
+  {
+   "side": "state",
+   "gap": 4.24,
+   "cause": "CalEITC schedule differs from the FTB 3514 table (#1328; Dan offered to update parameters from PE's)",
+   "status": "dan_question",
+   "links": [
+    {
+     "label": "policyengine-taxsim #1328",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/1328"
+    }
+   ]
+  }
+ ],
+ "106465": [
+  {
+   "side": "fed",
+   "gap": 2.2,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "106512": [
+  {
+   "side": "fed",
+   "gap": 1.28,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "106513": [
+  {
+   "side": "fed",
+   "gap": 3.51,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "106662": [
+  {
+   "side": "state",
+   "gap": -1.52,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "106921": [
+  {
+   "side": "state",
+   "gap": 3423.07,
+   "cause": "TAXSIM CA AMTI adds business income (catax21 Schedule P lines 17-18 sign), #1521 follow-up; residual -32.27 = 9.3% x $347 CA AGI difference (v32), below the...",
+   "status": "fixed",
+   "links": [
+    {
+     "label": "taxsim PR #12",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/12"
+    },
+    {
+     "label": "policyengine-taxsim #1521",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/1521"
+    }
+   ]
+  }
+ ],
+ "107089": [
+  {
+   "side": "state",
+   "gap": 20943.17,
+   "cause": "TAXSIM CA AMTI adds business income (catax21 Schedule P lines 17-18 sign), #1521 follow-up",
+   "status": "fixed",
+   "links": [
+    {
+     "label": "taxsim PR #12",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/12"
+    },
+    {
+     "label": "policyengine-taxsim #1521",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/1521"
+    }
+   ]
+  }
+ ],
+ "107775": [
+  {
+   "side": "fed",
+   "gap": -53342.99,
+   "cause": "TAXSIM law87/law24 netted the whole S-corp loss against NII, including the part 26 USC 461(l)(1)(B) disallows; 1411(c)(1)(B) allows only 'the deductions...",
+   "status": "fixed",
+   "links": [
+    {
+     "label": "taxsim PR #22",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/22"
+    }
+   ]
+  }
+ ],
+ "107873": [
+  {
+   "side": "state",
+   "gap": 32433.29,
+   "cause": "TAXSIM CA AMTI adds business income (catax21 Schedule P lines 17-18 sign), #1521 follow-up",
+   "status": "fixed",
+   "links": [
+    {
+     "label": "taxsim PR #12",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/12"
+    },
+    {
+     "label": "policyengine-taxsim #1521",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/1521"
+    }
+   ]
+  }
+ ],
+ "108415": [
+  {
+   "side": "fed",
+   "gap": 1.82,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "108487": [
+  {
+   "side": "state",
+   "gap": 50929.08,
+   "cause": "TAXSIM CA AMTI adds business income (catax21 Schedule P lines 17-18 sign), #1521 follow-up",
+   "status": "fixed",
+   "links": [
+    {
+     "label": "taxsim PR #12",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/12"
+    },
+    {
+     "label": "policyengine-taxsim #1521",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/1521"
+    }
+   ]
+  }
+ ],
+ "108612": [
+  {
+   "side": "state",
+   "gap": 16538.57,
+   "cause": "TAXSIM CA AMTI adds business income (catax21 Schedule P lines 17-18 sign), #1521 follow-up",
+   "status": "fixed",
+   "links": [
+    {
+     "label": "taxsim PR #12",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/12"
+    },
+    {
+     "label": "policyengine-taxsim #1521",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/1521"
+    }
+   ]
+  }
+ ],
+ "108916": [
+  {
+   "side": "state",
+   "gap": 2952.07,
+   "cause": "TAXSIM CA AMTI adds business income (catax21 Schedule P lines 17-18 sign), #1521 follow-up",
+   "status": "fixed",
+   "links": [
+    {
+     "label": "taxsim PR #12",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/12"
+    },
+    {
+     "label": "policyengine-taxsim #1521",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/1521"
+    }
+   ]
+  }
+ ],
+ "109092": [
+  {
+   "side": "state",
+   "gap": 285.53,
+   "cause": "TAXSIM CA AMTI adds business income (catax21 Schedule P lines 17-18 sign), #1521 follow-up",
+   "status": "fixed",
+   "links": [
+    {
+     "label": "taxsim PR #12",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/12"
+    },
+    {
+     "label": "policyengine-taxsim #1521",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/1521"
+    }
+   ]
+  }
+ ],
+ "109282": [
+  {
+   "side": "fed",
+   "gap": -52.69,
+   "cause": "TAXSIM ignores spouse SE loss in CDCC earned income (2021 i2441 p.5)",
+   "status": "fixed",
+   "links": [
+    {
+     "label": "taxsim PR #82",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/82"
+    }
+   ]
+  }
+ ],
+ "109290": [
+  {
+   "side": "fed",
+   "gap": 2500.0,
+   "cause": "dependent coded age 0: TAXSIM non-qualifying, emulator maps to 10",
+   "status": "dan_question",
+   "links": [
+    {
+     "label": "policyengine-taxsim#1539: code infants as 1; age 0 = no qualifying child",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/pull/1539"
+    }
+   ]
+  }
+ ],
+ "109533": [
+  {
+   "side": "state",
+   "gap": 1127.8,
+   "cause": "TAXSIM CA AMTI adds business income (catax21 Schedule P lines 17-18 sign), #1521 follow-up",
+   "status": "fixed",
+   "links": [
+    {
+     "label": "taxsim PR #12",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/12"
+    },
+    {
+     "label": "policyengine-taxsim #1521",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/1521"
+    }
+   ]
+  }
+ ],
+ "109535": [
+  {
+   "side": "fed",
+   "gap": -2.72,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "109746": [
+  {
+   "side": "state",
+   "gap": 7167.91,
+   "cause": "TAXSIM CA AMTI adds business income (catax21 Schedule P lines 17-18 sign), #1521 follow-up",
+   "status": "fixed",
+   "links": [
+    {
+     "label": "taxsim PR #12",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/12"
+    },
+    {
+     "label": "policyengine-taxsim #1521",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/1521"
+    }
+   ]
+  }
+ ],
+ "109807": [
+  {
+   "side": "state",
+   "gap": 194.35,
+   "cause": "TAXSIM CalEITC 0 when federal AGI negative (#1307)",
+   "status": "fixed",
+   "links": [
+    {
+     "label": "taxsim PR #12",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/12"
+    },
+    {
+     "label": "policyengine-taxsim #1307",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/1307"
+    },
+    {
+     "label": "policyengine-taxsim #1328",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/1328"
+    }
+   ]
+  }
+ ],
+ "110155": [
+  {
+   "side": "state",
+   "gap": 27939.92,
+   "cause": "TAXSIM CA AMTI adds business income (catax21 Schedule P lines 17-18 sign), #1521 follow-up",
+   "status": "fixed",
+   "links": [
+    {
+     "label": "taxsim PR #12",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/12"
+    },
+    {
+     "label": "policyengine-taxsim #1521",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/1521"
+    }
+   ]
+  }
+ ],
+ "110350": [
+  {
+   "side": "state",
+   "gap": 6456.75,
+   "cause": "TAXSIM CA AMTI adds business income (catax21 Schedule P lines 17-18 sign), #1521 follow-up",
+   "status": "fixed",
+   "links": [
+    {
+     "label": "taxsim PR #12",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/12"
+    },
+    {
+     "label": "policyengine-taxsim #1521",
+     "url": "https://github.com/PolicyEngine/policyengine-taxsim/issues/1521"
+    }
+   ]
+  }
+ ],
+ "110981": [
+  {
+   "side": "fed",
+   "gap": 2.86,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "110982": [
+  {
+   "side": "fed",
+   "gap": 2.84,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "111232": [
+  {
+   "side": "fed",
+   "gap": -1.55,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "111323": [
+  {
+   "side": "fed",
+   "gap": 1.09,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ],
+ "111718": [
+  {
+   "side": "state",
+   "gap": 181.55,
+   "cause": "salt_convention: state income tax in PE HI itemized deductions, not in TAXSIM (opt1=30 mode)",
+   "status": "explained",
+   "links": []
+  }
+ ],
+ "111872": [
+  {
+   "side": "state",
+   "gap": 870.43,
+   "cause": "salt_convention: state income tax in PE HI itemized deductions, not in TAXSIM (opt1=30 mode)",
+   "status": "explained",
+   "links": []
+  }
+ ],
+ "111881": [
+  {
+   "side": "state",
+   "gap": 449.88,
+   "cause": "salt_convention: state income tax in PE HI itemized deductions, not in TAXSIM (opt1=30 mode)",
+   "status": "explained",
+   "links": []
+  }
+ ],
+ "111885": [
+  {
+   "side": "state",
+   "gap": -150.0,
+   "cause": "TAXSIM HI 2018-22 EITC limit ignores renters/child care refundable credits",
+   "status": "fixed",
+   "links": [
+    {
+     "label": "taxsim PR #13",
+     "url": "https://github.com/PolicyEngine/taxsim/pull/13"
+    }
+   ]
+  }
+ ],
+ "112378": [
+  {
+   "side": "fed",
+   "gap": 2.49,
+   "cause": "PolicyEngine float32 arithmetic; a float64 rerun of PE closes the gap to under $1.",
+   "status": "rounding",
+   "links": [
+    {
+     "label": "policyengine-core #467",
+     "url": "https://github.com/PolicyEngine/policyengine-core/issues/467"
+    }
+   ]
+  }
+ ]
+}
