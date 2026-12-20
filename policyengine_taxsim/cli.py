@@ -1,4 +1,5 @@
 import logging
+import numbers
 
 import click
 import pandas as pd
@@ -120,15 +121,75 @@ def _stitched_source_rows(runner, results_df):
     return rows
 
 
+def _id_key(value):
+    """Return a hashable exact lookup key for a taxsimid, or None if missing."""
+    if pd.isna(value):
+        return None
+    if isinstance(value, bool):
+        return (bool, value)
+    if isinstance(value, numbers.Integral):
+        return ("num", int(value))
+    if isinstance(value, numbers.Real):
+        return ("num", float(value))
+    return (type(value), value)
+
+
+def _pair_input_and_result_rows(input_df: pd.DataFrame, results_df: pd.DataFrame):
+    """Pair input rows with matching result rows, preserving exact taxsimid values.
+
+    Uses positional pairing when both frames have equal length and either lack
+    ``taxsimid``, have duplicate IDs (panels / expanded ``state=-1``), or are
+    already in matching ID order. Otherwise matches by exact ``taxsimid`` so
+    direct callers passing reordered or extra-row result frames still align.
+    """
+    in_records = list(_frame_records(input_df))
+    res_records = list(_frame_records(results_df))
+
+    if "taxsimid" not in input_df.columns or "taxsimid" not in results_df.columns:
+        return [
+            (in_row, pos, res_row)
+            for pos, (in_row, res_row) in enumerate(
+                zip(in_records, res_records, strict=True)
+            )
+        ]
+
+    in_keys = [_id_key(row["taxsimid"]) for row in in_records]
+    res_keys = [_id_key(row["taxsimid"]) for row in res_records]
+    in_nonnull = [k for k in in_keys if k is not None]
+    res_nonnull = [k for k in res_keys if k is not None]
+    has_dups = len(in_nonnull) != len(set(in_nonnull)) or len(res_nonnull) != len(
+        set(res_nonnull)
+    )
+    if len(in_records) == len(res_records) and (has_dups or in_keys == res_keys):
+        return [
+            (in_row, pos, res_row)
+            for pos, (in_row, res_row) in enumerate(
+                zip(in_records, res_records, strict=True)
+            )
+        ]
+
+    by_id = {}
+    for pos, (key, res_row) in enumerate(zip(res_keys, res_records, strict=True)):
+        if key is not None:
+            by_id[key] = (pos, res_row)
+
+    paired = []
+    for key, in_row in zip(in_keys, in_records, strict=True):
+        if key is not None and key in by_id:
+            res_pos, res_row = by_id[key]
+            paired.append((in_row, res_pos, res_row))
+    return paired
+
+
 def _generate_yaml_files(
     input_df: pd.DataFrame, results_df: pd.DataFrame, scorp_treatment=None
 ) -> int:
-    """Generate YAML tests for positionally aligned input and result rows."""
+    """Generate YAML tests for matched input and result rows."""
     from policyengine_taxsim.core.scorp import classify_scorp
 
     filenames = set()
-    rows = zip(_frame_records(input_df), _frame_records(results_df), strict=True)
-    for position, (taxsim_data, result_row) in enumerate(rows, start=1):
+    rows = _pair_input_and_result_rows(input_df, results_df)
+    for position, (taxsim_data, _, result_row) in enumerate(rows, start=1):
         try:
             year = int(float(taxsim_data["year"]))
             state = get_calculation_state_code(taxsim_data["state"])
@@ -173,18 +234,22 @@ def _emit_results(input_df, results_df, out_stream):
     except ImportError:
         from policyengine_taxsim.core.text_formatter import format_row
 
-    if "idtl" not in input_df:
+    if "idtl" not in input_df or not input_df["idtl"].eq(5).any():
         results_df.to_csv(out_stream, index=False)
         return
 
-    labelled = input_df["idtl"].eq(5).to_numpy(dtype=bool, na_value=False)
-    labelled_inputs = _frame_records(input_df.iloc[labelled])
-    labelled_results = _frame_records(results_df.iloc[labelled])
-    for in_row, result_row in zip(labelled_inputs, labelled_results, strict=True):
-        out_stream.write(format_row(in_row, result_row) + "\n")
+    csv_positions = []
+    for in_row, res_pos, result_row in _pair_input_and_result_rows(
+        input_df, results_df
+    ):
+        idtl_val = in_row.get("idtl", 0)
+        if not pd.isna(idtl_val) and int(float(idtl_val)) == 5:
+            out_stream.write(format_row(in_row, result_row) + "\n")
+        else:
+            csv_positions.append(res_pos)
 
-    if not labelled.all():
-        results_df.iloc[~labelled].to_csv(out_stream, index=False)
+    if csv_positions:
+        results_df.iloc[csv_positions].to_csv(out_stream, index=False)
 
 
 @click.group(invoke_without_command=True)
