@@ -44,7 +44,7 @@ def test_mismatch_and_exports_keep_the_household_id(tmp_path, with_missing):
     assert mismatches.federal_difference.tolist() == [25.5]
 
 
-def test_missing_state_is_unassigned_in_reports():
+def test_missing_state_is_reconciled_in_reports():
     taxsim = pd.DataFrame(
         {
             "taxsimid": pd.array([2, None], dtype="Int64"),
@@ -56,9 +56,12 @@ def test_missing_state_is_unassigned_in_reports():
     pe = pd.DataFrame({"taxsimid": [2], "state": 1, "fiitax": 0.0, "siitax": 0.0})
     results = TaxComparator(taxsim, pe).compare()
     assert len(results.federal_mismatches) == 1
+    assert results.federal_mismatches[0].state is None
     stats = ComparisonStatistics(results, pe)
     (state,) = stats.state_breakdown().values()
-    assert state["federal_mismatches"] == 0
+    # The mismatch's own state is absent, so state_breakdown attributes it via
+    # the household's unique ID in input_data (state 1) to reconcile totals.
+    assert state["federal_mismatches"] == 1
     assert "State-by-State Breakdown" in stats.detailed_report()
 
 
