@@ -6,6 +6,7 @@ output from `generate_text_description_output` so the cli stdin/stdout
 flow can emit idtl=5 output without falling back to per-row Simulation.
 """
 
+import re
 from numbers import Integral
 from typing import Mapping
 
@@ -24,6 +25,18 @@ _LABEL_WIDTH = 45
 _VALUE_WIDTH = 15
 _SECOND_VALUE_WIDTH = 12
 _GROUP_MARGIN = _LEFT_MARGIN
+_INTEGER_TEXT = re.compile(r"^[+-]?\d+$")
+
+
+def _exact_integer_id(value):
+    """Return an exact decimal string for integral or integer-text record IDs."""
+    if isinstance(value, Integral) and not isinstance(value, bool):
+        return str(int(value))
+    if isinstance(value, str):
+        stripped = value.strip()
+        if _INTEGER_TEXT.fullmatch(stripped):
+            return str(int(stripped))
+    return None
 
 
 def _format_value(value):
@@ -55,6 +68,11 @@ def _input_data_section(input_row: Mapping, state_label: str) -> list:
         value = input_row[field]
         name = config["name"]
         pair = config.get("pair")
+        if field == "taxsimid":
+            exact_id = _exact_integer_id(value)
+            if exact_id is not None:
+                lines.append(_format_label_line(name, f"{exact_id}.00"))
+                continue
         if pair and pair in input_row:
             pair_value = input_row[pair]
             line = (
@@ -68,9 +86,6 @@ def _input_data_section(input_row: Mapping, state_label: str) -> list:
                 f"{' ' * indent}{name:<{_LABEL_WIDTH}}"
                 f"{float(value):>{_VALUE_WIDTH}.2f} {state_label}"
             )
-        elif field == "taxsimid" and isinstance(value, Integral):
-            # Float formatting rounds integer IDs above 2**53.
-            lines.append(_format_label_line(name, f"{value:d}.00"))
         else:
             try:
                 fv = float(value)
@@ -120,8 +135,9 @@ def _grouped_output_sections(result_row: Mapping, year: int, state: int) -> list
         for desc, var_name, _info in variables:
             if var_name == "taxsimid":
                 value = result_row.get("taxsimid", 0)
-                if isinstance(value, Integral):
-                    value = f"{value:d}.0"
+                exact_id = _exact_integer_id(value)
+                if exact_id is not None:
+                    value = f"{exact_id}.0"
             elif var_name == "year":
                 value = year
             elif var_name == "state":
