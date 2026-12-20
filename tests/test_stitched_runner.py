@@ -371,3 +371,61 @@ def test_backend_row_count_error_names_backend_and_counts(year, backend, runner_
             BackendRowCountError, match=f"{backend} returned 1 rows for 2 inputs"
         ):
             StitchedRunner(records).run(show_progress=False)
+
+
+@pytest.mark.parametrize("use_remote", [False, True])
+def test_surrogate_ids_preserve_exact_integer_wages_in_outgoing_payload(use_remote):
+    from io import StringIO
+
+    from policyengine_taxsim.runners.remote_taxsim_runner import RemoteTaxsimRunner
+    from policyengine_taxsim.runners.taxsim_runner import TaxsimRunner
+
+    records = pd.DataFrame(
+        {
+            "taxsimid": ["7"],
+            "year": [2019],
+            "state": [5],
+            "mstat": [1],
+            "page": [40],
+            "depx": [0],
+            "pwages": [9007199254740993],
+            "intrec": [0.25],
+            "idtl": [2],
+        }
+    )
+    captured = {}
+
+    if use_remote:
+
+        class FakeRemote(RemoteTaxsimRunner):
+            def run(self, show_progress=True, on_progress=None):
+                captured["csv"] = self._format_input(self.input_df)
+                return _make_result([(1, 2019)])
+
+        patch_target = (
+            "policyengine_taxsim.runners.remote_taxsim_runner.RemoteTaxsimRunner"
+        )
+        fake_cls = FakeRemote
+    else:
+
+        class FakeLocal(TaxsimRunner):
+            def __init__(self, input_df, *args, **kwargs):
+                self.input_df = input_df.copy()
+
+            def run(self, show_progress=True):
+                formatted = self._format_input_for_taxsim(self.input_df)
+                captured["csv"] = formatted.to_csv(index=False)
+                return _make_result([(1, 2019)])
+
+        patch_target = "policyengine_taxsim.runners.taxsim_runner.TaxsimRunner"
+        fake_cls = FakeLocal
+
+    with patch(patch_target, fake_cls):
+        output = StitchedRunner(records, use_remote_taxsim=use_remote).run(
+            show_progress=False
+        )
+
+    outgoing = pd.read_csv(StringIO(captured["csv"]), dtype=str)
+    assert outgoing["taxsimid"].iloc[0] == "1"
+    assert outgoing["pwages"].iloc[0] == "9007199254740993"
+    assert output["taxsimid"].tolist() == ["7"]

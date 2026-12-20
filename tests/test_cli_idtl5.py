@@ -82,7 +82,7 @@ def test_mixed_output_and_yaml_keep_exact_record_id():
 
     assert result.exit_code == 0, result.output
     labelled, csv = result.stdout.split("taxsimid,year,state,", 1)
-    assert re.findall(r"Record ID\s+(\d+)\.\d+", labelled) == [
+    assert re.findall(r"Record ID:?\s+(\d+)\.\d+", labelled) == [
         "9007199254740993",
         "9007199254740993",
     ]
@@ -137,3 +137,56 @@ def test_taxsim_help_describes_parsed_results():
         "The standalone taxsim command writes parsed binary results "
         "without stitched normalization."
     ) in " ".join(result.output.split())
+
+
+def test_idtl5_preserves_string_integer_id_above_uint64():
+    huge_id = "18446744073709551617"
+    records = (
+        "taxsimid,year,state,mstat,page,depx,pwages,idtl\n"
+        f"{huge_id},2023,22,1,40,0,50000,5\n"
+    )
+    output = pd.DataFrame(
+        {
+            "taxsimid": [huge_id],
+            "year": [2023],
+            "state": [22],
+            "fiitax": [4200.0],
+        }
+    )
+    with patch("policyengine_taxsim.runners.stitched_runner.PolicyEngineRunner") as pe:
+        pe.return_value.run.return_value = output
+        result = CliRunner().invoke(cli, input=records)
+
+    assert result.exit_code == 0, result.output
+    assert re.findall(r"Record ID:?\s+(\d+)\.\d+", result.stdout) == [huge_id, huge_id]
+    assert f"{huge_id}.00" in result.stdout
+    assert f"{huge_id}.0" in result.stdout
+
+
+def test_stdin_logs_with_infinite_id_keeps_csv_stdout_clean():
+    records = (
+        "taxsimid,year,state,mstat,page,depx,pwages,idtl\ninf,2023,22,1,45,0,50000,2\n"
+    )
+    output = pd.DataFrame(
+        {
+            "taxsimid": [float("inf")],
+            "year": [2023],
+            "state": [22],
+            "fiitax": [4200.0],
+        }
+    )
+    with (
+        patch("policyengine_taxsim.runners.stitched_runner.PolicyEngineRunner") as pe,
+        patch("policyengine_taxsim.cli.generate_pe_tests_yaml") as yaml,
+    ):
+        pe.return_value.run.return_value = output
+        result = CliRunner().invoke(cli, ["--logs"], input=records)
+
+    assert result.exit_code == 0, result.output
+    assert "Warning:" not in result.stdout
+    parsed = pd.read_csv(io.StringIO(result.stdout))
+    assert len(parsed) == 1
+    assert parsed["year"].iloc[0] == 2023
+    assert "Warning: Could not generate YAML for record 1:" in result.stderr
+    assert "Generated 0 YAML test files" in result.stderr
+    yaml.assert_not_called()

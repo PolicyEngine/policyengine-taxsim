@@ -431,16 +431,24 @@ def test_stitched_runner_normalizes_taxsim_amounts_and_rates_and_numbers_rows():
     assert pd.api.types.is_integer_dtype(result["cd2026110817"].dtype)
 
 
-def test_stitched_runner_preserves_a_wide_parsed_taxsim_amount(tmp_path):
+@pytest.mark.parametrize("use_remote", [False, True])
+def test_stitched_runner_preserves_a_wide_parsed_taxsim_amount(tmp_path, use_remote):
     raw_output = tmp_path / "taxsim.csv"
     raw_output.write_text(
         "taxsimid,year,state,fiitax\n1.,2019,6,100000000000000032.00\n"
     )
     parsed = TaxsimRunner.__new__(TaxsimRunner)._parse_taxsim_output(raw_output)
+    patch_target = (
+        "policyengine_taxsim.runners.remote_taxsim_runner.RemoteTaxsimRunner"
+        if use_remote
+        else "policyengine_taxsim.runners.taxsim_runner.TaxsimRunner"
+    )
 
-    with patch("policyengine_taxsim.runners.taxsim_runner.TaxsimRunner") as taxsim:
-        taxsim.return_value.run.return_value = parsed
-        result = StitchedRunner(pd.DataFrame({"year": [2019]})).run(show_progress=False)
+    with patch(patch_target) as taxsim:
+        taxsim.return_value.run.return_value = parsed.copy()
+        result = StitchedRunner(
+            pd.DataFrame({"year": [2019]}), use_remote_taxsim=use_remote
+        ).run(show_progress=False)
 
     assert result["fiitax"].dtype == np.float64
     assert format(result["fiitax"].iloc[0], ".2f") == "100000000000000032.00"
