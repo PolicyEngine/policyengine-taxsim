@@ -1,3 +1,31 @@
+## [3.6.0] - 2026-12-20
+
+### Added
+
+- Support TAXSIM `mstat` 8 (dependent taxpayer). The filer is flagged with PolicyEngine `claimed_as_dependent_on_another_return`, which limits the standard deduction to the dependent amount, and is denied the EITC (IRC § 32(c)(1)(A)(ii)(III)) and the 2021 recovery rebate (IRC § 6428B(c)(2)). Previously mstat 8 was treated as single.
+
+### Fixed
+
+- Emit `PolicyEngineRunner` output columns in the same relative order whatever the batch contains. A batch that mixed `idtl` levels across tax years put `frate`, `srate` and the full-detail columns in a different order depending on which year carried which level. Batches whose years all ask for the same columns keep the layout they had.
+- Reject repeated comparison IDs with a clear error, count missing tax columns as mismatches, apply income-scaled tolerances symmetrically, preserve cents in rebate-adjusted state taxes, and reconcile state totals across numeric, string, and missing state codes.
+- Align single-record and batch TAXSIM-32/35 dependent count conversion: infer ages on rows with a non-missing `dep13`/`dep17`/`dep18` count (or positive `dep6`) and no positive `age1`..`age11`, enforce cumulative lower bounds (`dep6 <= dep13 <= dep17 <= dep18`), ignore blank/whitespace-only count cells, and default missing or zero `age1`..`age11` slots to 10.
+- Disable `rental_income_would_be_qualified` in `generate_household` when `otherprop` is nonzero, matching `PolicyEngineRunner` and TAXSIM so passive `otherprop` income does not receive a section 199A QBI deduction (#1578).
+- Stop the performance tests from failing on slow CI runners. The extract-phase test now counts the `calculate` calls made for 51 and 204 records, in standard and in full output, and requires the same number, instead of timing the phase against a 60-second limit. The wall-clock benchmarks marked `slow` are skipped unless a `-m` expression is given (`pytest -m slow` runs them).
+- Preserve each record's values when formatting local TAXSIM input with duplicate DataFrame indices, mixed dependent formats, or missing dependent fields.
+- Align detailed CSV output names and full-text report labels with the bundled Linux TAXSIM build.
+- Fix `policyengine-taxsim taxsim --taxsim-path`, which passed a string to a runner
+  that expected a `Path`. The runner now makes explicit paths absolute at
+  construction, accepts bare executable names in the current directory, and
+  preserves permissions on caller-supplied executables.
+  Automatic discovery prefers the installed or checkout bundle over
+  `resources/taxsimtest/` in the working directory. POSIX scripts passed as strings
+  or `Path` objects now run directly and need a shebang. Windows batch wrappers
+  use the Windows system copy of `cmd.exe` even if `SystemRoot` is missing or
+  relative. Execution errors name the selected path and include the exit code or
+  signal and stderr when available. POSIX execute checks use effective credentials
+  where supported.
+
+
 ## [3.5.0] - 2026-12-20
 
 ### Added

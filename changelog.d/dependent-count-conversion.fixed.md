@@ -1,1 +1,0 @@
-Align single-record and batch TAXSIM-32/35 dependent count conversion: infer ages on rows with a non-missing `dep13`/`dep17`/`dep18` count (or positive `dep6`) and no positive `age1`..`age11`, enforce cumulative lower bounds (`dep6 <= dep13 <= dep17 <= dep18`), ignore blank/whitespace-only count cells, and default missing or zero `age1`..`age11` slots to 10.

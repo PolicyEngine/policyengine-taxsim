@@ -1,1 +1,0 @@
-Disable `rental_income_would_be_qualified` in `generate_household` when `otherprop` is nonzero, matching `PolicyEngineRunner` and TAXSIM so passive `otherprop` income does not receive a section 199A QBI deduction (#1578).

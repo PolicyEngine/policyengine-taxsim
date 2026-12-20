@@ -1,1 +1,0 @@
-Reject repeated comparison IDs with a clear error, count missing tax columns as mismatches, apply income-scaled tolerances symmetrically, preserve cents in rebate-adjusted state taxes, and reconcile state totals across numeric, string, and missing state codes.
