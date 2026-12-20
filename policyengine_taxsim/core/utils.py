@@ -291,11 +291,12 @@ def convert_taxsim32_dependents(taxsim_vars):
     # This ensures we only convert when TAXSIM32 format is actually being used
     dep6 = _dep6_count(taxsim_vars)
     if has_taxsim32_fields and not has_individual_age_fields:
-        # dep6 is a narrower count, so it sets a lower bound on the wider
-        # ones (as in TAXSIM's numlt). With dep6 absent or 0 this is a no-op.
+        # Each narrower count is a lower bound on the wider cumulative counts
+        # (as in TAXSIM's numlt), so an absent or missing wider count cannot
+        # turn known younger dependents into older ones or drop them.
         dep13 = max(int(taxsim_vars.get("dep13", 0) or 0), dep6)
-        dep17 = max(int(taxsim_vars.get("dep17", 0) or 0), dep6)
-        dep18 = max(int(taxsim_vars.get("dep18", 0) or 0), dep6)
+        dep17 = max(int(taxsim_vars.get("dep17", 0) or 0), dep13)
+        dep18 = max(int(taxsim_vars.get("dep18", 0) or 0), dep17)
         depx = int(taxsim_vars.get("depx", 0) or 0)
 
         # Calculate the number of dependents in each age bracket

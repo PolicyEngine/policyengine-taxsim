@@ -138,6 +138,93 @@ def test_input_preserves_float_codes_and_sparse_options(input_rows):
     ] == [(47, 30, 1), (47, 0, 0)]
 
 
+def test_sparse_cumulative_counts_preserve_known_dependents(input_rows):
+    frame = pd.DataFrame(
+        [
+            _record(1, depx=3, dep13=2, dep17=float("nan"), dep18=2),
+            _record(2, depx=float("nan"), dep13=1),
+            _record(3, depx=float("nan"), dep13=1, dep17=1, dep18=1),
+        ]
+    )
+
+    rows = input_rows(frame)
+
+    assert [
+        (
+            float(row["depx"]),
+            float(row["age1"]),
+            float(row["age2"]),
+            float(row["age3"]),
+        )
+        for row in rows
+    ] == [
+        (3, 10, 10, 21),
+        (1, 10, 0, 0),
+        (1, 10, 0, 0),
+    ]
+
+
+def test_duplicate_state_resolves_statefip_using_last_occurrence(input_rows):
+    frame = pd.DataFrame(
+        [[1, 2021, 47, 0, 51, 1, 40, 20_000, 2]],
+        columns=[
+            "taxsimid",
+            "year",
+            "state",
+            "state",
+            "statefip",
+            "mstat",
+            "page",
+            "pwages",
+            "idtl",
+        ],
+    )
+
+    (row,) = input_rows(frame)
+
+    assert float(row["state"]) == 47
+
+
+def test_missing_last_duplicate_age_falls_back_to_dependent_counts(input_rows):
+    frame = pd.DataFrame(
+        [[1, 2021, 0, 1, 40, 1, 0, 0, 0, 5, float("nan"), 20_000, 2]],
+        columns=[
+            "taxsimid",
+            "year",
+            "state",
+            "mstat",
+            "page",
+            "depx",
+            "dep13",
+            "dep17",
+            "dep18",
+            "age1",
+            "age1",
+            "pwages",
+            "idtl",
+        ],
+    )
+
+    (row,) = input_rows(frame)
+
+    assert (float(row["depx"]), float(row["age1"])) == (1, 21)
+
+
+def test_issue_1537_preserves_int64_id_and_sparse_wages(input_rows):
+    max_id = pd.DataFrame(
+        [_record(9223372036854775807, year=2019, state=5, pwages=50000.25)]
+    )
+    (max_row,) = input_rows(max_id)
+    assert max_row["taxsimid"] == "9223372036854775807"
+    assert max_row["pwages"] == "50000.25"
+
+    sparse = pd.DataFrame([_record(1, year=2019, state=5, pwages=50000.25)])
+    sparse["pwages"] = sparse["pwages"].astype(pd.SparseDtype("float64", 0))
+    (sparse_row,) = input_rows(sparse)
+    assert sparse_row["taxsimid"] == "1"
+    assert sparse_row["pwages"] == "50000.25"
+
+
 def test_bundled_taxsim_keeps_each_rows_values():
     root = Path(__file__).resolve().parents[1]
     binary = "resources/taxsimtest/taxsimtest-linux.exe"
