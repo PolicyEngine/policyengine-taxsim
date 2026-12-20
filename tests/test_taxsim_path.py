@@ -284,7 +284,7 @@ def test_cli_rejects_invalid_taxsim_path(kind, diagnostic, tmp_path):
     )
 
     assert result.exit_code == 1
-    assert f"Error: {diagnostic}: {binary}\n" in result.stderr
+    assert f"Error: {diagnostic}: {binary}\n" in result.output
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="requires POSIX direct execution")
@@ -460,3 +460,56 @@ def test_runner_names_wrapper_when_windows_directory_lookup_fails(
 
     assert str(wrapper) in str(exc.value)
     assert isinstance(exc.value.__cause__, OSError)
+
+
+def test_empty_string_taxsim_path_uses_discovery(default_results):
+    runner = TaxsimRunner(RECORDS, taxsim_path="")
+    assert runner.taxsim_path.is_file()
+    result = _by_id(runner.run(show_progress=False))
+    pd.testing.assert_frame_equal(
+        result[OUTPUTS], default_results[OUTPUTS], check_exact=True
+    )
+
+
+@requires_posix_modes
+@pytest.mark.parametrize("slot_kind", ["directory", "external-symlink"])
+def test_discovery_skips_invalid_checkout_slot(slot_kind, tmp_path, monkeypatch):
+    checkout = tmp_path / "checkout"
+    module = checkout / "policyengine_taxsim" / "runners" / "taxsim_runner.py"
+    module.parent.mkdir(parents=True)
+    monkeypatch.setattr(taxsim_runner, "__file__", str(module))
+    checkout_slot = checkout / "resources" / "taxsimtest" / EXE_NAME
+    checkout_slot.parent.mkdir(parents=True)
+
+    external = tmp_path / "external_secret"
+    if slot_kind == "directory":
+        checkout_slot.mkdir()
+    else:
+        _write_posix_taxsim(external, 0o600)
+        checkout_slot.symlink_to(external)
+
+    prefix = tmp_path / "prefix"
+    installed = prefix / "share" / "policyengine_taxsim" / "taxsimtest" / EXE_NAME
+    installed.parent.mkdir(parents=True)
+    _write_posix_taxsim(installed, 0o700)
+    monkeypatch.setattr(sys, "prefix", str(prefix))
+    monkeypatch.setattr(sys, "base_prefix", str(prefix))
+    monkeypatch.chdir(tmp_path)
+
+    runner = TaxsimRunner(RECORDS)
+    assert runner.taxsim_path == installed
+    if slot_kind == "external-symlink":
+        assert stat.S_IMODE(external.stat().st_mode) == 0o600
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="requires POSIX shell scripts")
+def test_runner_preserves_exit_diagnostic_on_non_utf8_stderr(tmp_path):
+    binary = tmp_path / "taxsim"
+    binary.write_text("#!/bin/sh\nprintf '\\377\\n' >&2\nexit 23\n", encoding="ascii")
+    binary.chmod(0o700)
+
+    with pytest.raises(TaxsimExecutionError, match="exit code 23") as exc:
+        TaxsimRunner(RECORDS, taxsim_path=binary).run(show_progress=False)
+
+    assert str(binary) in str(exc.value)
+    assert "\ufffd" in str(exc.value)

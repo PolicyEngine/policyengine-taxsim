@@ -128,7 +128,8 @@ class TaxsimRunner(BaseTaxRunner):
 
     def __init__(self, input_df: pd.DataFrame, taxsim_path: str | Path | None = None):
         super().__init__(input_df)
-        if taxsim_path is None:
+        auto_detected = taxsim_path is None or taxsim_path == ""
+        if auto_detected:
             self.taxsim_path = self._detect_taxsim_executable()
         else:
             # Anchor explicit paths to the working directory at construction.
@@ -138,7 +139,7 @@ class TaxsimRunner(BaseTaxRunner):
                 if os.name == "nt"
                 else Path(taxsim_path).absolute()
             )
-        self._validate_executable(repair_permissions=taxsim_path is None)
+        self._validate_executable(repair_permissions=auto_detected)
 
     def _detect_taxsim_executable(self) -> Path:
         """Detect correct TAXSIM executable based on OS"""
@@ -184,8 +185,20 @@ class TaxsimRunner(BaseTaxRunner):
             )
 
         for taxsim_path in search_paths:
-            if taxsim_path.exists():
+            try:
+                lstat_mode = taxsim_path.lstat().st_mode
+            except OSError:
+                continue
+            if stat.S_ISREG(lstat_mode):
                 return taxsim_path
+            if stat.S_ISLNK(lstat_mode):
+                try:
+                    resolved = taxsim_path.resolve(strict=True)
+                    bundle_dir = taxsim_path.parent.resolve(strict=True)
+                    if resolved.is_file() and resolved.is_relative_to(bundle_dir):
+                        return taxsim_path
+                except OSError:
+                    continue
 
         # If not found, return the first path (will fail in _validate_executable with clear error)
         return search_paths[0]
@@ -369,6 +382,7 @@ class TaxsimRunner(BaseTaxRunner):
                     stderr=subprocess.PIPE,
                     shell=False,
                     text=True,
+                    errors="replace",
                     env=env,
                     creationflags=creation_flags,
                 )
