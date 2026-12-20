@@ -1,3 +1,11 @@
+## [3.6.1] - 2026-12-20
+
+### Fixed
+
+- Align `idtl=0` rows' trailing build-stamp value under the stamp column when parsing mixed-`idtl` TAXSIM output starting with `idtl=2` (instead of shifting the stamp into `v10`, including builds that emit 11-field `idtl=3` rows or parameter-suffixed build stamps), and order multi-batch `RemoteTaxsimRunner` responses deterministically by the widest TAXSIM header so column positions do not depend on batch order (#1552, #1439).
+- PolicyEngineRunner and StitchedRunner return tax amounts and marginal rates as float64. PolicyEngine rounds amounts to cents and rates to four decimal places. StitchedRunner keeps the precision of parsed TAXSIM values for both local and hosted runs. The runners use integer identifiers when conversion preserves their values. PolicyEngineRunner accepts and returns missing, infinite, and out-of-int64-range record IDs. StitchedRunner restores exact input IDs, keeps every row from a TAXSIM all-state expansion, and reports which backend returned the wrong number of rows. The stdin command pairs labelled and CSV results with their input records even when IDs repeat, and prints large integer IDs (including string integers beyond uint64) exactly in both formats. YAML logs also pair by position, write distinct files for repeated IDs, emit warnings to stderr, and report the actual number of generated files. TAXSIM progress messages go to stderr so they stay out of stdin command results. The standalone taxsim command writes parsed binary results without stitched normalization.
+
+
 ## [3.6.0] - 2026-12-20
 
 ### Added
