@@ -597,7 +597,7 @@ def test_joint_filer_person_level_variables_do_not_crash(
 def test_co_joint_filer_sctc_with_person_level_credit():
     """CO sctc sums co_ctc (TaxUnit) + co_family_affordability_credit (Person).
     The Person-level credit is per-child and must be summed to tax-unit level.
-    sctc is only available in idtl=5 (text output)."""
+    Exercise the idtl=5 text output."""
     taxsim_input = {
         "year": 2024,
         "state": 6,  # CO
