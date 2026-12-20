@@ -1,3 +1,20 @@
+## [3.5.0] - 2026-12-20
+
+### Added
+
+- Add `--assume-w2-wages` to the stdin drop-in command (`policyengine-taxsim --assume-w2-wages < input.csv`), so it can match TAXSIM's QBI deduction without the W-2 wage limit. The default is unchanged.
+
+### Changed
+
+- The hash-seed ordering test runs its two PolicyEngine-US child processes one at a time, and a crashing child's stack and signal appear in the failure message.
+- Report Maine's 2025 affordability payment in srebate and include it in siitax, as the current TAXSIM executable does, instead of zeroing it.
+- Treat TAXSIM rent as excluding heat and utilities for Maine's property tax fairness credit, as taxsim #1474 decides for every state.
+
+### Fixed
+
+- Read the TAXSIM `dep6` input (number of dependents under 6). Dependents given as counts now get age 1 for the first `dep6` children instead of age 10, so the 2021 $3,600 child tax credit, the California Young Child Tax Credit and other under-6 credits match taxsimtest. Without `dep6`, or with `dep6=0`, the conversion is unchanged.
+
+
 ## [3.4.7] - 2026-12-17
 
 ### Fixed
