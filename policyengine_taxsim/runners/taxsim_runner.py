@@ -9,6 +9,7 @@ import stat
 import subprocess
 import tempfile
 import warnings
+from contextlib import contextmanager
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from threading import Lock
@@ -19,6 +20,277 @@ from ..core.utils import convert_taxsim32_dependents
 
 
 _CSV_FIELD_LIMIT_LOCK = Lock()
+
+
+@contextmanager
+def _csv_field_limit(min_size: int):
+    """Hold _CSV_FIELD_LIMIT_LOCK while raising csv.field_size_limit for a parse."""
+    with _CSV_FIELD_LIMIT_LOCK:
+        limit = csv.field_size_limit()
+        try:
+            csv.field_size_limit(max(limit, min_size))
+            yield
+        finally:
+            csv.field_size_limit(limit)
+
+
+_BASIC_OUTPUT_COLUMNS = (
+    "taxsimid",
+    "year",
+    "state",
+    "fiitax",
+    "siitax",
+    "fica",
+    "frate",
+    "srate",
+    "ficar",
+    "tfica",
+)
+
+
+def _normalize_header_col(column: str) -> str:
+    """Strip outer whitespace and a matching pair of double quotes."""
+    col = column.strip()
+    if len(col) >= 2 and col[0] == '"' and col[-1] == '"':
+        col = col[1:-1].strip()
+    return col
+
+
+def _build_stamp_date(column: str) -> str | None:
+    """Return the build date from a TAXSIM stamp header column, if any.
+
+    Recognizes older ``cdate-<date>`` headers and ``cdYYYYMMDDHH`` headers,
+    including trailing TAXSIM parameter suffixes appended by ``out.for``
+    (for example ``cd2026120313$params ratmul=1  `` or
+    ``cdate-2025Aug23&params saltlim=10000  ``).
+    """
+    col = _normalize_header_col(column)
+    cdate_match = re.match(r"cdate-([0-9A-Za-z._-]+)(?:$|[^0-9A-Za-z._-].*)", col)
+    if cdate_match:
+        return cdate_match.group(1)
+    cd_match = re.match(r"(cd\d{10})(?:$|[^\d].*)", col)
+    if cd_match:
+        return cd_match.group(1)
+    return None
+
+
+class _CsvRecordError(Exception):
+    """CSV syntax error carrying the exact 1-based line number where it occurred."""
+
+    def __init__(self, line_num: int, message: str):
+        super().__init__(message)
+        self.line_num = line_num
+        self.message = message
+
+
+def _parse_csv_record(
+    lines: list[str], start_idx: int
+) -> tuple[list[str], list[bool], int]:
+    """Parse one logical CSV record starting at ``lines[start_idx]``.
+
+    Returns ``(fields, quoted, next_idx)``, where ``quoted[i]`` records whether
+    field ``i`` was enclosed in double quotes. Handles multiline quoted fields
+    as well as horizontal whitespace (spaces or tabs) immediately outside
+    quoted fields at delimiter or line boundaries (for example
+    ``,\\t"cd2026120313$params a=1,b=2"``, ``,"cd2026120313"  ,``, or
+    ``  "3.",300``). Raises ``_CsvRecordError`` with the offending 1-based line
+    number on malformed quotes.
+    """
+    fields: list[str] = []
+    quoted: list[bool] = []
+    idx = start_idx
+    n = len(lines)
+    line = lines[idx]
+    pos = 0
+    length = len(line)
+    while length > 0 and line[length - 1] in "\r\n":
+        length -= 1
+
+    while True:
+        probe = pos
+        while probe < length and line[probe] in " \t":
+            probe += 1
+
+        if probe < length and line[probe] == '"':
+            pos = probe + 1
+            chars: list[str] = []
+            while True:
+                if pos >= len(line):
+                    idx += 1
+                    if idx >= n:
+                        raise _CsvRecordError(n, "unexpected end of data")
+                    line = lines[idx]
+                    pos = 0
+                    length = len(line)
+                    while length > 0 and line[length - 1] in "\r\n":
+                        length -= 1
+                ch = line[pos]
+                if ch == '"':
+                    if pos + 1 < len(line) and line[pos + 1] == '"':
+                        chars.append('"')
+                        pos += 2
+                    else:
+                        pos += 1
+                        break
+                else:
+                    chars.append(ch)
+                    pos += 1
+            fields.append("".join(chars))
+            quoted.append(True)
+            while pos < length and line[pos] in " \t":
+                pos += 1
+            if pos >= length:
+                return fields, quoted, idx + 1
+            if line[pos] == ",":
+                pos += 1
+                continue
+            raise _CsvRecordError(idx + 1, "',' expected after '\"'")
+        else:
+            start = pos
+            while pos < length and line[pos] != ",":
+                pos += 1
+            fields.append(line[start:pos])
+            quoted.append(False)
+            if pos >= length:
+                return fields, quoted, idx + 1
+            pos += 1
+
+
+def _trim_unquoted_trailing_blanks(
+    fields: list[str], quoted: list[bool], min_width: int
+) -> tuple[list[str], list[bool]]:
+    """Drop trailing empty fields (any quoting) or unquoted whitespace down to ``min_width``."""
+    end = len(fields)
+    while end > min_width and (
+        fields[end - 1] == "" or (not quoted[end - 1] and fields[end - 1].strip() == "")
+    ):
+        end -= 1
+    return fields[:end], quoted[:end]
+
+
+def _field_quoted_flags(raw: str, expected_len: int) -> list[bool]:
+    """Return per-field quotedness using csv.reader's exact quoting rule.
+
+    Unlike ``_parse_csv_record`` (which skips leading spaces before quotes for
+    padded remote headers), ``csv.reader(strict=True)`` treats a field as
+    quoted only when its first character is ``"`` immediately at the start of
+    the record or after a comma.
+    """
+    if '"' not in raw:
+        return [False] * expected_len
+    if raw.endswith("\r\n"):
+        text = raw[:-2]
+    elif raw.endswith(("\n", "\r")):
+        text = raw[:-1]
+    else:
+        text = raw
+    if not text:
+        return [False] * expected_len
+
+    fields: list[str] = []
+    quoted: list[bool] = []
+    pos = 0
+    length = len(text)
+    while True:
+        if pos < length and text[pos] == '"':
+            pos += 1
+            chars: list[str] = []
+            closed = False
+            while pos < length:
+                ch = text[pos]
+                if ch == '"':
+                    if pos + 1 < length and text[pos + 1] == '"':
+                        chars.append('"')
+                        pos += 2
+                    else:
+                        pos += 1
+                        closed = True
+                        break
+                else:
+                    chars.append(ch)
+                    pos += 1
+            if not closed:
+                return [True] * expected_len
+            fields.append("".join(chars))
+            quoted.append(True)
+            if pos == length:
+                break
+            if text[pos] == ",":
+                pos += 1
+                if pos == length:
+                    fields.append("")
+                    quoted.append(False)
+                    break
+                continue
+            return [True] * expected_len
+        comma = text.find(",", pos)
+        if comma == -1:
+            fields.append(text[pos:])
+            quoted.append(False)
+            break
+        fields.append(text[pos:comma])
+        quoted.append(False)
+        pos = comma + 1
+        if pos == length:
+            fields.append("")
+            quoted.append(False)
+            break
+
+    if len(fields) > expected_len:
+        fields, quoted = _trim_unquoted_trailing_blanks(fields, quoted, expected_len)
+    if len(fields) == expected_len:
+        return quoted
+    return [True] * expected_len
+
+
+def _stamp_column_index(header: list[str]) -> int | None:
+    """Return the stamp column index when header is a stamped extended header.
+
+    Ignores trailing empty header fields produced by a trailing comma.
+    """
+    end = len(header)
+    while end > 0 and header[end - 1].strip() == "":
+        end -= 1
+    basic_width = len(_BASIC_OUTPUT_COLUMNS)
+    if (
+        end > basic_width + 1
+        and tuple(_normalize_header_col(col) for col in header[:basic_width])
+        == _BASIC_OUTPUT_COLUMNS
+        and _build_stamp_date(header[end - 1]) is not None
+    ):
+        return end - 1
+    return None
+
+
+def _align_mixed_idtl_row(
+    header: list[str], fields: list[str], quoted: list[bool] | None = None
+) -> list[str]:
+    """Keep an idtl=0 row's trailing build-stamp value under the stamp column.
+
+    When a batch starts with a full-detail record (idtl=2), TAXSIM sizes the
+    CSV header to full width ending in its build stamp, while later basic
+    records (idtl=0, or builds that emit 11-field idtl=3 rows) write only the
+    10 basic values followed by the stamp value (11 fields total, possibly with
+    empty or unquoted whitespace trailing fields after a trailing comma).
+    Padding between fields 10 and 11 leaves the absent detail columns (v10..)
+    empty instead of shifting the stamp value into v10, while preserving
+    explicitly quoted whitespace fields.
+    """
+    stamp_index = _stamp_column_index(header)
+    if stamp_index is None:
+        return fields
+    basic_width = len(_BASIC_OUTPUT_COLUMNS)
+    flags = quoted if quoted is not None else [False] * len(fields)
+    trimmed, _ = _trim_unquoted_trailing_blanks(fields, flags, basic_width + 1)
+    if len(trimmed) == basic_width + 1:
+        trailing = [""] * (len(header) - stamp_index - 1)
+        return (
+            trimmed[:basic_width]
+            + [""] * (stamp_index - basic_width)
+            + [trimmed[-1]]
+            + trailing
+        )
+    return fields
 
 
 def _windows_directory(get_directory) -> Path:
@@ -390,25 +662,61 @@ class TaxsimRunner(BaseTaxRunner):
         lines = io.StringIO(text, newline="").readlines()
         # csv.field_size_limit is process-wide. Hold the lock through the
         # last read so another runner cannot restore the limit mid-record.
-        with _CSV_FIELD_LIMIT_LOCK:
-            limit = csv.field_size_limit()
-            try:
-                csv.field_size_limit(max(limit, len(text)))
-                return self._read_csv_records(lines)
-            finally:
-                csv.field_size_limit(limit)
+        with _csv_field_limit(len(text)):
+            return self._read_csv_records(lines)
 
     def _read_csv_records(self, lines: list[str]):
+        header = None
+        has_stamp = False
+        records = []
+        line_offset = 0
+        # When the header record contains quotes, parse the complete logical
+        # header record first so padded quotes (spaces/tabs outside quotes,
+        # including commas inside parameter suffixes) and multiline quoted
+        # headers work without reclassifying quoted text as verbose output.
+        for idx, line in enumerate(lines):
+            if line.startswith("\ufeff"):
+                lines = list(lines)
+                lines[idx] = line.removeprefix("\ufeff")
+                line = lines[idx]
+            if not line.strip() or self._DEBUG_LINE.fullmatch(line):
+                continue
+            first = line.strip()
+            if first.startswith("NBER TAXSIM ") or first in (
+                "Input Data:",
+                "Basic Output:",
+            ):
+                return None
+            if '"' in line:
+                try:
+                    header_fields, _, next_idx = _parse_csv_record(lines, idx)
+                except _CsvRecordError as error:
+                    raise ValueError(
+                        f"TAXSIM output line {error.line_num}: {error.message}"
+                    ) from error
+                if not header_fields or header_fields[0].strip() != "taxsimid":
+                    raise ValueError(
+                        f"TAXSIM output has {first[:80]!r} before its taxsimid header"
+                    )
+                header = ["taxsimid"] + [
+                    _normalize_header_col(col)
+                    if _build_stamp_date(col) is not None
+                    else col
+                    for col in header_fields[1:]
+                ]
+                has_stamp = _stamp_column_index(header) is not None
+                lines = lines[next_idx:]
+                line_offset = next_idx
+            break
+
         # strict: an unclosed quote is an error, never a field that swallows
         # the rest of the file.
         reader = csv.reader(lines, strict=True)
-        header = None
-        records = []
         start = 0
         try:
             for fields in reader:
                 raw = "".join(lines[start : reader.line_num])
-                first_line = start + 1
+                first_line = line_offset + start + 1
                 start = reader.line_num
                 if not raw.strip() or self._DEBUG_LINE.fullmatch(raw):
                     continue
@@ -426,19 +734,35 @@ class TaxsimRunner(BaseTaxRunner):
                             f"TAXSIM output has {first[:80]!r} before its "
                             "taxsimid header"
                         )
-                    header = ["taxsimid"] + fields[1:]
+                    header = ["taxsimid"] + [
+                        _normalize_header_col(col)
+                        if _build_stamp_date(col) is not None
+                        else col
+                        for col in fields[1:]
+                    ]
+                    has_stamp = _stamp_column_index(header) is not None
                     continue
-                extra = fields[len(header) :]
-                if any(extra):
-                    raise ValueError(
-                        f"The TAXSIM record on line {first_line} has "
-                        f"{len(fields)} fields, more than the header's "
-                        f"{len(header)}: {raw.strip()[:200]!r}"
-                    )
-                records.append((raw, fields[: len(header)]))
+                trimmed_fields = fields
+                if len(fields) > len(header):
+                    if has_stamp:
+                        quoted = _field_quoted_flags(raw, len(fields))
+                        trimmed_fields, _ = _trim_unquoted_trailing_blanks(
+                            fields, quoted, len(header)
+                        )
+                        too_wide = len(trimmed_fields) > len(header)
+                    else:
+                        too_wide = any(fields[len(header) :])
+                        trimmed_fields = fields[: len(header)]
+                    if too_wide:
+                        raise ValueError(
+                            f"The TAXSIM record on line {first_line} has "
+                            f"{len(fields)} fields, more than the header's "
+                            f"{len(header)}: {raw.strip()[:200]!r}"
+                        )
+                records.append((raw, trimmed_fields))
         except csv.Error as error:
             raise ValueError(
-                f"TAXSIM output line {reader.line_num}: {error}"
+                f"TAXSIM output line {line_offset + reader.line_num}: {error}"
             ) from error
         if header is None:
             raise ValueError("TAXSIM output has no taxsimid header")
@@ -460,10 +784,19 @@ class TaxsimRunner(BaseTaxRunner):
         # a carriage return stays inside its record, and no record reads
         # as a blank line. index_col=False: never let pandas turn a column
         # into the index.
+        stamp_index = _stamp_column_index(header)
         kept = io.StringIO()
         writer = csv.writer(kept, lineterminator="\n", quoting=csv.QUOTE_ALL)
         writer.writerow(header)
-        writer.writerows(fields for _, fields in records)
+        if stamp_index is not None:
+            writer.writerows(
+                _align_mixed_idtl_row(
+                    header, fields, _field_quoted_flags(raw, len(fields))
+                )
+                for raw, fields in records
+            )
+        else:
+            writer.writerows(fields for _, fields in records)
         kept.seek(0)
         output_df = pd.read_csv(kept, index_col=False, skip_blank_lines=False)
 
@@ -473,11 +806,9 @@ class TaxsimRunner(BaseTaxRunner):
         # produced the results — a stale bundled binary looks exactly
         # like an upstream behavior change otherwise (see #1089).
         for col in output_df.columns:
-            if col.startswith("cdate-"):
-                self.binary_build_date = col[len("cdate-") :]
-                break
-            if re.fullmatch(r"cd\d{10}", col):
-                self.binary_build_date = col
+            stamp = _build_stamp_date(col)
+            if stamp is not None:
+                self.binary_build_date = stamp
                 break
 
         # Convert numeric columns
@@ -490,6 +821,8 @@ class TaxsimRunner(BaseTaxRunner):
         self._warn_unparsed_ids(output_df, records)
         return output_df
 
+    _INT64_MIN_TOKEN = re.compile(r"^-0*9223372036854775808(?:\.0*)?$")
+
     @staticmethod
     def _numeric_ids(ids: pd.Series, records: list) -> pd.Series:
         """Keep pandas' inferred IDs unless missing values require exact recovery."""
@@ -500,13 +833,18 @@ class TaxsimRunner(BaseTaxRunner):
         if not missing.any():
             return numeric
 
-        # A missing ID can force float64, rounding whole numbers above 2**53.
-        # Recover only IDs pandas accepted. Decimal also accepts malformed
-        # tokens such as "_1", which must remain missing.
+        # A missing ID can force float64, rounding whole numbers above 2**53,
+        # or turn the int64 minimum (-2**63) into NaN in pandas' C parser.
+        # Recover IDs pandas accepted plus the exact signed int64 minimum
+        # from the original token; malformed tokens like "_1" remain missing.
         exact = []
         for is_missing, (_, fields) in zip(missing, records, strict=True):
             if is_missing:
-                exact.append(pd.NA)
+                token = fields[0].strip() if fields else ""
+                if TaxsimRunner._INT64_MIN_TOKEN.fullmatch(token):
+                    exact.append(-(2**63))
+                else:
+                    exact.append(pd.NA)
                 continue
             try:
                 number = Decimal(fields[0])

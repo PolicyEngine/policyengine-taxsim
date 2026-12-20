@@ -572,3 +572,351 @@ def test_a_fractional_taxsimid_beside_a_missing_one_stays_a_number(tmp_path):
         result = TaxsimRunner.__new__(TaxsimRunner)._parse_taxsim_output(str(output))
     assert result.taxsimid.iloc[0] == 1.5
     assert pd.isna(result.taxsimid.iloc[1])
+
+
+_TAXSIM_FULL_DETAIL_COLUMNS = [
+    "taxsimid",
+    "year",
+    "state",
+    "fiitax",
+    "siitax",
+    "fica",
+    "frate",
+    "srate",
+    "ficar",
+    "tfica",
+    "v10",
+    "v11",
+    "v12",
+    "v13",
+    "v14",
+    "v15",
+    "v16",
+    "v17",
+    "v18",
+    "v19",
+    "v20",
+    "v21",
+    "v22",
+    "v23",
+    "v24",
+    "v25",
+    "v26",
+    "v27",
+    "v28",
+    "v29",
+    "v30",
+    "v31",
+    "v32",
+    "v33",
+    "v34",
+    "v35",
+    "v36",
+    "v37",
+    "v38",
+    "v39",
+    "v40",
+    "v41",
+    "staxbc",
+    "srebate",
+    "senergy",
+    "sctc",
+    "sptcr",
+    "samt",
+    "qbid",
+    "niit",
+    "addmed",
+    "cares",
+    "actc",
+]
+
+
+@pytest.mark.parametrize(
+    "stamp_header, stamp_col, expected_build",
+    [
+        ('"cd2026081819"', "cd2026081819", "cd2026081819"),
+        ('"cdate-20260521"', "cdate-20260521", "20260521"),
+        (
+            '"cdate-2025Aug23&params saltlim=10000  "',
+            "cdate-2025Aug23&params saltlim=10000",
+            "2025Aug23",
+        ),
+        (
+            '"cd2026120313$params ratmul=1  "',
+            "cd2026120313$params ratmul=1",
+            "cd2026120313",
+        ),
+        (
+            ' "cd2026120313$params ratmul=1,ratmul=2  "',
+            "cd2026120313$params ratmul=1,ratmul=2",
+            "cd2026120313",
+        ),
+        (
+            '\t"cd2026120313$params ratmul=1,ratmul=2  "',
+            "cd2026120313$params ratmul=1,ratmul=2",
+            "cd2026120313",
+        ),
+        (' "cd2026120313"  ', "cd2026120313", "cd2026120313"),
+    ],
+)
+def test_mixed_idtl_full_first_aligns_build_stamp_and_leaves_v10_empty(
+    tmp_path, stamp_header, stamp_col, expected_build
+):
+    """Issue #1552: an idtl=0 row under an idtl=2 header has 10 basic fields
+    plus the stamp value; keep that 11th field under the stamp column."""
+    header = ",".join(_TAXSIM_FULL_DETAIL_COLUMNS) + f",{stamp_header}\n"
+    detail_values = ["50000.00"] + [".00"] * (len(_TAXSIM_FULL_DETAIL_COLUMNS) - 11)
+    row1 = (
+        "1.,2026,5,3820.00,980.70,7650.00,.00,.00,.00,3825.00,"
+        + ",".join(detail_values)
+        + ",0\n"
+    )
+    row2 = "2.,2026,49,3820.00,1502.38,7650.00,0.00,0.00,0.00,3825.00,0\n"
+    row3 = "3.,2026,5,3820.00,980.70,7650.00,0.00,0.00,0.00,3825.00,7,  \r\n"
+    output = _write_output(tmp_path, header + row1 + row2 + row3)
+
+    runner = TaxsimRunner.__new__(TaxsimRunner)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        result = runner._parse_taxsim_output(str(output))
+
+    assert runner.binary_build_date == expected_build
+    assert result["taxsimid"].tolist() == [1.0, 2.0, 3.0]
+    assert result["tfica"].tolist() == [3825.0, 3825.0, 3825.0]
+    assert result["v10"].iloc[0] == 50000.0
+    detail_cols = _TAXSIM_FULL_DETAIL_COLUMNS[10:]
+    assert result.loc[[1, 2], detail_cols].isna().all().all()
+    assert result[stamp_col].tolist() == [0, 0, 7]
+
+
+def test_mixed_idtl_populated_twelve_field_row_is_not_shifted(tmp_path):
+    """Trailing empty commas on an 11-field basic row still align to the stamp,
+    but a genuinely populated 12-field row keeps fields 11 and 12 in v10/v11."""
+    header = ",".join(_TAXSIM_FULL_DETAIL_COLUMNS[:12]) + ',"cd2026120313"\n'
+    output = _write_output(
+        tmp_path,
+        header
+        + "1,2024,5,100,20,30,10,5,7.65,15,50000,100,0,  \r\n"
+        + "2,2024,5,100,20,30,10,5,7.65,15,42000,50\n"
+        + '3,2024,5,100,20,30,10,5,7.65,15,7,"  ",,\n'
+        + "4,2024,5,100,20,30,10,5,7.65,15,0,  \r\n",
+    )
+    result = _parse_without_warnings(output)
+    assert result["v10"].iloc[0] == 50000.0
+    assert result["cd2026120313"].iloc[0] == 0.0
+    assert result["v10"].iloc[1] == 42000.0
+    assert result["v11"].iloc[1] == 50.0
+    assert pd.isna(result["cd2026120313"].iloc[1])
+    # Explicitly quoted whitespace on field 12 stays preserved even with extra
+    # trailing commas past header width.
+    assert result["v10"].iloc[2] == 7.0
+    assert pd.isna(result["cd2026120313"].iloc[2])
+    # Unquoted whitespace after a trailing comma still aligns field 11 to the stamp.
+    assert pd.isna(result["v10"].iloc[3])
+    assert pd.isna(result["v11"].iloc[3])
+    assert result["cd2026120313"].iloc[3] == 0.0
+
+
+def test_mixed_idtl_header_with_trailing_comma_still_aligns_stamp(tmp_path):
+    header = ",".join(_TAXSIM_FULL_DETAIL_COLUMNS) + ', "cd2026120313"  ,\n'
+    detail_values = ["50000.00"] + [".00"] * (len(_TAXSIM_FULL_DETAIL_COLUMNS) - 11)
+    row1 = (
+        "1.,2026,5,3820.00,980.70,7650.00,.00,.00,.00,3825.00,"
+        + ",".join(detail_values)
+        + ",0,\n"
+    )
+    row2 = "2.,2026,49,3820.00,1502.38,7650.00,0.00,0.00,0.00,3825.00,0,\n"
+    output = _write_output(tmp_path, header + row1 + row2)
+
+    runner = TaxsimRunner.__new__(TaxsimRunner)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        result = runner._parse_taxsim_output(str(output))
+
+    assert runner.binary_build_date == "cd2026120313"
+    assert result["v10"].iloc[0] == 50000.0
+    assert result.loc[1, _TAXSIM_FULL_DETAIL_COLUMNS[10:]].isna().all()
+    assert result["cd2026120313"].tolist() == [0, 0]
+
+
+def test_multiline_quoted_header_and_quoted_basic_output_are_handled(tmp_path):
+    multiline = _write_output(
+        tmp_path,
+        'taxsimid,fiitax,"cd2026120313$params a=1,\nb=2,c=3"\n1,100,0\n',
+        "multiline.csv",
+    )
+    runner = TaxsimRunner.__new__(TaxsimRunner)
+    result = runner._parse_taxsim_output(str(multiline))
+    assert runner.binary_build_date == "cd2026120313"
+    assert result["taxsimid"].tolist() == [1]
+    assert result["fiitax"].tolist() == [100]
+
+    quoted_directive = _write_output(
+        tmp_path,
+        '"Basic Output:"\ntaxsimid,fiitax\n1,2,3\n  1. Record ID: 2.\n',
+        "quoted_directive.csv",
+    )
+    with pytest.raises(ValueError, match="before its taxsimid header"):
+        TaxsimRunner.__new__(TaxsimRunner)._parse_taxsim_output(str(quoted_directive))
+
+    bad_header = _write_output(
+        tmp_path,
+        'taxsimid,"fiitax"x\n1,10\n2,20\n',
+        "bad_header.csv",
+    )
+    with pytest.raises(ValueError, match="line 1:"):
+        TaxsimRunner.__new__(TaxsimRunner)._parse_taxsim_output(str(bad_header))
+
+
+def test_mixed_idtl_unstamped_and_ten_field_rows_are_not_shifted(tmp_path):
+    """Only stamped headers with 11-field idtl=0/3 rows move field 11 to the stamp."""
+    unstamped_header = ",".join(_TAXSIM_FULL_DETAIL_COLUMNS[:12]) + "\n"
+    unstamped = _write_output(
+        tmp_path,
+        unstamped_header
+        + "1,2024,5,100,20,30,10,5,7.65,15,50000,0\n"
+        + "2,2024,5,100,20,30,10,5,7.65,15,42000\n",
+        "unstamped.csv",
+    )
+    res_unstamped = _parse_without_warnings(unstamped)
+    assert res_unstamped["v10"].tolist() == [50000, 42000]
+    assert pd.isna(res_unstamped["v11"].iloc[1])
+
+    stamped_header = ",".join(_TAXSIM_FULL_DETAIL_COLUMNS[:12]) + ',"cd2026120313"\n'
+    ten_fields = _write_output(
+        tmp_path,
+        stamped_header
+        + "1,2024,5,100,20,30,10,5,7.65,15,50000,0,0\n"
+        + "2,2024,5,100,20,30,10,5,7.65,15\n",
+        "ten_fields.csv",
+    )
+    res_ten = _parse_without_warnings(ten_fields)
+    assert res_ten["tfica"].tolist() == [15, 15]
+    assert pd.isna(res_ten["v10"].iloc[1])
+    assert pd.isna(res_ten["cd2026120313"].iloc[1])
+
+
+def test_mixed_idtl_preserves_malformed_warning_and_exact_large_ids(tmp_path):
+    header = ",".join(_TAXSIM_FULL_DETAIL_COLUMNS[:12]) + ',"cd2026120313"\n'
+    output = _write_output(
+        tmp_path,
+        header
+        + "9007199254740993,2024,5,100,20,30,10,5,7.65,15,50000,0,0\n"
+        + "9007199254740995,2024,5,100,20,30,10,5,7.65,15,0\n"
+        + "bad,2024,5,100,20,30,10,5,7.65,15,0\n",
+    )
+    with pytest.warns(UserWarning, match="1 of 3 rows.*'bad,2024,5"):
+        result = TaxsimRunner.__new__(TaxsimRunner)._parse_taxsim_output(str(output))
+    assert result["taxsimid"].dtype == "Int64"
+    assert int(result["taxsimid"].iloc[0]) == 9007199254740993
+    assert int(result["taxsimid"].iloc[1]) == 9007199254740995
+    assert pd.isna(result["taxsimid"].iloc[2])
+    assert result["v10"].iloc[0] == 50000.0
+    assert pd.isna(result["v10"].iloc[1])
+    assert result["cd2026120313"].tolist() == [0, 0, 0]
+
+
+def test_bundled_taxsim_mixed_idtl_full_first():
+    """End-to-end check against the bundled TAXSIM binary (idtl 2, 0, 0)."""
+    df = pd.DataFrame(
+        [
+            {
+                "taxsimid": 1,
+                "year": 2024,
+                "state": 5,
+                "mstat": 1,
+                "page": 40,
+                "pwages": 50000,
+                "idtl": 2,
+            },
+            {
+                "taxsimid": 2,
+                "year": 2024,
+                "state": 49,
+                "mstat": 1,
+                "page": 40,
+                "pwages": 50000,
+                "idtl": 0,
+            },
+            {
+                "taxsimid": 3,
+                "year": 2024,
+                "state": 5,
+                "mstat": 1,
+                "page": 40,
+                "pwages": 50000,
+                "idtl": 0,
+            },
+        ]
+    )
+    runner = TaxsimRunner(df)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        result = runner.run(show_progress=False)
+
+    stamp_col = result.columns[-1]
+    assert runner.binary_build_date is not None
+    assert result["taxsimid"].tolist() == [1.0, 2.0, 3.0]
+    assert result["v10"].iloc[0] == 50000.0
+    detail_cols = [c for c in result.columns[10:-1]]
+    assert "v10" in detail_cols
+    assert result.loc[[1, 2], detail_cols].isna().all().all()
+    assert result[stamp_col].tolist() == [0, 0, 0]
+    assert result["fiitax"].iloc[0] == result["fiitax"].iloc[2]
+    assert result["siitax"].iloc[0] == result["siitax"].iloc[2]
+
+
+def test_local_parser_rejects_space_padded_quote_with_trailing_quoted_blank(tmp_path):
+    """csv.reader splits space-prefixed quotes; extra trailing blanks fail on unstamped rows."""
+    for name, trailing in [("quoted_blank.csv", '"  "'), ("unquoted_blank.csv", "  ")]:
+        output = _write_output(
+            tmp_path,
+            f'taxsimid,state_name,fiitax,siitax\n1, "Washington, DC",100,{trailing}\n',
+            name,
+        )
+        with pytest.raises(ValueError, match="has 5 fields, more than the header's 4"):
+            TaxsimRunner.__new__(TaxsimRunner)._parse_taxsim_output(str(output))
+
+
+def test_local_parser_recovers_int64_min_beside_blank_id(tmp_path):
+    """Signed int64 minimum (-2**63) must not become NA beside a missing ID."""
+    output = _write_output(
+        tmp_path,
+        "taxsimid,fiitax\n-9223372036854775808,10\n,20\n",
+        "int64_min.csv",
+    )
+    with pytest.warns(UserWarning, match="1 of 2 rows"):
+        result = TaxsimRunner.__new__(TaxsimRunner)._parse_taxsim_output(str(output))
+    assert result["taxsimid"].dtype == "Int64"
+    assert int(result["taxsimid"].iloc[0]) == -(2**63)
+    assert pd.isna(result["taxsimid"].iloc[1])
+    assert result["fiitax"].tolist() == [10, 20]
+
+
+def test_local_parser_trims_quoted_empty_trailing_fields_but_keeps_quoted_spaces(
+    tmp_path,
+):
+    """Zero-length trailing fields (even quoted \"\") trim cleanly; quoted spaces do not."""
+    header = ",".join(_TAXSIM_FULL_DETAIL_COLUMNS[:12]) + ',"cd2026120313"\n'
+    quoted_all = _write_output(
+        tmp_path,
+        header
+        + '"1","2024","5","100","20","30","10","5","7.65","15","50000","100","0",""\n'
+        + '"2","2024","5","100","20","30","10","5","7.65","15","0",""\n',
+        "quoted_empty.csv",
+    )
+    res = _parse_without_warnings(quoted_all)
+    assert res["v10"].iloc[0] == 50000.0
+    assert pd.isna(res["v10"].iloc[1])
+    assert res["cd2026120313"].tolist() == [0, 0]
+
+    full_with_quoted_space = _write_output(
+        tmp_path,
+        header
+        + '"1","2024","5","100","20","30","10","5","7.65","15","50000","100","0","  "\n',
+        "quoted_space_too_wide.csv",
+    )
+    with pytest.raises(ValueError, match="has 14 fields, more than the header's 13"):
+        TaxsimRunner.__new__(TaxsimRunner)._parse_taxsim_output(
+            str(full_with_quoted_space)
+        )
