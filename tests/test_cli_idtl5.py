@@ -115,7 +115,8 @@ def test_mixed_output_and_yaml_pair_repeated_ids_by_position():
         result = CliRunner().invoke(cli, ["--logs"], input=records)
 
     assert result.exit_code == 0, result.output
-    labelled, csv = result.stdout.split("taxsimid,year,state,fiitax\n", 1)
+    stdout = result.stdout.replace("\r\n", "\n")
+    labelled, csv = stdout.split("taxsimid,year,state,fiitax\n", 1)
     assert "1234.5" in labelled
     assert "6789.5" not in labelled
     assert csv == "7,2023,22,6789.5\n"
