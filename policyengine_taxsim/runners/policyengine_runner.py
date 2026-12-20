@@ -21,6 +21,8 @@ from policyengine_taxsim.core.utils import (
     to_roundedup_number,
     convert_taxsim32_dependents,
     DEP6_AGE,
+    DEPENDENT_AGE_COLUMNS,
+    TAXSIM32_COUNT_COLUMNS,
     validate_state_number,
     NO_STATE,
 )
@@ -899,6 +901,14 @@ class TaxsimMicrosimDataset(Dataset):
             "page": 40,
             "sage": 40,
         }
+
+        def _blank_to_nan(series: pd.Series) -> pd.Series:
+            if series.dtype == object or pd.api.types.is_string_dtype(series.dtype):
+                return series.replace(r"^\s*$", np.nan, regex=True)
+            return series
+
+        if "depx" in df.columns:
+            df["depx"] = pd.to_numeric(_blank_to_nan(df["depx"]))
         for col, default_val in defaults.items():
             if col in df.columns:
                 df[col] = df[col].fillna(default_val)
@@ -911,52 +921,69 @@ class TaxsimMicrosimDataset(Dataset):
         else:
             df["year"] = 2021
 
-        # Vectorized TAXSIM32 dependent conversion (dep13/dep17/dep18 →
-        # age1..age11), mirroring convert_taxsim32_dependents: a row is
-        # converted when the caller supplied the TAXSIM-32 counts and gave
-        # that row no positive dependent age. Dependents beyond dep18 are
-        # adults (age 21), as in taxsimtest: the $500 credit for other
-        # dependents and head-of-household status, but no EITC or CTC.
-        #
-        # `dep6` (children under 6) refines the under-13 band: the first
-        # dep6 dependents get age DEP6_AGE. It also sets a lower bound on
-        # the wider counts, as in TAXSIM's numlt. Absent or 0, it changes
-        # nothing.
+        # Like the scalar converter, infer ages from counts only on rows
+        # with a non-missing count and no positive dependent age.
         supplied = set(df.columns if supplied_columns is None else supplied_columns)
         supplied_ages = [
-            f"age{i}"
-            for i in range(1, 12)
-            if f"age{i}" in supplied and f"age{i}" in df.columns
+            col
+            for col in DEPENDENT_AGE_COLUMNS
+            if col in supplied and col in df.columns
         ]
+        for col in supplied_ages:
+            df[col] = pd.to_numeric(_blank_to_nan(df[col]))
         if supplied_ages:
-            no_ages = ~(df[supplied_ages].fillna(0) > 0).any(axis=1).values
+            no_ages = ~(df[supplied_ages].fillna(0) > 0).any(axis=1).to_numpy()
         else:
             no_ages = np.ones(len(df), dtype=bool)
 
-        def count(col):
-            if col not in supplied or col not in df.columns:
-                return np.zeros(len(df), dtype=int)
-            return pd.to_numeric(df[col], errors="coerce").fillna(0).astype(int).values
+        if "dep6" in supplied and "dep6" in df.columns:
+            dep6 = (
+                pd.to_numeric(_blank_to_nan(df["dep6"]), errors="coerce")
+                .fillna(0)
+                .astype(int)
+                .clip(lower=0)
+            )
+        else:
+            dep6 = pd.Series(0, index=df.index, dtype=int)
 
-        dep6 = count("dep6")
-        if supplied & {"dep13", "dep17", "dep18"}:
-            convert = no_ages
-            dep13 = np.maximum(count("dep13"), dep6)
-            dep17 = np.maximum(count("dep17"), dep6)
-            dep18 = np.maximum(count("dep18"), dep6)
-            depx = df["depx"].astype(int).values
+        supplied_counts = [
+            col
+            for col in TAXSIM32_COUNT_COLUMNS
+            if col in supplied and col in df.columns
+        ]
+        if supplied_counts:
+            counts = df[supplied_counts].apply(_blank_to_nan)
+            has_counts = counts.notna().any(axis=1).to_numpy()
+            convert = has_counts & no_ages
 
-            # The counts are cumulative; turn them into the last dependent
-            # slot that holds each age band.
-            last_under_6 = dep6
-            last_under_13 = dep13
-            last_13_to_16 = last_under_13 + np.maximum(dep17 - dep13, 0)
-            last_17 = last_13_to_16 + np.maximum(dep18 - dep17, 0)
-            last_adult = last_17 + np.maximum(depx - dep18, 0)
+            def count(col, previous):
+                if col not in counts:
+                    return previous
+                return (
+                    pd.to_numeric(counts[col].where(convert))
+                    .fillna(previous)
+                    .astype(int)
+                )
 
-            df["depx"] = np.where(convert, np.maximum(depx, dep18), depx)
-            for slot in range(1, 12):
-                col = f"age{slot}"
+            # Enforce cumulative monotonicity (dep6 <= dep13 <= dep17 <= dep18),
+            # matching convert_taxsim32_dependents and TAXSIM's numlt.
+            dep13 = count("dep13", dep6).clip(lower=dep6)
+            dep17 = count("dep17", dep13).clip(lower=dep13)
+            dep18 = count("dep18", dep17).clip(lower=dep17)
+            dep6_arr = dep6.to_numpy()
+            dep13_arr = dep13.to_numpy()
+            dep17_arr = dep17.to_numpy()
+            dep18_arr = dep18.to_numpy()
+            depx = df["depx"].astype(int).to_numpy()
+
+            last_under_6 = dep6_arr
+            last_under_13 = dep13_arr
+            last_13_to_16 = dep17_arr
+            last_17 = dep18_arr
+            last_adult = np.maximum(depx, dep18_arr)
+
+            df["depx"] = np.where(convert, last_adult, depx)
+            for slot, col in enumerate(DEPENDENT_AGE_COLUMNS, start=1):
                 age = np.select(
                     [
                         slot <= last_under_6,
@@ -971,24 +998,35 @@ class TaxsimMicrosimDataset(Dataset):
                 if col not in df.columns:
                     df[col] = 0
                 df[col] = np.where(convert, age, df[col])
-        elif "dep6" in supplied:
+
+            dep6_only = ~has_counts & no_ages & (dep6_arr > 0)
+            if dep6_only.any():
+                depx_now = df["depx"].astype(int).to_numpy()
+                df["depx"] = np.where(
+                    dep6_only, np.maximum(depx_now, dep6_arr), depx_now
+                )
+                for slot, col in enumerate(DEPENDENT_AGE_COLUMNS, start=1):
+                    df[col] = np.where(
+                        dep6_only & (slot <= dep6_arr), DEP6_AGE, df[col]
+                    )
+        elif "dep6" in supplied and "dep6" in df.columns:
             # dep6 without the other counts: the first dep6 dependents are
             # under 6; the others keep the default child age (depx alone).
-            convert = no_ages & (dep6 > 0)
-            depx = df["depx"].astype(int).values
-            df["depx"] = np.where(convert, np.maximum(depx, dep6), depx)
-            for slot in range(1, 12):
-                col = f"age{slot}"
+            dep6_arr = dep6.to_numpy()
+            convert = no_ages & (dep6_arr > 0)
+            depx = df["depx"].astype(int).to_numpy()
+            df["depx"] = np.where(convert, np.maximum(depx, dep6_arr), depx)
+            for slot, col in enumerate(DEPENDENT_AGE_COLUMNS, start=1):
                 if col not in df.columns:
                     df[col] = 0
-                df[col] = np.where(convert & (slot <= dep6), DEP6_AGE, df[col])
+                df[col] = np.where(convert & (slot <= dep6_arr), DEP6_AGE, df[col])
 
-        # Normalize ages: NaN or 0 → 10 for dependent age fields
-        for i in range(1, 12):
-            col = f"age{i}"
-            if col in df.columns:
-                df[col] = df[col].fillna(10)
-                df[col] = df[col].where(df[col] != 0, 10)
+        for col in DEPENDENT_AGE_COLUMNS:
+            if col not in df.columns:
+                df[col] = 10
+            else:
+                ages = df[col].fillna(10)
+                df[col] = ages.where(ages != 0, 10)
 
         return df
 

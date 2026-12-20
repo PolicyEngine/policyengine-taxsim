@@ -5,7 +5,7 @@ import pandas as pd
 from io import StringIO
 
 from .base_runner import BaseTaxRunner
-from ..core.utils import convert_taxsim32_dependents
+from ..core.utils import convert_taxsim32_dependent_rows
 
 logger = logging.getLogger(__name__)
 
@@ -73,12 +73,7 @@ class RemoteTaxsimRunner(BaseTaxRunner):
         """Format DataFrame as CSV text for TAXSIM submission."""
         formatted_df = df.copy()
 
-        # Convert TAXSIM32 format to individual ages
-        for idx, row in formatted_df.iterrows():
-            row_dict = row.to_dict()
-            converted_row = convert_taxsim32_dependents(row_dict)
-            for key, value in converted_row.items():
-                formatted_df.loc[idx, key] = value
+        convert_taxsim32_dependent_rows(formatted_df)
 
         # Ensure all columns exist with default values
         for col in self.ALL_COLUMNS:
@@ -101,11 +96,11 @@ class RemoteTaxsimRunner(BaseTaxRunner):
         # Build CSV
         lines = [",".join(columns)]
 
-        for _, row in formatted_df.iterrows():
-            depx = int(row.get("depx", 0))
+        depx_column = columns.index("depx")
+        for row in formatted_df[columns].itertuples(index=False, name=None):
+            depx = int(row[depx_column])
             values = []
-            for col in columns:
-                val = row.get(col, 0)
+            for col, val in zip(columns, row):
                 if pd.isna(val):
                     val = 0
                 # For age columns: set to 10 only if this row has that dependent

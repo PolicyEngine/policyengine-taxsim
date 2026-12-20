@@ -27,7 +27,9 @@ def _record(taxsimid, **overrides):
 
 @pytest.fixture
 def input_rows(monkeypatch, tmp_path):
-    monkeypatch.setattr(TaxsimRunner, "_validate_executable", lambda self: None)
+    monkeypatch.setattr(
+        TaxsimRunner, "_validate_executable", lambda self, **kwargs: None
+    )
 
     def read(frame):
         runner = TaxsimRunner(frame, taxsim_path=tmp_path / "unused")
