@@ -12,6 +12,7 @@ from .utils import (
 )
 from .state_output_resolver import NY_SEPARATE_PAYMENT_VARIABLES
 import copy
+import math
 from .scorp import classify_scorp, validate_scorp_treatment
 
 # TAXSIM-35 mstat 6: "separate (married)" -- one spouse's married-filing-
@@ -335,6 +336,23 @@ def form_household_situation(year, state, taxsim_vars):
         household_situation["people"][person_name]["is_full_time_student"] = {
             str(year): False
         }
+
+    # QBID gate on rental_income (TAXSIM `otherprop`): TAXSIM only triggers
+    # § 199A QBID via active business income (`pbusinc`) and never treats
+    # `otherprop` (Schedule E passive rents/royalties) as qualified. PE-US's
+    # `rental_income_would_be_qualified` defaults to True; force it False when
+    # `otherprop` is nonzero so `generate_household` and `export_household`
+    # match PolicyEngineRunner (#961) and TAXSIM (#1578).
+    otherprop_raw = taxsim_vars.get("otherprop", 0)
+    try:
+        otherprop_val = float(otherprop_raw) if otherprop_raw not in (None, "") else 0.0
+    except (TypeError, ValueError):
+        otherprop_val = 0.0
+    if not math.isnan(otherprop_val) and otherprop_val != 0:
+        for person_name in household_situation["people"]:
+            household_situation["people"][person_name][
+                "rental_income_would_be_qualified"
+            ] = {str(year): False}
 
     # Explicitly set SNAP to 0 for all SPM units to prevent PolicyEngine from imputing SNAP benefits
     # TAXSIM does not model SNAP, so we need to ensure it's not automatically calculated
