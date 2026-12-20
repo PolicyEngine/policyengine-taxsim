@@ -34,6 +34,7 @@ from policyengine_taxsim.core.state_output_resolver import (
     is_output_adapter,
 )
 from policyengine_taxsim.core.input_mapper import (
+    MSTAT_DEPENDENT_FILER,
     MSTAT_MARRIED_SEPARATE,
     set_taxsim_defaults,
     get_taxsim_defaults,
@@ -231,6 +232,7 @@ class TaxsimMicrosimDataset(Dataset):
             "is_tax_unit_spouse",  # Tax unit role - must be explicit to avoid misclassification
             "is_tax_unit_dependent",  # Tax unit role - must be explicit to avoid misclassification
             "is_separated",  # Set for TAXSIM mstat 6 (married filing separately) primaries
+            "claimed_as_dependent_on_another_return",  # TAXSIM mstat 8 filer
         }
 
         # Essential tax-unit-level variables that might not be in mappings
@@ -745,6 +747,10 @@ class TaxsimMicrosimDataset(Dataset):
             # with no spouse in the unit (HEAD_OF_HOUSEHOLD instead when a
             # qualifying child lets IRC 7703(b) treat them as unmarried).
             "is_separated": is_primary & np.repeat(is_married_separate, people_per_hh),
+            # TAXSIM mstat 8: the filer is a dependent on another return
+            # (typically a child with income).
+            "claimed_as_dependent_on_another_return": is_primary
+            & np.repeat(mstat == MSTAT_DEPENDENT_FILER, people_per_hh),
             "person_weight": np.ones(total_people),
         }
 
@@ -1398,7 +1404,7 @@ class PolicyEngineRunner(BaseTaxRunner):
         """Build a Microsimulation from the chunk dataset and apply all
         emulator overrides (student status, SALT, QBID W-2 wages, rental QBID
         gate, MN CRP, imputed-transfer zeroing, MD local tax zeroing, NY separate
-        payments, ACA take-up).
+        payments, ACA take-up, dependent-filer credit rules).
 
         ``zero_salt`` zeroes the federal deduction for state and local income
         or sales tax for every record in the chunk: state-0 records and
@@ -1626,7 +1632,60 @@ class PolicyEngineRunner(BaseTaxRunner):
                         ),
                     )
 
+        self._apply_dependent_filer_rules(sim, chunk_df)
+
         return sim
+
+    # Tax-unit demographic inputs that gate credits a dependent filer (TAXSIM
+    # mstat 8) cannot claim, where PolicyEngine's formulas do not yet check
+    # head_is_dependent_elsewhere:
+    # - eitc_demographic_eligible: gates eitc_eligible / eitc under IRC §
+    #   32(c)(1)(A)(ii)(III) & (c)(1)(B).
+    # - rrc_adult_count_with_valid_ssn, rrc_arpa_dependents_with_valid_ssn:
+    #   gate rrc_arpa (IRC § 6428B(c)(2)), rrc_cares and rrc_caa.
+    # Pinning these income-independent prerequisites (rather than rrc_arpa
+    # itself) keeps every override in sim.input_variables for the MTR branch
+    # without freezing income-dependent phaseouts for non-dependent records in
+    # the same chunk.
+    _DEPENDENT_FILER_INELIGIBLE = (
+        "eitc_demographic_eligible",
+        "rrc_adult_count_with_valid_ssn",
+        "rrc_arpa_dependents_with_valid_ssn",
+    )
+
+    def _apply_dependent_filer_rules(self, sim, chunk_df: pd.DataFrame) -> None:
+        """Deny dependent filers (mstat 8) the credits gated by
+        ``_DEPENDENT_FILER_INELIGIBLE``. The dataset already flags their
+        heads with ``claimed_as_dependent_on_another_return``, which drives
+        PolicyEngine's dependent standard deduction (IRC § 63(c)(5)). Pinning
+        these demographic prerequisites with ``_pin_input`` keeps the rule
+        active in marginal-rate branches without interfering with income-
+        dependent credit phaseouts on non-dependent rows in the same chunk."""
+        if "mstat" not in chunk_df.columns:
+            return
+        dependent_filer = (
+            chunk_df["mstat"].fillna(1).astype(int).values == MSTAT_DEPENDENT_FILER
+        )
+        if not dependent_filer.any():
+            return
+        years = sorted(set(chunk_df["year"].unique()))
+        for var in self._DEPENDENT_FILER_INELIGIBLE:
+            if var not in sim.tax_benefit_system.variables:
+                continue
+            for year in years:
+                period = str(
+                    int(year) if isinstance(year, (float, np.floating)) else year
+                )
+                in_year = (chunk_df["year"] == year).values
+                values = np.array(sim.calculate(var, period=period))
+                _pin_input(
+                    sim,
+                    variable_name=var,
+                    value=np.where(dependent_filer[in_year], 0, values).astype(
+                        values.dtype
+                    ),
+                    period=period,
+                )
 
     def _zero_one_time_rebates(self, sim, chunk_df: pd.DataFrame) -> None:
         """Force the one-time state rebate variables to zero. These are
