@@ -1,11 +1,25 @@
 """Runner that submits CSV to NBER's hosted TAXSIM-35 web service."""
 
+import csv
 import logging
+import re
+from decimal import Decimal, InvalidOperation
+import numpy as np
 import pandas as pd
 from io import StringIO
 
 from .base_runner import BaseTaxRunner
-from ..core.utils import convert_taxsim32_dependents
+from .taxsim_runner import (
+    TaxsimRunner,
+    _CsvRecordError,
+    _align_mixed_idtl_row,
+    _csv_field_limit,
+    _normalize_header_col,
+    _parse_csv_record,
+    _stamp_column_index,
+    _trim_unquoted_trailing_blanks,
+)
+from ..core.utils import convert_taxsim32_dependent_rows
 
 logger = logging.getLogger(__name__)
 
@@ -73,12 +87,7 @@ class RemoteTaxsimRunner(BaseTaxRunner):
         """Format DataFrame as CSV text for TAXSIM submission."""
         formatted_df = df.copy()
 
-        # Convert TAXSIM32 format to individual ages
-        for idx, row in formatted_df.iterrows():
-            row_dict = row.to_dict()
-            converted_row = convert_taxsim32_dependents(row_dict)
-            for key, value in converted_row.items():
-                formatted_df.loc[idx, key] = value
+        convert_taxsim32_dependent_rows(formatted_df)
 
         # Ensure all columns exist with default values
         for col in self.ALL_COLUMNS:
@@ -101,11 +110,11 @@ class RemoteTaxsimRunner(BaseTaxRunner):
         # Build CSV
         lines = [",".join(columns)]
 
-        for _, row in formatted_df.iterrows():
-            depx = int(row.get("depx", 0))
+        depx_column = columns.index("depx")
+        for row in formatted_df[columns].itertuples(index=False, name=None):
+            depx = int(row[depx_column])
             values = []
-            for col in columns:
-                val = row.get(col, 0)
+            for col, val in zip(columns, row):
                 if pd.isna(val):
                     val = 0
                 # For age columns: set to 10 only if this row has that dependent
@@ -152,39 +161,224 @@ class RemoteTaxsimRunner(BaseTaxRunner):
 
     def _parse_response(self, response_text: str) -> pd.DataFrame:
         """Parse TAXSIM response CSV into a DataFrame."""
-        lines = response_text.strip().split("\n")
+        text = response_text.removeprefix("\ufeff")
+        lines = StringIO(text, newline="").readlines()
 
-        # Filter out TAXSIM diagnostic lines, error messages, and blank lines
-        csv_lines = []
+        header = None
+        has_stamp = False
+        records = []
         errors = []
-        for line in lines:
-            stripped = line.strip()
-            if not stripped:
-                continue
-            if stripped.startswith("TAXSIM:") or stripped.startswith(" TAXSIM:"):
-                if "Abandoning" in stripped or "error" in stripped.lower():
-                    errors.append(stripped)
-                continue
-            if stripped.startswith("STOP") or stripped.startswith("*"):
-                continue
-            if "," in stripped:
-                csv_lines.append(stripped)
+        idx = 0
+        n_lines = len(lines)
 
-        if errors and not csv_lines:
+        with _csv_field_limit(len(text)):
+            # Filter diagnostics at logical record boundaries before CSV parsing
+            # so quotes inside diagnostic banners never swallow real rows, while
+            # multiline quoted fields and all-asterisk Fortran overflow IDs stay
+            # intact.
+            while idx < n_lines:
+                line = lines[idx]
+                if header is None and line.startswith("\ufeff"):
+                    lines[idx] = line.removeprefix("\ufeff")
+                    line = lines[idx]
+                stripped = line.strip()
+                if not stripped:
+                    idx += 1
+                    continue
+                if stripped.startswith("TAXSIM:"):
+                    if "Abandoning" in stripped or "error" in stripped.lower():
+                        errors.append(stripped)
+                    idx += 1
+                    continue
+                if stripped.startswith("STOP"):
+                    idx += 1
+                    continue
+                if TaxsimRunner._DEBUG_LINE.fullmatch(line):
+                    idx += 1
+                    continue
+                if header is None:
+                    if stripped.startswith("*") or "," not in stripped:
+                        idx += 1
+                        continue
+                    try:
+                        header, _, idx = _parse_csv_record(lines, idx)
+                    except _CsvRecordError as error:
+                        raise ValueError(
+                            f"TAXSIM-35 response line {error.line_num}: {error.message}"
+                        ) from error
+                    has_stamp = _stamp_column_index(header) is not None
+                    continue
+                if stripped.startswith("*") and not re.match(r"\*+\s*,", stripped):
+                    idx += 1
+                    continue
+                first_line = idx + 1
+                try:
+                    fields, quoted, next_idx = _parse_csv_record(lines, idx)
+                except _CsvRecordError as error:
+                    raise ValueError(
+                        f"TAXSIM-35 response line {error.line_num}: {error.message}"
+                    ) from error
+                raw = "".join(lines[idx:next_idx])
+                idx = next_idx
+                if "," not in raw:
+                    continue
+                trimmed_fields, trimmed_quoted = fields, quoted
+                if len(fields) > len(header):
+                    if has_stamp:
+                        trimmed_fields, trimmed_quoted = _trim_unquoted_trailing_blanks(
+                            fields, quoted, len(header)
+                        )
+                        too_wide = len(trimmed_fields) > len(header)
+                    else:
+                        too_wide = any(fields[len(header) :])
+                        trimmed_fields = fields[: len(header)]
+                        trimmed_quoted = quoted[: len(header)]
+                    if too_wide:
+                        raise ValueError(
+                            f"The TAXSIM record on line {first_line} has "
+                            f"{len(fields)} fields, more than the header's "
+                            f"{len(header)}: {raw.strip()[:200]!r}"
+                        )
+                records.append((raw, trimmed_fields, trimmed_quoted))
+
+        if errors and header is None:
             raise ValueError(f"TAXSIM-35 returned errors: {'; '.join(errors)}")
 
-        if not csv_lines:
+        if header is None:
             raise ValueError(
                 f"TAXSIM-35 returned no usable data. Response: {response_text[:500]}"
             )
 
-        csv_text = "\n".join(csv_lines)
-        df = pd.read_csv(StringIO(csv_text))
+        normalized_header = [
+            _normalize_header_col(col).replace(".", "_") for col in header
+        ]
+        nonempty_names = [col for col in normalized_header if col != ""]
+        if len(nonempty_names) != len(set(nonempty_names)):
+            seen = set()
+            duplicates = sorted(
+                {col for col in nonempty_names if col in seen or seen.add(col)}
+            )
+            raise ValueError(
+                "TAXSIM-35 response has duplicate column names after "
+                f"normalization: {duplicates}"
+            )
 
-        # Clean up column names (TAXSIM sometimes adds whitespace)
-        df.columns = [c.strip().replace(".", "_") for c in df.columns]
-
+        kept = StringIO()
+        writer = csv.writer(kept, lineterminator="\n", quoting=csv.QUOTE_ALL)
+        writer.writerow(normalized_header)
+        writer.writerows(
+            _align_mixed_idtl_row(header, fields, quoted)
+            for _, fields, quoted in records
+        )
+        kept.seek(0)
+        df = pd.read_csv(kept, index_col=False, skip_blank_lines=False)
+        if "taxsimid" in df.columns:
+            id_idx = df.columns.get_loc("taxsimid")
+            id_records = [
+                (raw, [fields[id_idx] if id_idx < len(fields) else ""])
+                for raw, fields, _ in records
+            ]
+            df["taxsimid"] = self._recover_remote_ids(df["taxsimid"], id_records)
         return df
+
+    @staticmethod
+    def _recover_remote_ids(ids: pd.Series, id_records: list) -> pd.Series:
+        """Preserve exact int64 IDs whenever float parsing loses integer precision."""
+        recovered = TaxsimRunner._numeric_ids(ids, id_records)
+        if not pd.api.types.is_float_dtype(recovered.dtype) or recovered.empty:
+            return recovered
+
+        exact = []
+        has_missing = False
+        lost_precision = False
+        for value, is_missing, (_, fields) in zip(
+            recovered, recovered.isna(), id_records, strict=True
+        ):
+            if is_missing:
+                has_missing = True
+                exact.append(pd.NA)
+                continue
+            try:
+                number = Decimal(fields[0])
+            except InvalidOperation:
+                return recovered
+            if (
+                not number.is_finite()
+                or not -(2**63) <= number < 2**63
+                or number != number.to_integral_value()
+            ):
+                return recovered
+            if Decimal.from_float(float(value)) != number:
+                lost_precision = True
+            exact.append(int(number))
+        if not lost_precision:
+            return recovered
+        dtype = "Int64" if has_missing else "int64"
+        return pd.Series(exact, index=ids.index, dtype=dtype)
+
+    @staticmethod
+    def _preserve_exact_int_ids(frames: list[pd.DataFrame]) -> list[pd.DataFrame]:
+        """Avoid float64 promotion when concatenating Int64 and integral-float IDs."""
+        id_series = [f["taxsimid"] for f in frames if "taxsimid" in f.columns]
+        has_int = any(pd.api.types.is_integer_dtype(s.dtype) for s in id_series)
+        has_float = any(pd.api.types.is_float_dtype(s.dtype) for s in id_series)
+        if not (has_int and has_float):
+            return frames
+
+        def _is_int64_convertible(series: pd.Series) -> bool:
+            if pd.api.types.is_integer_dtype(series.dtype):
+                return True
+            if not pd.api.types.is_float_dtype(series.dtype):
+                return False
+            non_null = series.dropna().to_numpy(dtype=np.float64)
+            if non_null.size == 0:
+                return True
+            return bool(
+                np.isfinite(non_null).all()
+                and np.equal(np.trunc(non_null), non_null).all()
+                and (non_null >= -(2**63)).all()
+                and (non_null < float(2**63)).all()
+            )
+
+        if not all(_is_int64_convertible(s) for s in id_series):
+            return frames
+
+        promoted = []
+        for frame in frames:
+            if "taxsimid" in frame.columns and pd.api.types.is_float_dtype(
+                frame["taxsimid"].dtype
+            ):
+                frame = frame.copy()
+                frame["taxsimid"] = frame["taxsimid"].astype("Int64")
+            promoted.append(frame)
+        return promoted
+
+    @staticmethod
+    def _concat_frames(frames: list[pd.DataFrame]) -> pd.DataFrame:
+        """Concatenate batch responses using a deterministic widest-header order."""
+        if not frames:
+            return pd.DataFrame()
+        for frame in frames:
+            if frame.columns.has_duplicates:
+                duplicates = sorted(
+                    set(frame.columns[frame.columns.duplicated()].tolist())
+                )
+                raise ValueError(
+                    f"TAXSIM-35 batch has duplicate column names: {duplicates}"
+                )
+        if len(frames) == 1:
+            return frames[0]
+
+        combined = pd.concat(
+            RemoteTaxsimRunner._preserve_exact_int_ids(frames), ignore_index=True
+        )
+        widest = max(
+            frames, key=lambda frame: (len(frame.columns), tuple(frame.columns))
+        )
+        ordered = list(widest.columns)
+        seen = set(ordered)
+        extras = sorted(col for col in combined.columns if col not in seen)
+        return combined.loc[:, ordered + extras]
 
     def run(self, show_progress: bool = True, on_progress=None) -> pd.DataFrame:
         """Submit input to NBER TAXSIM-35 and return results."""
@@ -213,4 +407,4 @@ class RemoteTaxsimRunner(BaseTaxRunner):
                     n_records,
                 )
 
-        return pd.concat(frames, ignore_index=True)
+        return self._concat_frames(frames)

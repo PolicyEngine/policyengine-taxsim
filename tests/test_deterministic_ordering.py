@@ -24,11 +24,11 @@ consolidated CSV.
 import importlib.util
 import json
 import os
+import signal
 import subprocess
 import sys
 import tempfile
 import textwrap
-import time
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -90,6 +90,9 @@ def _child_env(seed: int) -> dict:
         **os.environ,
         "PYTHONHASHSEED": str(seed),
         "PYTHONPATH": os.pathsep.join(path for path in python_path if path),
+        # If a child crashes, faulthandler writes every thread's Python stack
+        # to its log, which the failure message includes.
+        "PYTHONFAULTHANDLER": "1",
     }
 
 
@@ -124,6 +127,36 @@ def _seeds_with_opposite_set_order():
     raise AssertionError("No hash seed in 1..63 reversed the set's order")
 
 
+def _describe_exit(returncode: int) -> str:
+    if returncode >= 0:
+        return f"exit status {returncode}"
+    try:
+        return f"killed by {signal.Signals(-returncode).name}"
+    except ValueError:
+        return f"killed by signal {-returncode}"
+
+
+def _run_runner(seed: int, script_path: Path, input_path: Path) -> pd.DataFrame:
+    """PolicyEngineRunner's output for the input records, computed in a fresh
+    process with this hash seed."""
+    out_path = input_path.parent / f"seed_{seed}.json"
+    log_path = input_path.parent / f"seed_{seed}.log"
+    # The child's output goes to a file, so it cannot stall on a full pipe.
+    with open(log_path, "w") as log:
+        process = subprocess.run(
+            [sys.executable, str(script_path), str(input_path), str(out_path)],
+            env=_child_env(seed),
+            stdout=log,
+            stderr=subprocess.STDOUT,
+            timeout=RUNNER_TIMEOUT_SECONDS,
+        )
+    assert process.returncode == 0, (
+        f"PolicyEngineRunner failed with PYTHONHASHSEED={seed} "
+        f"({_describe_exit(process.returncode)}):\n{log_path.read_text()}"
+    )
+    return pd.read_json(out_path, orient="split")
+
+
 def test_runner_output_is_independent_of_hash_seed(tmp_path):
     seeds = _seeds_with_opposite_set_order()
     input_path = tmp_path / "input.csv"
@@ -131,41 +164,11 @@ def test_runner_output_is_independent_of_hash_seed(tmp_path):
     script_path = tmp_path / "run_runner.py"
     script_path.write_text(RUN_RUNNER)
 
-    # Launch both runs before waiting on either; each spends most of its
-    # time importing PolicyEngine-US. Their output goes to files so neither
-    # can stall on a full pipe while the other is being waited on.
-    processes = {}
-    results = {}
-    try:
-        for seed in seeds:
-            with open(tmp_path / f"seed_{seed}.log", "w") as log:
-                processes[seed] = subprocess.Popen(
-                    [
-                        sys.executable,
-                        str(script_path),
-                        str(input_path),
-                        str(tmp_path / f"seed_{seed}.json"),
-                    ],
-                    env=_child_env(seed),
-                    stdout=log,
-                    stderr=subprocess.STDOUT,
-                )
-
-        deadline = time.monotonic() + RUNNER_TIMEOUT_SECONDS
-        for seed, process in processes.items():
-            process.wait(timeout=max(deadline - time.monotonic(), 1))
-            log_text = (tmp_path / f"seed_{seed}.log").read_text()
-            assert process.returncode == 0, (
-                f"PolicyEngineRunner failed with PYTHONHASHSEED={seed}:\n{log_text}"
-            )
-            results[seed] = pd.read_json(tmp_path / f"seed_{seed}.json", orient="split")
-    finally:
-        for process in processes.values():
-            if process.poll() is None:
-                process.kill()
-                process.wait()
-
-    first, second = (results[seed] for seed in seeds)
+    # One process at a time. Each child imports PolicyEngine-US, and with two
+    # running at once beside the pytest process a child segfaulted on a
+    # macOS runner (CI on 2026-10-12). One at a time halves the children's
+    # peak memory; if one still crashes, faulthandler's stack is in its log.
+    first, second = [_run_runner(seed, script_path, input_path) for seed in seeds]
     assert list(first.columns) == list(second.columns), (
         f"Column order differs between PYTHONHASHSEED={seeds[0]} and "
         f"{seeds[1]}:\n{list(first.columns)}\n{list(second.columns)}"
