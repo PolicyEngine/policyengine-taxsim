@@ -21,22 +21,16 @@
 #'
 #' ## What is installed
 #'
-#' By default the function installs one released version of
-#' policyengine-taxsim from PyPI: the release that was current at the commit
-#' this R package was installed from. One copy of the R package therefore
-#' installs the same policyengine-taxsim on any day. Versions of this package
-#' before 0.2.0 installed the `main` branch from GitHub, so what they
-#' installed depended on the day of the first run.
+#' By default the function requests the policyengine-taxsim version pinned
+#' in this copy of the R package. Just after a
+#' release, PyPI may not have it yet and setup stops. Try again later, or
+#' install the newest release with `policyengine_taxsim_version = "latest"`.
 #'
-#' policyengine-us, which holds the tax rules, is a dependency: unless
-#' `policyengine_us_version` is given, pip installs the newest release that
-#' fits the Python version, so results for the same data can still differ
-#' between machines set up on different days. To get the same results
-#' everywhere, pin both versions, or install from a folder of wheels with
-#' `wheel_dir`. The function prints the versions it installed and the call
-#' that installs them again. PyPI does not keep every policyengine-us
-#' release, so a version pinned today may not be installable later; a folder
-#' of wheels is.
+#' Unless you pin policyengine-us, which holds the tax rules, pip selects
+#' the newest compatible version. Pinning both packages leaves other
+#' dependencies, including policyengine-core, free to change and affect
+#' results. To fix every dependency version, save a complete folder of wheels
+#' with one version per package and reuse it with `wheel_dir`.
 #'
 #' ## Network access
 #'
@@ -62,15 +56,15 @@
 #'   Default is FALSE.
 #' @param policyengine_us_version Optional. Pin policyengine-us to a specific
 #'   version (e.g., "2.25.2"). If NULL (default), uses whatever version pip
-#'   resolves. Use this for reproducible results across model runs.
+#'   resolves.
 #' @param policyengine_taxsim_version Optional. The policyengine-taxsim
-#'   version to install (e.g., "3.1.1"). If NULL (default), installs the
-#'   release this version of the R package was published with, or, with
-#'   `wheel_dir`, the newest version in that folder.
+#'   version to install (e.g., "3.1.1"). NULL (default) requests the pinned
+#'   release from PyPI or the newest version in `wheel_dir` when supplied.
+#'   Use `"latest"` to request the newest compatible release from PyPI.
 #' @param wheel_dir Optional. Path of a folder of Python wheels holding
 #'   policyengine-taxsim and all of its dependencies. When given, packages are
 #'   installed only from this folder and nothing is downloaded. See Details.
-#' @param python Optional. Path of the Python interpreter (3.10 to 3.13) to
+#' @param python Optional. Path of the Python interpreter (3.11 to 3.14) to
 #'   build the virtual environment from. If NULL (default), reticulate picks
 #'   an installed one. Give it when a machine has several Pythons: the
 #'   wheels in `wheel_dir` fit one Python version, and current policyengine-us
@@ -86,7 +80,7 @@
 #' # Force reinstall if something went wrong
 #' setup_policyengine(force = TRUE)
 #'
-#' # Pin both packages for reproducible results
+#' # Pin the calculator and the tax rules
 #' setup_policyengine(force = TRUE, policyengine_taxsim_version = "3.1.1",
 #'                    policyengine_us_version = "2.38.0")
 #'
@@ -109,10 +103,7 @@ setup_policyengine <- function(envname = "policyengine-taxsim", force = FALSE,
     wheel_dir = wheel_dir
   )
   if (!is.null(python)) {
-    if (!is.character(python) || length(python) != 1 || is.na(python) ||
-        !file.exists(python)) {
-      stop("`python` must be the path of a Python interpreter.", call. = FALSE)
-    }
+    .check_python(python)
   }
 
   # Check if already set up (unless forcing)
@@ -225,9 +216,26 @@ setup_policyengine <- function(envname = "policyengine-taxsim", force = FALSE,
   # together. pip is called directly because reticulate::virtualenv_install()
   # always adds --upgrade.
   pip_args <- .pip_install_args(requirements, wheel_dir)
-  status <- .run_pip(reticulate::virtualenv_python(envname), pip_args)
+  env_python <- reticulate::virtualenv_python(envname)
+  status <- if (is.null(wheel_dir)) {
+    .run_pip(env_python, pip_args)
+  } else {
+    # --no-index alone still allows find-links from pip config and the environment.
+    # pip checks for the exact spelling of Python's os.devnull.
+    devnull <- if (.Platform$OS.type == "windows") "nul" else "/dev/null"
+    withr::with_envvar(
+      c(PIP_CONFIG_FILE = devnull, PIP_FIND_LINKS = NA, PIP_INDEX_URL = NA,
+        PIP_EXTRA_INDEX_URL = NA, PIP_NO_INDEX = NA),
+      .run_pip(env_python, pip_args)
+    )
+  }
   if (!identical(as.integer(status), 0L)) {
-    stop(.pip_failure_message(pip_args, wheel_dir), call. = FALSE)
+    default_pin <- is.null(wheel_dir) && is.null(policyengine_taxsim_version)
+    stop(
+      .pip_failure_message(pip_args, wheel_dir),
+      if (default_pin) .unpublished_pin_message(requirements[1], envname),
+      call. = FALSE
+    )
   }
   message("Python packages installed successfully.")
 
@@ -255,6 +263,31 @@ setup_policyengine <- function(envname = "policyengine-taxsim", force = FALSE,
     .reinstall_call(versions$policyengine_taxsim, versions$policyengine_us)
   )
   invisible(TRUE)
+}
+
+
+# Check the interpreter itself before force can remove an existing environment.
+.check_python <- function(python) {
+  if (!is.character(python) || length(python) != 1 || is.na(python) ||
+      !utils::file_test("-f", python)) {
+    stop("`python` must be the path of a Python interpreter.", call. = FALSE)
+  }
+  # Make the folder absolute but keep the file name: version managers such as
+  # mise link every tool to one program that reads the name it was run by.
+  python <- file.path(normalizePath(dirname(python)), basename(python))
+  # Read the interpreter version without loading site packages or user settings.
+  probe <- "import sys; print(*sys.version_info[:2], sep='.')"
+  version <- tryCatch(
+    suppressWarnings(system2(python, c("-I", "-S", "-c", shQuote(probe)),
+                             stdout = TRUE, stderr = FALSE, timeout = 60)),
+    error = function(e) NULL
+  )
+  bounds <- numeric_version(strsplit(sub("^>=", "", .PE_PYTHON_VERSION), ",<")[[1]])
+  if (length(version) != 1L || !is.null(attr(version, "status")) ||
+      !grepl("^[0-9]+\\.[0-9]+$", version) ||
+      numeric_version(version) < bounds[1] || numeric_version(version) >= bounds[2]) {
+    stop("`python` must run and report a version ", .PE_PYTHON_VERSION, ".", call. = FALSE)
+  }
 }
 
 
@@ -322,16 +355,17 @@ setup_policyengine <- function(envname = "policyengine-taxsim", force = FALSE,
 .pip_requirements <- function(policyengine_taxsim_version = NULL,
                               policyengine_us_version = NULL,
                               wheel_dir = NULL) {
-  taxsim_version <- .check_version(policyengine_taxsim_version,
-                                   "policyengine_taxsim_version")
+  taxsim_version <- if (is.null(wheel_dir) && is.null(policyengine_taxsim_version)) {
+    .PE_TAXSIM_VERSION
+  } else if (is.null(wheel_dir) && identical(policyengine_taxsim_version, "latest")) {
+    NULL
+  } else {
+    .check_version(policyengine_taxsim_version, "policyengine_taxsim_version")
+  }
   us_version <- .check_version(policyengine_us_version,
                                "policyengine_us_version")
-  if (is.null(taxsim_version) && is.null(wheel_dir)) {
-    taxsim_version <- .PE_TAXSIM_VERSION
-  }
   c(
-    # With a folder of wheels and no version, pip takes the newest
-    # policyengine-taxsim in the folder.
+    # A bare requirement lets pip select the newest compatible release.
     if (is.null(taxsim_version)) {
       "policyengine-taxsim"
     } else {
@@ -393,6 +427,28 @@ setup_policyengine <- function(envname = "policyengine-taxsim", force = FALSE,
         "?setup_policyengine)."
       )
     }
+  )
+}
+
+
+#' What to do when PyPI doesn't have the default release yet
+#'
+#' The release step moves the default version just before that release is
+#' uploaded. pip reports a missing release and a missing network in the same
+#' words, so this is advice and not a diagnosis.
+#'
+#' @param requirement The policyengine-taxsim requirement pip was given.
+#' @param envname The virtual environment being set up.
+#' @keywords internal
+.unpublished_pin_message <- function(requirement, envname) {
+  paste0(
+    "\nIf you are online and pip found no matching distribution for ",
+    requirement, ", that release may not be on PyPI yet. Try again later, or ",
+    "install the newest release with\n  setup_policyengine(",
+    if (envname != "policyengine-taxsim") {
+      paste0("envname = ", encodeString(envname, quote = '"'), ", ")
+    },
+    'force = TRUE, policyengine_taxsim_version = "latest")'
   )
 }
 

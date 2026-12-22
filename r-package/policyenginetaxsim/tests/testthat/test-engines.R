@@ -239,6 +239,15 @@ expect_same_results <- function(results, expected) {
   }
 }
 
+test_that("a missing dependent count before 2021 gives the same result as zero", {
+  skip_without_policyengine()
+  record <- RECORDS[RECORDS$year == 2019, ]
+  expect_equal(
+    policyengine_calculate_taxes(cbind(record, depx = NA_real_), show_progress = FALSE),
+    policyengine_calculate_taxes(cbind(record, depx = 0), show_progress = FALSE)
+  )
+})
+
 test_that("R returns what the command line returns for the same records", {
   skip_without_policyengine()
   basic <- policyengine_calculate_taxes(MIXED, show_progress = FALSE)

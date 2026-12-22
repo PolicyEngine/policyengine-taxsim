@@ -24,10 +24,12 @@ from unittest.mock import patch
 
 import pandas as pd
 import pytest
+import yaml
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
 import policyengine_taxsim
+from policyengine_taxsim.core.utils import convert_taxsim32_dependents
 from policyengine_taxsim.runners import PolicyEngineRunner, StitchedRunner
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -66,6 +68,22 @@ def test_r_package_installs_this_release_by_default():
     pin = _r_pin(R_SETUP.read_text())
     assert pin == _pyproject_version((REPO_ROOT / "pyproject.toml").read_text())
     assert pin == policyengine_taxsim.__version__
+
+
+def test_versioning_requires_both_r_jobs():
+    jobs = yaml.safe_load((REPO_ROOT / ".github/workflows/ci.yml").read_text())["jobs"]
+    assert {"lint", "test", "r-package", "r-package-install"} <= set(
+        jobs["versioning"]["needs"]
+    )
+
+
+def test_setup_docs_explain_the_limits_of_pinning():
+    readme = (R_SETUP.parents[1] / "README.md").read_text()
+    roxygen = R_SETUP.read_text().split("@param envname")[0]
+    for doc in (readme, roxygen):
+        assert "policyengine-core" in doc
+        assert "wheel_dir" in doc
+        assert "same results everywhere" not in doc
 
 
 @pytest.mark.parametrize(
@@ -187,6 +205,15 @@ def test_cutoff_year_is_readable_from_the_class():
     progress message; it is the cutoff a runner uses unless told otherwise."""
     assert isinstance(StitchedRunner.PE_MIN_YEAR, int)
     assert StitchedRunner(_records([2023])).pe_min_year == StitchedRunner.PE_MIN_YEAR
+
+
+def test_pre_2021_missing_depx_matches_zero():
+    records = _records([2019]).assign(depx=float("nan"))
+    assert convert_taxsim32_dependents(records.iloc[0].to_dict())["depx"] == 0
+    pd.testing.assert_frame_equal(
+        StitchedRunner(records).run(show_progress=False),
+        StitchedRunner(records.assign(depx=0)).run(show_progress=False),
+    )
 
 
 @settings(max_examples=100, deadline=None)

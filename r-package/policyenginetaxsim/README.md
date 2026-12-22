@@ -5,7 +5,7 @@ An R package for calculating US federal and state income taxes using [PolicyEngi
 ## Requirements
 
 - R 4.0+
-- Python 3.10 to 3.13; current tax rules need 3.11 or later
+- Python 3.11 through 3.14
 - ~500MB disk space (for Python dependencies)
 - Internet connection for the initial setup, or a folder of Python wheels (see [Setup without internet access](#setup-without-internet-access))
 
@@ -26,11 +26,11 @@ library(policyenginetaxsim)
 setup_policyengine()
 ```
 
-This creates a Python virtual environment and installs one released version of policyengine-taxsim from PyPI into it: the release that was current at the commit you installed this R package from. The same copy of the R package therefore installs the same policyengine-taxsim on any day. (Versions before 0.2.0 installed the `main` branch from GitHub, so what you got depended on the day of the first run.) If you skip this step, the first `policyengine_calculate_taxes()` call runs it for you.
+This creates a Python virtual environment and asks PyPI for the policyengine-taxsim version pinned in your copy of the R package. Just after a release, PyPI may not have it yet and setup stops. Try again later, or install the newest release with `setup_policyengine(force = TRUE, policyengine_taxsim_version = "latest")`. If you skip setup, the first `policyengine_calculate_taxes()` call runs it for you.
 
 ### Pinning versions
 
-policyengine-us, which holds the tax rules, is installed as a dependency. Unless you pin it, pip takes the newest release that fits your Python version, so two machines set up on different days can give different results for the same data. To get the same results everywhere, pin both packages:
+policyengine-us holds the tax rules. By default, pip selects the newest compatible version. You can pin both policyengine-taxsim and policyengine-us to keep their versions fixed.
 
 ```r
 setup_policyengine(
@@ -40,9 +40,9 @@ setup_policyengine(
 )
 ```
 
-`setup_policyengine()` ends by printing the versions it installed and this call with those versions filled in; `policyengine_versions()` shows them at any time. policyengine-us 2.x needs Python 3.11 or later. With Python 3.10, pip installs an older policyengine-us 1.x release with older tax rules; pass `python = "/path/to/python3.11"` to choose the interpreter when a machine has several.
+`setup_policyengine()` prints the installed versions and the call to reinstall them. You can also check them with `policyengine_versions()`. If you have several Python interpreters, pass `python = "/path/to/python3.11"` to choose one.
 
-PyPI does not keep every policyengine-us release, so a version you pin today may not be installable later. A folder of wheels is.
+Other dependencies, including policyengine-core, can still change and affect results. To fix every dependency version, save a complete folder of wheels with one version per package and reuse it with `wheel_dir`. This also preserves releases that PyPI may remove.
 
 ### Setup without internet access
 

@@ -82,10 +82,12 @@ test_that("no combination of arguments upgrades or installs from GitHub", {
 
 test_that("versions must be single version numbers", {
   bad <- list(
-    "", "latest", ">=2.0", "==3.1.1", "3.1.1 ", "3.1.1 --index-url http://x",
+    "", ">=2.0", "==3.1.1", "3.1.1 ", "3.1.1 --index-url http://x",
     "git+https://github.com/PolicyEngine/policyengine-taxsim.git", "-r",
     NA_character_, 3.1, c("3.1.1", "3.1.2"), TRUE
   )
+  expect_error(.pip_requirements(policyengine_us_version = "latest"),
+               "must be one version number")
   for (version in bad) {
     expect_error(
       .pip_requirements(policyengine_taxsim_version = version),
@@ -130,6 +132,9 @@ test_that("a folder of wheels is checked before anything is installed", {
 
 # setup_policyengine() with pip and reticulate recorded -----------------------
 
+pip_sources <- c("PIP_CONFIG_FILE", "PIP_FIND_LINKS", "PIP_INDEX_URL",
+                 "PIP_EXTRA_INDEX_URL", "PIP_NO_INDEX")
+
 # Replaces everything setup_policyengine() calls outside itself and returns
 # the environment the calls are recorded in.
 local_recorded_setup <- function(already_set_up = FALSE,
@@ -150,6 +155,7 @@ local_recorded_setup <- function(already_set_up = FALSE,
       record("pip")
       calls$pip_python <- python
       calls$pip_args <- args
+      calls$pip_env <- Sys.getenv(pip_sources, unset = NA_character_)
       pip_status
     },
     .env = env
@@ -214,6 +220,22 @@ test_that("setup passes pins and a folder of wheels to pip", {
   )
 })
 
+test_that("wheel installs isolate pip sources and restore them even on failure", {
+  withr::local_envvar(c(PIP_CONFIG_FILE = "pip.conf", PIP_FIND_LINKS = "elsewhere",
+                        PIP_INDEX_URL = "index", PIP_EXTRA_INDEX_URL = "extra",
+                        PIP_NO_INDEX = "0"))
+  before <- Sys.getenv(pip_sources)
+  calls <- local_recorded_setup(pip_status = 1L)
+  expect_error(suppressMessages(setup_policyengine(wheel_dir = local_wheel_dir())),
+               "Failed to install")
+  expect_identical(calls$pip_env[["PIP_CONFIG_FILE"]],
+                   if (.Platform$OS.type == "windows") "nul" else "/dev/null")
+  expect_true(all(is.na(calls$pip_env[-1])))
+  expect_identical(Sys.getenv(pip_sources), before)
+  expect_error(suppressMessages(setup_policyengine()), "Failed to install")
+  expect_identical(calls$pip_env, before)
+})
+
 test_that("with a folder of wheels, setup never downloads Miniconda", {
   dir <- local_wheel_dir()
   calls <- local_recorded_setup(starter = NULL)
@@ -229,9 +251,17 @@ test_that("with a folder of wheels, setup never downloads Miniconda", {
   expect_identical(calls$log, c("miniconda", "create", "pip"))
 })
 
+# A stand-in for Python's version probe, without creating an environment.
+local_python <- function(version, status = 0L, env = parent.frame()) {
+  skip_on_os("windows")
+  python <- withr::local_tempfile(.local_envir = env)
+  writeLines(c("#!/bin/sh", paste("echo", version), paste("exit", status)), python)
+  Sys.chmod(python, "0755")
+  python
+}
+
 test_that("a given Python builds the environment, with no search", {
-  python <- withr::local_tempfile()
-  file.create(python)
+  python <- local_python("3.11")
   calls <- local_recorded_setup(starter = NULL)
   suppressMessages(setup_policyengine(python = python))
   expect_identical(calls$log, c("create", "pip"))
@@ -241,6 +271,31 @@ test_that("a given Python builds the environment, with no search", {
   )
   expect_error(setup_policyengine(python = file.path(tempdir(), "no-python")),
                "`python` must be the path of a Python interpreter")
+})
+
+test_that("force checks that Python runs and is compatible before removal", {
+  calls <- local_recorded_setup(existing = "policyengine-taxsim")
+  plain <- withr::local_tempfile()
+  file.create(plain)
+  for (python in c(tempdir(), plain, local_python("3.11", 1L), local_python("invalid"),
+                   local_python("3.10"), local_python("3.15"))) {
+    expect_error(suppressMessages(setup_policyengine(force = TRUE, python = python)),
+                 "`python`")
+  }
+  expect_identical(calls$log, character(0))
+})
+
+test_that("a Python that reads the name it was run by is accepted", {
+  # As mise's shims do: links named python to a program that isn't Python.
+  dir <- withr::local_tempdir()
+  tool <- file.path(dir, "tool")
+  skip_on_os("windows")
+  writeLines(c("#!/bin/sh", 'echo "a warning" >&2',
+               'case "$0" in */python) echo 3.12;; *) exit 1;; esac'), tool)
+  Sys.chmod(tool, "0755")
+  file.symlink(tool, file.path(dir, "python"))
+  expect_null(.check_python(file.path(dir, "python")))
+  expect_error(.check_python(tool), "must run and report a version")
 })
 
 test_that("bad arguments stop before an existing environment is removed", {
@@ -286,4 +341,29 @@ test_that("a failed installation shows the command and what to check", {
     suppressMessages(setup_policyengine(wheel_dir = dir)),
     "The folder must hold wheels for policyengine-taxsim and every dependency"
   )
+})
+
+test_that("a failed default installation offers the newest release", {
+  calls <- local_recorded_setup(pip_status = 1L)
+  latest <- 'setup_policyengine(force = TRUE, policyengine_taxsim_version = "latest")'
+  error <- expect_error(suppressMessages(setup_policyengine()), "may not be on PyPI yet")
+  expect_match(conditionMessage(error), latest, fixed = TRUE)
+  # The network is still the first thing to check, and nothing is retried.
+  expect_match(conditionMessage(error), "This step needs access to PyPI")
+  expect_identical(calls$log, c("create", "pip"))
+  expect_error(suppressMessages(setup_policyengine(envname = "custom")),
+               'setup_policyengine(envname = "custom", force = TRUE', fixed = TRUE)
+
+  # Not when the caller chose the version or the source.
+  for (args in list(list(policyengine_taxsim_version = PIN),
+                    list(policyengine_taxsim_version = "latest"),
+                    list(wheel_dir = local_wheel_dir()))) {
+    error <- expect_error(suppressMessages(do.call(setup_policyengine, args)),
+                          "Failed to install")
+    expect_false(grepl("not be on PyPI yet", conditionMessage(error), fixed = TRUE))
+  }
+
+  calls <- local_recorded_setup()
+  suppressMessages(setup_policyengine(force = TRUE, policyengine_taxsim_version = "latest"))
+  expect_identical(calls$pip_args, c("-m", "pip", "install", "policyengine-taxsim"))
 })

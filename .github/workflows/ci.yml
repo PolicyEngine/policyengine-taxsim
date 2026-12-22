@@ -20,7 +20,7 @@ jobs:
   # app token, which triggers this workflow again. That commit changes only
   # the version, changelog and fragments, so skip the checks on it (as
   # policyengine.py's push workflow does) instead of re-running the full
-  # six-OS matrix. versioning and publish need lint and test, so they skip too;
+  # six-OS matrix. versioning and publish depend on these checks, so they skip too;
   # on that commit they found no fragments and re-published nothing anyway.
   lint:
     if: github.event.head_commit.message != 'Update package version'
@@ -236,7 +236,7 @@ jobs:
 
   versioning:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [lint, test]
+    needs: [lint, test, r-package, r-package-install]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
