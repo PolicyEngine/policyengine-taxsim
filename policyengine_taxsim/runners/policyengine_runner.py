@@ -1506,15 +1506,26 @@ class PolicyEngineRunner(BaseTaxRunner):
                 "w2_wages_from_qualified_business"
             ).count
             years = sorted(set(chunk_df["year"].unique()))
+            # A person with both specified service (SSTB) and other business
+            # income has a wage limit on each. policyengine-us subtracts the
+            # SSTB wages from the total to get the other businesses' wages,
+            # so the total leaves $1 billion on each side.
+            wages = {
+                "w2_wages_from_qualified_business": 2e9,
+                "sstb_w2_wages_from_qualified_business": 1e9,
+            }
             for year in years:
-                _pin_input(
-                    sim,
-                    variable_name="w2_wages_from_qualified_business",
-                    value=np.full(n_persons, 1e9),
-                    period=str(
-                        int(year) if isinstance(year, (float, np.floating)) else year
-                    ),
-                )
+                for variable_name, amount in wages.items():
+                    _pin_input(
+                        sim,
+                        variable_name=variable_name,
+                        value=np.full(n_persons, amount),
+                        period=str(
+                            int(year)
+                            if isinstance(year, (float, np.floating))
+                            else year
+                        ),
+                    )
 
         # QBID gate on rental_income (TAXSIM `otherprop`): TAXSIM only
         # triggers § 199A QBID via the explicit `pbusinc` input and never
