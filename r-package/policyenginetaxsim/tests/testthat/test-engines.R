@@ -244,7 +244,9 @@ test_that("a missing dependent count before 2021 gives the same result as zero",
   record <- RECORDS[RECORDS$year == 2019, ]
   expect_equal(
     policyengine_calculate_taxes(cbind(record, depx = NA_real_), show_progress = FALSE),
-    policyengine_calculate_taxes(cbind(record, depx = 0), show_progress = FALSE)
+    policyengine_calculate_taxes(cbind(record, depx = 0), show_progress = FALSE),
+    # reticulate keeps a pointer to each table's Python index here.
+    ignore_attr = "pandas.index"
   )
 })
 
