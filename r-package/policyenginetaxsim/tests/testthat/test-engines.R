@@ -243,8 +243,8 @@ test_that("whole-number columns with blanks reach Python as doubles", {
   csv <- "year,state,mstat,pwages,depx,page,mortgage\n2019,44,1,80000,,40,\n2023,5,1,50000,1,35,\n"
   input <- utils::read.csv(text = csv)
   # read.csv() makes these an integer and a logical column.
-  expect_type(input$depx, "integer")
-  expect_type(input$mortgage, "logical")
+  expect_true(is.integer(input$depx))
+  expect_true(is.logical(input$mortgage))
 
   calls <- local_recorded_runners()
   suppressMessages(policyengine_calculate_taxes(input))

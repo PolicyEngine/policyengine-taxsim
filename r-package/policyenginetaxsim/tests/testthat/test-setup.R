@@ -233,8 +233,7 @@ test_that("every step uses the environment it was given", {
   suppressMessages(setup_policyengine("paper"))
   messages <- capture_messages(setup_policyengine("paper", force = TRUE))
   steps <- c("check", "remove", "create", "pip", "verify", "report")
-  expect_setequal(names(calls$envs), steps)
-  expect_identical(unname(calls$envs), rep("paper", length(steps)))
+  expect_identical(calls$envs[steps], stats::setNames(rep("paper", length(steps)), steps))
   expect_identical(calls$pip_python, "/envs/paper/bin/python")
   expect_match(
     messages,
