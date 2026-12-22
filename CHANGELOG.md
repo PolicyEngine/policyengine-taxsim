@@ -1,3 +1,10 @@
+## [3.6.2] - 2026-12-22
+
+### Fixed
+
+- Make `--assume-w2-wages` lift the QBI wage limit for people who have both a specified service business and another business.
+
+
 ## [3.6.1] - 2026-12-20
 
 ### Fixed
