@@ -239,15 +239,40 @@ expect_same_results <- function(results, expected) {
   }
 }
 
-test_that("a missing dependent count before 2021 gives the same result as zero", {
+test_that("whole-number columns with blanks reach Python as doubles", {
+  csv <- "year,state,mstat,pwages,depx,page,mortgage\n2019,44,1,80000,,40,\n2023,5,1,50000,1,35,\n"
+  input <- utils::read.csv(text = csv)
+  # read.csv() makes these an integer and a logical column.
+  expect_type(input$depx, "integer")
+  expect_type(input$mortgage, "logical")
+
+  calls <- local_recorded_runners()
+  suppressMessages(policyengine_calculate_taxes(input))
+  expect_identical(calls$df$depx, c(NA, 1))
+  expect_identical(calls$df$mortgage, c(NA_real_, NA_real_))
+  expect_identical(calls$df$page, c(40L, 35L))
+})
+
+test_that("a missing value gives the same result as zero", {
   skip_without_policyengine()
-  record <- RECORDS[RECORDS$year == 2019, ]
-  expect_equal(
-    policyengine_calculate_taxes(cbind(record, depx = NA_real_), show_progress = FALSE),
-    policyengine_calculate_taxes(cbind(record, depx = 0), show_progress = FALSE),
-    # reticulate keeps a pointer to each table's Python index here.
-    ignore_attr = "pandas.index"
-  )
+  # An integer NA must not reach either engine as an amount.
+  for (year in c(2019, 2023)) {
+    record <- RECORDS[RECORDS$year == year, ]
+    for (column in c("depx", "swages", "psemp")) {
+      zero <- record
+      zero[[column]] <- 0
+      expected <- policyengine_calculate_taxes(zero, show_progress = FALSE)
+      for (missing in list(NA_real_, NA_integer_)) {
+        blank <- record
+        blank[[column]] <- missing
+        expect_equal(
+          policyengine_calculate_taxes(blank, show_progress = FALSE), expected,
+          # reticulate keeps a pointer to each table's Python index here.
+          ignore_attr = "pandas.index", label = paste(year, column, typeof(missing))
+        )
+      }
+    }
+  }
 })
 
 test_that("R returns what the command line returns for the same records", {

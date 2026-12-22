@@ -296,6 +296,9 @@ jobs:
           add: "."
           message: Update package version
 
+  # If this job fails, rerun it before merging anything else. The version commit
+  # has already moved the R package's pin, so until this release is on PyPI the
+  # r-package-install job fails on main and no new release can start.
   publish:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: [versioning]

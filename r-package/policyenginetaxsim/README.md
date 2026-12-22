@@ -30,17 +30,17 @@ This creates a Python virtual environment and asks PyPI for the policyengine-tax
 
 ### Pinning versions
 
-policyengine-us holds the tax rules. By default, pip selects the newest compatible version. You can pin both policyengine-taxsim and policyengine-us to keep their versions fixed.
+policyengine-us holds the tax rules. By default, pip selects the newest compatible version. You can pin both policyengine-taxsim and policyengine-us to keep their versions fixed. PyPI doesn't keep every release, so check that both versions are still there first: `force = TRUE` removes the environment you have.
 
 ```r
 setup_policyengine(
   force = TRUE,
-  policyengine_taxsim_version = "3.1.1",
-  policyengine_us_version = "2.38.0"
+  policyengine_taxsim_version = "3.6.2",
+  policyengine_us_version = "2.239.25"
 )
 ```
 
-`setup_policyengine()` prints the installed versions and the call to reinstall them. You can also check them with `policyengine_versions()`. If you have several Python interpreters, pass `python = "/path/to/python3.11"` to choose one.
+`setup_policyengine()` prints the installed versions and the call to reinstall them. Restart R after you reinstall, because a session that has already loaded the Python packages keeps running the old ones. You can also check them with `policyengine_versions()`. If you have several Python interpreters, pass `python = "/path/to/python3.11"` to choose one.
 
 Other dependencies, including policyengine-core, can still change and affect results. To fix every dependency version, save a complete folder of wheels with one version per package and reuse it with `wheel_dir`. This also preserves releases that PyPI may remove.
 
@@ -191,7 +191,7 @@ summary_comparison(comparison)
 # Check if setup is complete
 check_policyengine_setup()
 
-# Reinstall if something went wrong
+# Reinstall if something went wrong, then restart R
 setup_policyengine(force = TRUE)
 ```
 

@@ -3,11 +3,17 @@
 # Python >=3.11,<3.15.
 .PE_PYTHON_VERSION <- ">=3.11,<3.15"
 
+# The repository has no built help pages, so messages point here.
+.README_URL <- paste0(
+  "https://github.com/PolicyEngine/policyengine-taxsim/tree/main/",
+  "r-package/policyenginetaxsim"
+)
+
 # The policyengine-taxsim release setup_policyengine() installs by default.
 # The release step (.github/bump_version.py) rewrites this line together with
 # the version in pyproject.toml, and tests/test_r_package.py fails when
 # the two differ. Do not edit it by hand.
-.PE_TAXSIM_VERSION <- "3.6.1"
+.PE_TAXSIM_VERSION <- "3.6.2"
 
 #' Set up PolicyEngine Python environment
 #'
@@ -53,12 +59,13 @@
 #' @param envname Name of the virtual environment to create. Default is
 #'   "policyengine-taxsim".
 #' @param force If TRUE, will reinstall even if environment already exists.
-#'   Default is FALSE.
+#'   Default is FALSE. Restart R afterwards: a session that has already
+#'   loaded the Python packages keeps running the old ones.
 #' @param policyengine_us_version Optional. Pin policyengine-us to a specific
-#'   version (e.g., "2.25.2"). If NULL (default), uses whatever version pip
+#'   version (e.g., "2.239.25"). If NULL (default), uses whatever version pip
 #'   resolves.
 #' @param policyengine_taxsim_version Optional. The policyengine-taxsim
-#'   version to install (e.g., "3.1.1"). NULL (default) requests the pinned
+#'   version to install (e.g., "3.6.2"). NULL (default) requests the pinned
 #'   release from PyPI or the newest version in `wheel_dir` when supplied.
 #'   Use `"latest"` to request the newest compatible release from PyPI.
 #' @param wheel_dir Optional. Path of a folder of Python wheels holding
@@ -80,9 +87,10 @@
 #' # Force reinstall if something went wrong
 #' setup_policyengine(force = TRUE)
 #'
-#' # Pin the calculator and the tax rules
-#' setup_policyengine(force = TRUE, policyengine_taxsim_version = "3.1.1",
-#'                    policyengine_us_version = "2.38.0")
+#' # Pin the calculator and the tax rules. PyPI does not keep every release,
+#' # so check there first: force = TRUE removes the environment you have.
+#' setup_policyengine(force = TRUE, policyengine_taxsim_version = "3.6.2",
+#'                    policyengine_us_version = "2.239.25")
 #'
 #' # Install without internet access, from a folder of wheels
 #' setup_policyengine(wheel_dir = "policyengine-wheels")
@@ -103,7 +111,7 @@ setup_policyengine <- function(envname = "policyengine-taxsim", force = FALSE,
     wheel_dir = wheel_dir
   )
   if (!is.null(python)) {
-    .check_python(python)
+    python <- .check_python(python)
   }
 
   # Check if already set up (unless forcing)
@@ -173,6 +181,9 @@ setup_policyengine <- function(envname = "policyengine-taxsim", force = FALSE,
 
   if (envname %in% existing_envs) {
     if (force) {
+      if (!is.null(python)) {
+        .check_python_builds_env(python)
+      }
       message("Removing existing environment...")
       reticulate::virtualenv_remove(envname, confirm = FALSE)
     } else {
@@ -260,13 +271,19 @@ setup_policyengine <- function(envname = "policyengine-taxsim", force = FALSE,
   message(
     "\nSetup complete! You can now use policyengine_calculate_taxes()\n",
     "To install these versions again:\n  ",
-    .reinstall_call(versions$policyengine_taxsim, versions$policyengine_us)
+    .reinstall_call(versions$policyengine_taxsim, versions$policyengine_us,
+                    envname, wheel_dir),
+    if (force) {
+      paste0("\nRestart R before you calculate taxes. This session may still ",
+             "have the old versions loaded.")
+    }
   )
   invisible(TRUE)
 }
 
 
 # Check the interpreter itself before force can remove an existing environment.
+# Returns its absolute path, with any ~ expanded.
 .check_python <- function(python) {
   if (!is.character(python) || length(python) != 1 || is.na(python) ||
       !utils::file_test("-f", python)) {
@@ -288,6 +305,28 @@ setup_policyengine <- function(envname = "policyengine-taxsim", force = FALSE,
       numeric_version(version) < bounds[1] || numeric_version(version) >= bounds[2]) {
     stop("`python` must run and report a version ", .PE_PYTHON_VERSION, ".", call. = FALSE)
   }
+  python
+}
+
+
+# Build a trial environment before force removes the existing one. A Python can
+# report a good version and still lack pip, venv or the shared library that
+# reticulate needs, and virtualenv_create() checks for all of them.
+.check_python_builds_env <- function(python) {
+  trial <- tempfile("policyengine-trial-")
+  on.exit(unlink(trial, recursive = TRUE), add = TRUE)
+  message("Checking that `python` can build a virtual environment...")
+  tryCatch(
+    reticulate::virtualenv_create(trial, python = python, packages = FALSE),
+    error = function(e) {
+      stop(
+        "`python` cannot build a virtual environment, so the existing one was ",
+        "kept. Error: ", conditionMessage(e),
+        call. = FALSE
+      )
+    }
+  )
+  invisible(TRUE)
 }
 
 
@@ -416,15 +455,15 @@ setup_policyengine <- function(envname = "policyengine-taxsim", force = FALSE,
         "Check the pip output above. This step needs access to PyPI (or the ",
         "package index pip is configured to use), and the version asked for ",
         "must still be there: PyPI does not keep every release.\n",
-        "To install without internet access, see `wheel_dir` in ",
-        "?setup_policyengine."
+        "To install without internet access, see `wheel_dir` in the README:\n",
+        "  ", .README_URL
       )
     } else {
       paste0(
         "Check the pip output above. The folder must hold wheels for ",
         "policyengine-taxsim and every dependency, built for this operating ",
-        "system and the Python version of the environment (see `python` in ",
-        "?setup_policyengine)."
+        "system and the Python version of the environment. See the README:\n",
+        "  ", .README_URL
       )
     }
   )
@@ -444,11 +483,8 @@ setup_policyengine <- function(envname = "policyengine-taxsim", force = FALSE,
   paste0(
     "\nIf you are online and pip found no matching distribution for ",
     requirement, ", that release may not be on PyPI yet. Try again later, or ",
-    "install the newest release with\n  setup_policyengine(",
-    if (envname != "policyengine-taxsim") {
-      paste0("envname = ", encodeString(envname, quote = '"'), ", ")
-    },
-    'force = TRUE, policyengine_taxsim_version = "latest")'
+    "install the newest release with\n  ",
+    .setup_call(envname, policyengine_taxsim_version = "latest")
   )
 }
 
@@ -457,13 +493,38 @@ setup_policyengine <- function(envname = "policyengine-taxsim", force = FALSE,
 #'
 #' @param policyengine_taxsim_version,policyengine_us_version Installed
 #'   versions, as `policyengine_versions()` reports them.
+#' @param envname The virtual environment they are in.
+#' @param wheel_dir NULL or the folder of wheels they came from.
 #' @keywords internal
 .reinstall_call <- function(policyengine_taxsim_version,
-                            policyengine_us_version) {
+                            policyengine_us_version,
+                            envname = "policyengine-taxsim",
+                            wheel_dir = NULL) {
+  .setup_call(
+    envname,
+    policyengine_taxsim_version = policyengine_taxsim_version,
+    policyengine_us_version = policyengine_us_version,
+    wheel_dir = wheel_dir
+  )
+}
+
+
+#' A setup_policyengine() call to show the user
+#'
+#' @param envname The virtual environment. Left out when it is the default.
+#' @param ... Text arguments of the call. NULL ones are left out.
+#' @keywords internal
+.setup_call <- function(envname, ...) {
+  quoted <- function(x) encodeString(x, quote = '"')
+  args <- unlist(list(...))
   paste0(
-    "setup_policyengine(force = TRUE, policyengine_taxsim_version = \"",
-    policyengine_taxsim_version, "\", policyengine_us_version = \"",
-    policyengine_us_version, "\")"
+    "setup_policyengine(",
+    paste(c(
+      if (envname != "policyengine-taxsim") paste("envname =", quoted(envname)),
+      "force = TRUE",
+      if (length(args)) paste(names(args), "=", quoted(args))
+    ), collapse = ", "),
+    ")"
   )
 }
 

@@ -22,7 +22,9 @@
 #'   year, as this function did before version 0.2.0. See Details.
 #'
 #' @return A tibble with tax calculation results, one row for each row of
-#'   `.data`, in the same order and linked by `taxsimid`. Basic output includes:
+#'   `.data`, in the same order and linked by `taxsimid`. (TAXSIM-35 returns a
+#'   row for every state when a record before 2021 has `state = -1`.) Basic
+#'   output includes:
 #'   \describe{
 #'     \item{taxsimid}{Record identifier from input}
 #'     \item{year}{Tax year}
@@ -149,13 +151,14 @@ policyengine_calculate_taxes <- function(.data,
   engine <- match.arg(engine)
 
   # Auto-setup on first use
-  if (!check_policyengine_setup(quiet = TRUE)) {
+  envname <- .get_pe_envname()
+  if (!check_policyengine_setup(quiet = TRUE, envname = envname)) {
     message("PolicyEngine not yet set up. Running one-time setup...")
-    setup_policyengine()
+    setup_policyengine(envname)
   }
 
   # Activate the virtual environment
-  reticulate::use_virtualenv(.get_pe_envname(), required = TRUE)
+  reticulate::use_virtualenv(envname, required = TRUE)
 
   # Validate input
   if (!is.data.frame(.data)) {
@@ -198,7 +201,7 @@ policyengine_calculate_taxes <- function(.data,
   runners <- reticulate::import("policyengine_taxsim.runners")
 
   # Convert R data frame to pandas DataFrame
-  py_df <- reticulate::r_to_py(input_df)
+  py_df <- reticulate::r_to_py(.missing_to_double(input_df))
 
   # Create runner and execute
   runner <- .make_runner(runners, py_df, engine)
@@ -325,8 +328,8 @@ policyengine_calculate_taxes <- function(.data,
   if (!reticulate::py_has_attr(runners, "StitchedRunner")) {
     stop(
       "The installed policyengine-taxsim has no StitchedRunner, which this ",
-      "version of the R package needs. Update it with ",
-      "setup_policyengine(force = TRUE).",
+      "version of the R package needs. Update it with\n  ",
+      .setup_call(.get_pe_envname()), "\nand restart R.",
       call. = FALSE
     )
   }
@@ -336,6 +339,31 @@ policyengine_calculate_taxes <- function(.data,
     return(runners$StitchedRunner(py_df, pe_min_year = 0L))
   }
   runners$StitchedRunner(py_df)
+}
+
+
+#' Make missing values in whole-number columns readable by Python
+#'
+#' By default reticulate passes an integer NA to pandas as -2147483648, which
+#' the runners would take for an amount. A double NA arrives as NaN, which they
+#' read as a blank. `read.csv()` makes a column of whole numbers with blanks an
+#' integer column, and an empty column a logical one.
+#'
+#' @param df Data frame about to be passed to Python.
+#' @return `df`, with integer and logical columns that have missing values as
+#'   doubles.
+#' @keywords internal
+.missing_to_double <- function(df) {
+  affected <- vapply(
+    df,
+    function(column) {
+      (is.integer(column) || is.logical(column)) && !is.factor(column) &&
+        anyNA(column)
+    },
+    logical(1)
+  )
+  df[affected] <- lapply(df[affected], as.double)
+  df
 }
 
 
@@ -363,6 +391,11 @@ policyengine_calculate_taxes <- function(.data,
     "VT" = 46, "VA" = 47, "WA" = 48, "WV" = 49, "WI" = 50,
     "WY" = 51
   )
+
+  # A factor's integer codes are not state codes; use its labels.
+  if (is.factor(df$state)) {
+    df$state <- as.character(df$state)
+  }
 
   # Check if state column contains characters (abbreviations)
   if (is.character(df$state)) {

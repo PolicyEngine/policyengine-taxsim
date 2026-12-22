@@ -141,13 +141,20 @@ local_recorded_setup <- function(already_set_up = FALSE,
                                  starter = "/usr/bin/python3.12",
                                  existing = character(0),
                                  pip_status = 0L,
+                                 trial_works = TRUE,
                                  env = parent.frame()) {
   calls <- new.env()
   calls$log <- character(0)
+  calls$envs <- character(0)
   record <- function(what) calls$log <- c(calls$log, what)
+  use_env <- function(step, envname) calls$envs[step] <- envname
   local_mocked_bindings(
-    check_policyengine_setup = function(...) already_set_up,
+    check_policyengine_setup = function(quiet = FALSE, envname = "policyengine-taxsim") {
+      use_env("check", envname)
+      already_set_up
+    },
     policyengine_versions = function(envname = "policyengine-taxsim") {
+      use_env("report", envname)
       list(policyengine_taxsim = "3.1.1", policyengine_us = "2.38.0",
            policyengine_core = "3.32.29")
     },
@@ -164,13 +171,27 @@ local_recorded_setup <- function(already_set_up = FALSE,
     virtualenv_starter = function(...) starter,
     install_miniconda = function(...) record("miniconda"),
     virtualenv_list = function() existing,
-    virtualenv_remove = function(envname, ...) record("remove"),
+    virtualenv_remove = function(envname, ...) {
+      use_env("remove", envname)
+      record("remove")
+    },
     virtualenv_create = function(envname, ...) {
+      if (grepl("policyengine-trial-", envname, fixed = TRUE)) {
+        record("trial")
+        calls$trial <- list(envname = envname, ...)
+        if (!trial_works) stop("no module named venv")
+        dir.create(envname)
+        return(invisible(envname))
+      }
+      use_env("create", envname)
       record("create")
       calls$create <- list(envname = envname, ...)
     },
-    virtualenv_python = function(envname) file.path("/envs", envname, "bin/python"),
-    use_virtualenv = function(...) NULL,
+    virtualenv_python = function(envname) {
+      use_env("pip", envname)
+      file.path("/envs", envname, "bin/python")
+    },
+    use_virtualenv = function(envname, ...) use_env("verify", envname),
     import = function(...) list(PolicyEngineRunner = function(...) NULL),
     .package = "reticulate",
     .env = env
@@ -204,6 +225,36 @@ test_that("setup installs the pinned release with one pip call", {
            '"3.1.1", policyengine_us_version = "2.38.0")'),
     fixed = TRUE, all = FALSE
   )
+})
+
+test_that("every step uses the environment it was given", {
+  calls <- local_recorded_setup(existing = c("policyengine-taxsim", "paper"))
+  # Without force, the check comes first; with it, the old environment goes.
+  suppressMessages(setup_policyengine("paper"))
+  messages <- capture_messages(setup_policyengine("paper", force = TRUE))
+  steps <- c("check", "remove", "create", "pip", "verify", "report")
+  expect_setequal(names(calls$envs), steps)
+  expect_identical(unname(calls$envs), rep("paper", length(steps)))
+  expect_identical(calls$pip_python, "/envs/paper/bin/python")
+  expect_match(
+    messages,
+    paste0('setup_policyengine(envname = "paper", force = TRUE, ',
+           'policyengine_taxsim_version = "3.1.1", ',
+           'policyengine_us_version = "2.38.0")'),
+    fixed = TRUE, all = FALSE
+  )
+})
+
+test_that("the reinstall call names the folder of wheels it came from", {
+  dir <- local_wheel_dir()
+  calls <- local_recorded_setup()
+  messages <- capture_messages(setup_policyengine(wheel_dir = dir))
+  expect_match(messages, paste0('policyengine_us_version = "2.38.0", wheel_dir = "', dir, '")'),
+               fixed = TRUE, all = FALSE)
+  # A first setup has nothing old loaded; a forced one may.
+  expect_false(any(grepl("Restart R", messages, fixed = TRUE)))
+  messages <- capture_messages(setup_policyengine(force = TRUE))
+  expect_match(messages, "Restart R before you calculate taxes", fixed = TRUE, all = FALSE)
 })
 
 test_that("setup passes pins and a folder of wheels to pip", {
@@ -267,7 +318,8 @@ test_that("a given Python builds the environment, with no search", {
   expect_identical(calls$log, c("create", "pip"))
   expect_identical(
     calls$create,
-    list(envname = "policyengine-taxsim", python = python, packages = FALSE)
+    list(envname = "policyengine-taxsim", python = .check_python(python),
+         packages = FALSE)
   )
   expect_error(setup_policyengine(python = file.path(tempdir(), "no-python")),
                "`python` must be the path of a Python interpreter")
@@ -285,6 +337,31 @@ test_that("force checks that Python runs and is compatible before removal", {
   expect_identical(calls$log, character(0))
 })
 
+test_that("force keeps the environment when Python cannot build a new one", {
+  python <- local_python("3.11")
+  calls <- local_recorded_setup(existing = "policyengine-taxsim", trial_works = FALSE)
+  expect_error(
+    suppressMessages(setup_policyengine(force = TRUE, python = python)),
+    "so the existing one was kept. Error: no module named venv"
+  )
+  expect_identical(calls$log, "trial")
+
+  calls <- local_recorded_setup(existing = "policyengine-taxsim")
+  suppressMessages(setup_policyengine(force = TRUE, python = python))
+  expect_identical(calls$log, c("trial", "remove", "create", "pip"))
+  expect_identical(calls$trial$python, calls$create$python)
+  expect_false(dir.exists(calls$trial$envname))
+})
+
+test_that("the environment is built from the absolute path to Python", {
+  # reticulate cannot run a path that starts with ~ or is relative.
+  python <- local_python("3.11")
+  withr::local_dir(dirname(python))
+  calls <- local_recorded_setup()
+  suppressMessages(setup_policyengine(python = file.path(".", basename(python))))
+  expect_identical(calls$create$python, .check_python(python))
+})
+
 test_that("a Python that reads the name it was run by is accepted", {
   # As mise's shims do: links named python to a program that isn't Python.
   dir <- withr::local_tempdir()
@@ -294,7 +371,8 @@ test_that("a Python that reads the name it was run by is accepted", {
                'case "$0" in */python) echo 3.12;; *) exit 1;; esac'), tool)
   Sys.chmod(tool, "0755")
   file.symlink(tool, file.path(dir, "python"))
-  expect_null(.check_python(file.path(dir, "python")))
+  expect_identical(.check_python(file.path(dir, "python")),
+                   file.path(normalizePath(dir), "python"))
   expect_error(.check_python(tool), "must run and report a version")
 })
 
