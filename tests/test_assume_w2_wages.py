@@ -306,3 +306,36 @@ def test_stdin_command_flag_gives_full_qbid_for_pbusinc():
     assert default["qbid"] == pytest.approx(0, abs=1)
     assert assumed["qbid"] == pytest.approx(73_918.10, abs=1)
     assert assumed["fiitax"] < default["fiitax"]
+
+
+def test_flag_lifts_the_wage_limit_on_sstb_and_other_income_together():
+    """
+    Single filer, 2024: $50,000 of pbusinc, $150,000 of pprofinc (a specified
+    service business) and $40,000 of interest.
+
+    Hand computation:
+    - SECA = 168,600 x 12.4% + 184,700 x 2.9% = 26,262.70; half is 13,131.35.
+    - AGI 226,868.65; less the 14,600 standard deduction = 212,268.65, inside
+      the 191,950 to 241,950 phase-in range.
+    - Share of the service business that counts:
+      1 - (212,268.65 - 191,950) / 50,000 = 0.593627.
+    - QBI 46,717.1625 and 140,151.4875 after each one's share of the SECA
+      deduction.
+    - QBID = 20% x (46,717.1625 + 0.593627 x 140,151.4875) = 25,982.97.
+    A zero wage amount for the service business would shrink its part.
+    """
+    records = pd.DataFrame(
+        {
+            "taxsimid": [1],
+            "year": [2024],
+            "state": [0],
+            "mstat": [1],
+            "page": [40],
+            "pbusinc": [50_000.0],
+            "pprofinc": [150_000.0],
+            "intrec": [40_000.0],
+            "idtl": [2],
+        }
+    )
+    result = PolicyEngineRunner(records, assume_w2_wages=True).run(show_progress=False)
+    assert result["qbid"].iloc[0] == pytest.approx(25_982.97, abs=1)
