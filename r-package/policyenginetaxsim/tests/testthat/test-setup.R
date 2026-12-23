@@ -383,14 +383,41 @@ test_that("force refuses a Python inside the environment it removes", {
     .package = "reticulate"
   )
   env_name <- basename(dirname(python))
-  expect_error(.check_python_outside_env(python, env_name),
-               "inside the environment that force = TRUE removes")
+  refusal <- "inside the environment that force = TRUE removes"
+  expect_error(.check_python_outside_env(python, env_name), refusal)
+
+  # So is a link from outside, direct or through a second, relative link. A
+  # link to a Python outside the environment is fine.
+  links <- withr::local_tempdir(tmpdir = dirname(dirname(python)))
+  file.symlink(python, file.path(links, "direct"))
+  file.symlink("direct", file.path(links, "chained"))
+  for (link in file.path(links, c("direct", "chained"))) {
+    expect_error(.check_python_outside_env(link, env_name), refusal)
+    expect_true(.check_python_outside_env(link, "another"))
+  }
   # A folder whose name starts the same way is outside it.
   expect_true(.check_python_outside_env(
     python, substr(env_name, 1, nchar(env_name) - 1)
   ))
   suppressMessages(setup_policyengine("paper", force = TRUE, python = python))
   expect_identical(calls$log, c("trial", "remove", "create", "pip"))
+})
+
+test_that("setup stops before it removes the environment its Python is in", {
+  python <- .check_python(local_python("3.11"))
+  env_name <- basename(dirname(python))
+  calls <- local_recorded_setup(existing = c("paper", env_name))
+  local_mocked_bindings(
+    virtualenv_python = function(envname) {
+      file.path(dirname(dirname(python)), envname, "bin", "python")
+    },
+    .package = "reticulate"
+  )
+  expect_error(
+    suppressMessages(setup_policyengine(env_name, force = TRUE, python = python)),
+    "inside the environment that force = TRUE removes"
+  )
+  expect_identical(calls$log, character(0))
 })
 
 test_that("the environment is built from the absolute path to Python", {

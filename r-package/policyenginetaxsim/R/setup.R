@@ -310,19 +310,32 @@ setup_policyengine <- function(envname = "policyengine-taxsim", force = FALSE,
 }
 
 
-# Removing an environment also removes a Python inside it.
+# Removing an environment also removes a Python inside it, and breaks a link to
+# one. An environment's own Python is a link to the Python it was built from, so
+# each link in the chain is checked, not only where the chain ends.
 .check_python_outside_env <- function(python, envname) {
   env_dir <- dirname(dirname(reticulate::virtualenv_python(envname)))
   env_dir <- normalizePath(env_dir, winslash = "/", mustWork = FALSE)
-  python_dir <- normalizePath(dirname(python), winslash = "/", mustWork = FALSE)
-  if (startsWith(paste0(python_dir, "/"), paste0(env_dir, "/"))) {
-    stop(
-      "`python` is inside the environment that force = TRUE removes. Pass the ",
-      "Python that environment was built from, or leave `python` out.",
-      call. = FALSE
-    )
+  repeat {
+    python_dir <- normalizePath(dirname(python), winslash = "/", mustWork = FALSE)
+    if (startsWith(paste0(python_dir, "/"), paste0(env_dir, "/"))) {
+      stop(
+        "`python` is inside the environment that force = TRUE removes, or links ",
+        "to a Python there. Pass the Python that environment was built from, or ",
+        "leave `python` out.",
+        call. = FALSE
+      )
+    }
+    # "" when this isn't a link. .check_python() ran it, so the chain ends.
+    target <- Sys.readlink(python)
+    if (is.na(target) || !nzchar(target)) {
+      return(invisible(TRUE))
+    }
+    if (!grepl("^(/|[A-Za-z]:)", target)) {
+      target <- file.path(dirname(python), target)
+    }
+    python <- target
   }
-  invisible(TRUE)
 }
 
 

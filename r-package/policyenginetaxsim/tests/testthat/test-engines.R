@@ -195,6 +195,12 @@ test_that("an installed policyengine-taxsim without StitchedRunner says to updat
       "has no StitchedRunner.*setup_policyengine\\(force = TRUE\\)"
     )
   }
+  old <- options(policyenginetaxsim.envname = "paper")
+  tryCatch(
+    expect_error(policyengine_calculate_taxes(RECORDS),
+                 "has no StitchedRunner.*setup_policyengine\\(.*paper.*force = TRUE\\)"),
+    finally = options(old)
+  )
   expect_identical(calls$log, character(0))
 })
 
