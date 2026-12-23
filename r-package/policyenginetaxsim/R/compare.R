@@ -43,9 +43,10 @@
 compare_with_taxsim <- function(.data, tolerance = 15, show_progress = TRUE) {
 
   # Auto-setup on first use
-  if (!check_policyengine_setup(quiet = TRUE)) {
+  envname <- .get_pe_envname()
+  if (!check_policyengine_setup(quiet = TRUE, envname = envname)) {
     message("PolicyEngine not yet set up. Running one-time setup...")
-    setup_policyengine()
+    setup_policyengine(envname)
   }
 
   # Validate input
@@ -72,14 +73,14 @@ compare_with_taxsim <- function(.data, tolerance = 15, show_progress = TRUE) {
   }
 
   # Activate Python environment
-  reticulate::use_virtualenv("policyengine-taxsim", required = TRUE)
+  reticulate::use_virtualenv(envname, required = TRUE)
 
   # Import runners
   runners <- reticulate::import("policyengine_taxsim.runners")
   pd <- reticulate::import("pandas")
 
   # Convert to Python DataFrame
-  py_df <- pd$DataFrame(input_df)
+  py_df <- pd$DataFrame(.missing_to_double(input_df))
 
   # Run TAXSIM
   if (show_progress) message("Running TAXSIM...")

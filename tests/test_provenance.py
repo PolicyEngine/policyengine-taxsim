@@ -28,6 +28,7 @@ import sys
 from pathlib import Path
 from types import SimpleNamespace
 
+import numpy as np
 import pandas as pd
 import pytest
 from click.testing import CliRunner
@@ -37,6 +38,8 @@ from hypothesis import strategies as st
 import policyengine_taxsim
 from policyengine_taxsim.cli import cli
 from policyengine_taxsim.core import provenance as prov
+from policyengine_taxsim.core import taxsim_binaries
+from policyengine_taxsim.core.taxsim_binaries import read_build_stamp
 from policyengine_taxsim.runners.stitched_runner import StitchedRunner
 from policyengine_taxsim.runners.taxsim_runner import (
     TaxsimRunner,
@@ -72,6 +75,7 @@ class FakeStitchedRunner(StitchedRunner):
 
     def run(self, show_progress=True, on_progress=None):
         df = self.input_df
+        self.result_source_positions = np.arange(len(df))
         return pd.DataFrame(
             {
                 "taxsimid": df["taxsimid"],
@@ -99,7 +103,7 @@ def test_version_reports_emulator_model_and_taxsim_build():
     assert lines["policyengine-us"] == importlib.metadata.version("policyengine-us")
     assert lines["policyengine-core"] == importlib.metadata.version("policyengine-core")
     binary = default_taxsim_executable()
-    build = prov.read_binary_build(binary)
+    build = read_build_stamp(binary)
     assert re.fullmatch(r"cd\d{10}", build), build
     assert lines["TAXSIM binary"] == f"{build} ({binary.name})"
     assert lines["Python"] == platform.python_version()
@@ -146,13 +150,13 @@ def test_version_report_when_binary_missing(tmp_path):
 
 @pytest.mark.parametrize("binary", TAXSIMTEST_BINARIES, ids=lambda p: p.name)
 def test_every_bundled_binary_has_one_build_stamp(binary):
-    assert re.fullmatch(r"cd\d{10}", prov.read_binary_build(binary) or "")
+    assert re.fullmatch(r"cd\d{10}", read_build_stamp(binary) or "")
 
 
 def test_reads_pre_2026_cdate_stamp():
     # The bundled taxsim35 macOS build predates the cdYYYYMMDDHH format.
     binary = REPO / "resources" / "taxsim35" / "taxsim35-osx.exe"
-    assert prov.read_binary_build(binary) == "2025Aug23"
+    assert read_build_stamp(binary) == "2025Aug23"
 
 
 def test_static_build_matches_build_the_binary_prints():
@@ -161,24 +165,7 @@ def test_static_build_matches_build_the_binary_prints():
     df = pd.read_csv(io.StringIO(f"{HEADER}\n{PRE_2021_RECORD}\n"))
     runner = TaxsimRunner(df)
     runner.run(show_progress=False)
-    assert runner.binary_build_date == prov.read_binary_build(runner.taxsim_path)
-
-
-@given(st.text(alphabet="0123456789", min_size=10, max_size=10))
-def test_parse_new_style_stamp(digits):
-    assert prov.parse_build_stamp(f"cd{digits}") == f"cd{digits}"
-
-
-@given(st.text(alphabet=st.characters(categories=["L", "N"]), min_size=1))
-def test_parse_cdate_stamp(date):
-    assert prov.parse_build_stamp(f"cdate-{date}") == date
-
-
-@given(st.text())
-def test_parse_rejects_other_header_columns(token):
-    assume(not token.startswith("cdate-"))
-    assume(not re.fullmatch(r"cd\d{10}", token))
-    assert prov.parse_build_stamp(token) is None
+    assert runner.binary_build_date == read_build_stamp(runner.taxsim_path)
 
 
 # No deadline: each example writes a file, which can stall on a busy runner.
@@ -187,30 +174,31 @@ def test_parse_rejects_other_header_columns(token):
     prefix=st.binary(max_size=200),
     suffix=st.binary(max_size=200),
     digits=st.text(alphabet="0123456789", min_size=10, max_size=10),
+    # NBER's executables close the literal; PolicyEngine/taxsim's end it with NUL.
+    terminator=st.sampled_from([b'"\x00', b"\x00"]),
     copies=st.integers(min_value=1, max_value=3),
 )
-def test_read_binary_build_finds_embedded_stamp(
-    tmp_path, prefix, suffix, digits, copies
+def test_read_build_stamp_finds_embedded_stamp(
+    tmp_path, prefix, suffix, digits, terminator, copies
 ):
     stamp = f"cd{digits}"
-    blob = prefix + (f'"{stamp}"'.encode() + b"\x00") * copies + suffix
-    assume(
-        {m.group(1) for m in prov._EMBEDDED_BUILD.finditer(blob)} == {stamp.encode()}
-    )
+    blob = prefix + (f'"{stamp}'.encode() + terminator) * copies + suffix
+    found = taxsim_binaries._EMBEDDED_STAMP.finditer(blob)
+    assume({m.group(1) for m in found} == {stamp.encode()})
     path = tmp_path / "taxsim.exe"
     path.write_bytes(blob)
-    assert prov.read_binary_build(path) == stamp
+    assert read_build_stamp(path) == stamp
 
 
-def test_read_binary_build_without_one_stamp(tmp_path):
+def test_read_build_stamp_without_one_stamp(tmp_path):
     path = tmp_path / "taxsim.exe"
     path.write_bytes(b'\x00"cd2026081819"\x00"cd2026081318"\x00')
-    assert prov.read_binary_build(path) is None  # ambiguous
+    assert read_build_stamp(path) is None  # ambiguous
     path.write_bytes(b"\x00cd2026081819\x00")
-    assert prov.read_binary_build(path) is None  # not a string literal
+    assert read_build_stamp(path) is None  # not a string literal
     path.write_bytes(b"no stamp here")
-    assert prov.read_binary_build(path) is None
-    assert prov.read_binary_build(tmp_path / "missing.exe") is None
+    assert read_build_stamp(path) is None
+    assert read_build_stamp(tmp_path / "missing.exe") is None
 
 
 # --provenance on the stdin drop-in command --------------------------------
@@ -288,7 +276,7 @@ def test_sidecar_contents(tmp_path, fake_runner):
     assert record["taxsimBinary"] == binary.name
     assert record["taxsimBinaryPath"] == str(binary.resolve())
     assert record["taxsimBinarySha256"] == sha256(binary.read_bytes())
-    assert record["taxsimBinaryBuild"] == prov.read_binary_build(binary)
+    assert record["taxsimBinaryBuild"] == read_build_stamp(binary)
     assert record["pythonVersion"] == platform.python_version()
     assert record["options"]["disable_salt"] is True
     assert record["options"]["scorp_treatment"] in {"active", "passive"}
@@ -370,13 +358,14 @@ def test_hash_covers_everything_written_to_stdout(tmp_path, monkeypatch):
 
 
 def test_logs_warnings_stay_off_stdout(tmp_path):
-    """--logs diagnostics go to stderr: with a reused taxsimid the YAML step
-    warns, and stdout still holds only the CSV (real TAXSIM binary)."""
+    """--logs diagnostics go to stderr: the YAML step warns about a taxsimid
+    it can't name a file after, and stdout still holds only the CSV (real
+    TAXSIM binary)."""
     sidecar = tmp_path / "run.json"
     result = CliRunner().invoke(
         cli,
         ["--logs", "--provenance", str(sidecar)],
-        input=csv_bytes([PRE_2021_RECORD, "1,2018,5,1,40,0,0,60000,2"]),
+        input=csv_bytes(["inf,2018,5,1,40,0,0,60000,2"]),
     )
     assert result.exit_code == 0, result.output
     assert result.stdout.startswith("taxsimid,"), result.stdout
@@ -544,7 +533,7 @@ def test_taxsim_subcommand_records_binary_it_ran(tmp_path):
     assert record["taxsimBinaryPath"] == str(custom.resolve())
     assert record["taxsimBinarySha256"] == sha256(custom.read_bytes())
     assert record["taxsimBinarySha256"] != sha256(default.read_bytes())
-    assert record["taxsimBinaryBuild"] == prov.read_binary_build(default)
+    assert record["taxsimBinaryBuild"] == read_build_stamp(default)
     assert record["options"]["taxsim_path"] == str(custom)
     assert record["output"]["sha256"] == sha256(out.read_bytes())
     assert record["engines"] == {"policyengine": 0, "taxsim": 1}

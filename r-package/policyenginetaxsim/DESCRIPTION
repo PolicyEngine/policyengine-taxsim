@@ -1,6 +1,6 @@
 Package: policyenginetaxsim
 Title: Calculate US Income Taxes Using PolicyEngine
-Version: 0.1.0
+Version: 0.2.0
 Authors@R:
     person("PolicyEngine", email = "hello@policyengine.org", role = c("aut", "cre"))
 Description: An R interface to PolicyEngine's TAXSIM-compatible tax calculator.
@@ -15,9 +15,11 @@ RoxygenNote: 7.2.3
 Imports:
     reticulate (>= 1.28),
     dplyr,
-    tibble
+    tibble,
+    withr
 Suggests:
-    testthat (>= 3.0.0),
+    testthat (>= 3.1.7),
+    jsonlite,
     knitr,
     rmarkdown
 Config/testthat/edition: 3

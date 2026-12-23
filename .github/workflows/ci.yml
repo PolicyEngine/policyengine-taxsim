@@ -20,7 +20,7 @@ jobs:
   # app token, which triggers this workflow again. That commit changes only
   # the version, changelog and fragments, so skip the checks on it (as
   # policyengine.py's push workflow does) instead of re-running the full
-  # six-OS matrix. versioning and publish need lint and test, so they skip too;
+  # six-OS matrix. versioning and publish depend on these checks, so they skip too;
   # on that commit they found no fragments and re-published nothing anyway.
   lint:
     if: github.event.head_commit.message != 'Update package version'
@@ -40,7 +40,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.10", "3.11"]
+        include:
+          - python-version: "3.11"
+          # Dashboard refresh environment (scripts/dashboard-refresh-
+          # requirements.txt, policyengine-us 2.184.2).
+          - python-version: "3.11"
+            dashboard-pin: true
     env:
       OPENBLAS_NUM_THREADS: '1'
       OMP_NUM_THREADS: '1'
@@ -50,8 +55,11 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python-version }}
-      - run: pip install -e . pytest
-      - run: pytest tests/test_scorp_treatment.py -v
+      - if: ${{ !matrix.dashboard-pin }}
+        run: pip install -e . pytest hypothesis
+      - if: matrix.dashboard-pin
+        run: pip install -r scripts/dashboard-refresh-requirements.txt && pip install --no-deps -e . && pip install pytest hypothesis
+      - run: pytest tests/test_scorp_treatment.py tests/test_eitc_investment_income_baskets.py tests/test_chunk_memory.py -v
 
   test:
     if: github.event.head_commit.message != 'Update package version'
@@ -62,7 +70,10 @@ jobs:
     strategy:
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
-        python-version: ["3.10", "3.11"]
+        # policyengine-us 2.x needs Python 3.11. On Python 3.10 pip falls
+        # back to policyengine-us 1.779.3 (1.780-1.783 are no longer on
+        # PyPI), which predates the nonprop routing these tests check.
+        python-version: ["3.11"]
     steps:
       - uses: actions/checkout@v6
       - name: Set up Python ${{ matrix.python-version }}
@@ -95,6 +106,37 @@ jobs:
         run: bun install --frozen-lockfile
       - name: Run dashboard tests
         run: bun run test
+
+  r-package:
+    if: github.event.head_commit.message != 'Update package version'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+      PIP_NO_CACHE_DIR: '1'
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      # The environment setup_policyengine() creates, with this checkout's
+      # policyengine-taxsim, where reticulate looks for it.
+      - name: Create the policyengine-taxsim virtual environment
+        run: |
+          python -m venv ~/.virtualenvs/policyengine-taxsim
+          ~/.virtualenvs/policyengine-taxsim/bin/pip install -e .
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          use-public-rspm: true
+      - uses: r-lib/actions/setup-r-dependencies@v2
+        with:
+          working-directory: r-package/policyenginetaxsim
+      - name: Run R package tests
+        working-directory: r-package/policyenginetaxsim
+        env:
+          POLICYENGINETAXSIM_REQUIRE_PYTHON: 'true'
+        run: Rscript -e 'testthat::test_local(".", stop_on_failure = TRUE)'
 
   check-changelog:
     if: github.event_name == 'pull_request'
@@ -136,9 +178,65 @@ jobs:
             esac
           done
 
+  # setup_policyengine() itself, which the r-package job above does not run:
+  # the default installation from PyPI, and installations from a folder of
+  # wheels in a network namespace with no network. Each test creates its own
+  # virtual environment and runs in its own R process.
+  r-package-install:
+    if: github.event.head_commit.message != 'Update package version'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+      RUN_INSTALL_TEST: 'testthat::test_local(".", filter = "install", stop_on_failure = TRUE)'
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        id: python
+        with:
+          python-version: '3.11'
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          use-public-rspm: true
+      - uses: r-lib/actions/setup-r-dependencies@v2
+        with:
+          working-directory: r-package/policyenginetaxsim
+      - name: First use installs the default release from PyPI
+        working-directory: r-package/policyenginetaxsim
+        env:
+          POLICYENGINETAXSIM_TEST_INSTALL: pypi
+          # The Python reticulate builds the environment from.
+          RETICULATE_VIRTUALENV_STARTER: ${{ steps.python.outputs.python-path }}
+          RETICULATE_VIRTUALENV_ROOT: ${{ runner.temp }}/virtualenvs-pypi
+          WORKON_HOME: ${{ runner.temp }}/virtualenvs-pypi
+        run: Rscript -e "$RUN_INSTALL_TEST"
+      # The command the R package's README gives for building the folder.
+      - name: Download wheels
+        run: |
+          python -m pip download --only-binary=:all: --dest "$RUNNER_TEMP/wheels" policyengine-taxsim
+      - name: Install from the wheels with no network access
+        working-directory: r-package/policyenginetaxsim
+        env:
+          POLICYENGINETAXSIM_TEST_INSTALL: offline
+          POLICYENGINETAXSIM_TEST_WHEEL_DIR: ${{ runner.temp }}/wheels
+          POLICYENGINETAXSIM_TEST_PYTHON: ${{ steps.python.outputs.python-path }}
+          RETICULATE_VIRTUALENV_ROOT: ${{ runner.temp }}/virtualenvs-offline
+          WORKON_HOME: ${{ runner.temp }}/virtualenvs-offline
+        run: sh "$GITHUB_WORKSPACE/.github/without-network.sh" Rscript -e "$RUN_INSTALL_TEST"
+      - name: Install pinned versions from the wheels with no network access
+        working-directory: r-package/policyenginetaxsim
+        env:
+          POLICYENGINETAXSIM_TEST_INSTALL: offline-pinned
+          POLICYENGINETAXSIM_TEST_WHEEL_DIR: ${{ runner.temp }}/wheels
+          POLICYENGINETAXSIM_TEST_PYTHON: ${{ steps.python.outputs.python-path }}
+          RETICULATE_VIRTUALENV_ROOT: ${{ runner.temp }}/virtualenvs-offline-pinned
+          WORKON_HOME: ${{ runner.temp }}/virtualenvs-offline-pinned
+        run: sh "$GITHUB_WORKSPACE/.github/without-network.sh" Rscript -e "$RUN_INSTALL_TEST"
+
   versioning:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [lint, test]
+    needs: [lint, test, r-package, r-package-install]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -198,6 +296,9 @@ jobs:
           add: "."
           message: Update package version
 
+  # If this job fails, rerun it before merging anything else. The version commit
+  # has already moved the R package's pin, so until this release is on PyPI the
+  # r-package-install job fails on main and no new release can start.
   publish:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: [versioning]

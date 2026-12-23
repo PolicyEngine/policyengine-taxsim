@@ -12,6 +12,10 @@ except ImportError:
     from policyengine_taxsim.core.io import write_output
     from policyengine_taxsim.core.utils import NO_STATE, resolve_statefip
 
+# Default PolicyEngineRunner.CHUNK_SIZE. It is defined here because `--help`
+# shows it, and importing policyengine_runner would import policyengine-us.
+DEFAULT_CHUNK_SIZE = 10_000
+
 
 class BaseTaxRunner(ABC):
     """Abstract base class for tax calculation runners
@@ -39,6 +43,14 @@ class BaseTaxRunner(ABC):
 
     def _validate_input(self):
         """Validate that input data has required structure"""
+        # Keep the last occurrence of any repeated column label before
+        # validation reads scalar columns such as `state`, `statefip` or
+        # `taxsimid`.
+        if self.input_df.columns.duplicated().any():
+            self.input_df = self.input_df.loc[
+                :, ~self.input_df.columns.duplicated(keep="last")
+            ]
+
         # year is required by TAXSIM (1960-2023) and PolicyEngine
         if "year" not in self.input_df.columns:
             raise ValueError("Input data must contain a 'year' column")
@@ -101,10 +113,15 @@ class BaseTaxRunner(ABC):
             print(
                 f"Warning: Sample size ({n}) >= data size ({len(self.input_df)}). Returning original data."
             )
-            return self.__class__(self.input_df)
+            return self._derive(self.input_df)
 
         sampled_df = self.input_df.sample(n=n, random_state=random_state)
-        return self.__class__(sampled_df)
+        return self._derive(sampled_df)
+
+    def _derive(self, input_df: pd.DataFrame) -> "BaseTaxRunner":
+        """Build a runner of this class, with this runner's settings, for
+        other records (sample, filter_by_year and filter_by_state)."""
+        return self.__class__(input_df)
 
     def save_input(self, output_path: Union[str, Path]):
         """
@@ -154,13 +171,20 @@ class BaseTaxRunner(ABC):
             required_columns: List of column names that must be present
 
         Returns:
-            Tuple of (missing_columns, extra_columns)
+            Tuple of (missing_columns, extra_columns), in the order of
+            required_columns and of the input columns respectively
         """
         input_cols = set(self.input_df.columns)
         required_cols = set(required_columns)
 
-        missing_columns = list(required_cols - input_cols)
-        extra_columns = list(input_cols - required_cols)
+        missing_columns = [
+            col for col in dict.fromkeys(required_columns) if col not in input_cols
+        ]
+        extra_columns = [
+            col
+            for col in dict.fromkeys(self.input_df.columns)
+            if col not in required_cols
+        ]
 
         return missing_columns, extra_columns
 
@@ -232,7 +256,7 @@ class BaseTaxRunner(ABC):
         if len(filtered_df) == 0:
             raise ValueError(f"No records found for year {year}")
 
-        return self.__class__(filtered_df)
+        return self._derive(filtered_df)
 
     def filter_by_state(self, state: int) -> "BaseTaxRunner":
         """
@@ -252,7 +276,7 @@ class BaseTaxRunner(ABC):
         if len(filtered_df) == 0:
             raise ValueError(f"No records found for state {state}")
 
-        return self.__class__(filtered_df)
+        return self._derive(filtered_df)
 
     def __len__(self):
         """Return number of records"""

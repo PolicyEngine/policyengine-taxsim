@@ -1,3 +1,4 @@
+import Papa from 'papaparse';
 import { cleanId } from './formatters';
 
 // Process state breakdown data
@@ -14,6 +15,9 @@ export const sortStateData = (data, sortField, sortDirection) => {
   return [...data].sort((a, b) => {
     const aVal = a[sortField];
     const bVal = b[sortField];
+    if (aVal == null) return bVal == null ? 0 : 1;
+    if (bVal == null) return -1;
+
     const multiplier = sortDirection === 'asc' ? 1 : -1;
     
     if (typeof aVal === 'number' && typeof bVal === 'number') {
@@ -78,6 +82,7 @@ export const sortHouseholds = (households, sortBy, sortOrder) => {
         bVal = b[sortBy];
     }
     
+    if (aVal === bVal) return 0;
     if (sortOrder === 'asc') {
       return aVal > bVal ? 1 : -1;
     } else {
@@ -88,7 +93,6 @@ export const sortHouseholds = (households, sortBy, sortOrder) => {
 
 // Create CSV from household input data
 export const createHouseholdCSV = (household, inputVariables) => {
-  const csvData = [];
   const headers = [];
   const values = [];
   
@@ -109,10 +113,7 @@ export const createHouseholdCSV = (household, inputVariables) => {
     }
   });
   
-  csvData.push(headers.join(','));
-  csvData.push(values.join(','));
-  
-  return csvData.join('\n');
+  return Papa.unparse([headers, values], { newline: '\n' });
 };
 
 // Download CSV file

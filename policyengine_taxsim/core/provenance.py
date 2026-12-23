@@ -17,12 +17,9 @@ import re
 from datetime import datetime, timezone
 from pathlib import Path
 
-PROVENANCE_SCHEMA_VERSION = 1
+from .taxsim_binaries import read_build_stamp, sha256_file
 
-# NBER's binaries hold their build stamp as a quoted string literal, the
-# token they print as the last output header column: "cdate-2025Dec24"
-# through build 20260521, "cd2026081819" in later builds.
-_EMBEDDED_BUILD = re.compile(rb'"(cdate-[0-9A-Za-z]+|cd\d{10})"')
+PROVENANCE_SCHEMA_VERSION = 1
 
 KEY_PACKAGES = {
     "policyengineTaxsimVersion": "policyengine-taxsim",
@@ -32,43 +29,8 @@ KEY_PACKAGES = {
 KEY_NAMES = set(KEY_PACKAGES.values())
 
 
-def parse_build_stamp(token):
-    """Return the build date in a TAXSIM output header token, or None."""
-    if token.startswith("cdate-"):
-        return token[len("cdate-") :]
-    if re.fullmatch(r"cd\d{10}", token):
-        return token
-    return None
-
-
-def read_binary_build(path):
-    """Return the build stamp embedded in a TAXSIM binary, without running it.
-
-    This is the value ``TaxsimRunner`` reads from the binary's output header.
-    Returns None when the file cannot be read or does not hold exactly one
-    distinct stamp.
-    """
-    try:
-        data = Path(path).read_bytes()
-    except OSError:
-        return None
-    stamps = {
-        parse_build_stamp(match.group(1).decode("ascii"))
-        for match in _EMBEDDED_BUILD.finditer(data)
-    }
-    return stamps.pop() if len(stamps) == 1 else None
-
-
 def sha256_bytes(data):
     return hashlib.sha256(data).hexdigest()
-
-
-def sha256_file(path):
-    digest = hashlib.sha256()
-    with open(path, "rb") as stream:
-        for chunk in iter(lambda: stream.read(1 << 20), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
 
 
 def package_version(name):
@@ -108,7 +70,7 @@ def taxsim_binary_info(path=None):
     except OSError:  # missing or unreadable: reported as not found
         return info
     info["taxsimBinaryPath"] = str(path.resolve())
-    info["taxsimBinaryBuild"] = read_binary_build(path)
+    info["taxsimBinaryBuild"] = read_build_stamp(path)
     info["taxsimBinarySha256"] = sha256
     return info
 
