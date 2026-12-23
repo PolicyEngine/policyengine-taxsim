@@ -20,7 +20,8 @@ TAXSIM input has no county, so no single rate is right; PE-US would fall back
 to Allegany County. See #1062.
 
 Expected values are siitax from taxsimtest builds 20260521 and cd2026090910,
-which agree on every record here.
+which agree on every record here. Record 8 is below Maryland's filing level,
+where those builds are out of date: see _BELOW_FILING_LEVEL.
 """
 
 import io
@@ -75,6 +76,17 @@ MD_RECORDS = [
     (10, 2025, 2, 40, 40, 0, 0, 0, 100000, 4075.25),  # cd2026081819: 6856.05
 ]
 
+# A return below Maryland's filing level ($29,200 for a couple under 65 in 2024)
+# owes no tax, and its refundable credits still pay (Tax-General 10-805; 2024
+# resident booklet, "If you are not required to file a Maryland return").
+# Record 8 gets 45% of its $421.63 federal EITC (Worksheet 21A, page 18).
+# policyengine-us does this from 2.247.2 (policyengine-us#12783), and TAXSIM
+# from PolicyEngine/taxsim#263. The bundled build cd2026120313 is older and
+# still taxes the record, so MD_RECORDS keeps its 0.00 for the binary test.
+# When a newer build is bundled, that test fails: put -189.73 in MD_RECORDS
+# and delete this.
+_BELOW_FILING_LEVEL = {8: -189.73}
+
 # Bundled builds known to run TAXSIM's MD county block: cd2026081819 on macOS
 # and Linux, cd2026081318 on Windows (CI run 36029909795). The binary guard
 # xfails on these and fails on any other build that does the same.
@@ -113,9 +125,10 @@ def emulator_siitax() -> pd.Series:
 def test_emulator_md_siitax_is_state_only(emulator_siitax, record):
     """Emulator MD siitax matches TAXSIM's state-only siitax."""
     taxsimid, year, *_, expected = record
+    expected = _BELOW_FILING_LEVEL.get(taxsimid, expected)
     assert emulator_siitax[taxsimid] == pytest.approx(expected, abs=1.0), (
         f"MD {year} record {taxsimid}: emulator siitax "
-        f"{emulator_siitax[taxsimid]} vs TAXSIM {expected}. A gap near 3% of "
+        f"{emulator_siitax[taxsimid]} vs expected {expected}. A gap near 3% of "
         "MD taxable income means PE's county tax is no longer zeroed."
     )
 
