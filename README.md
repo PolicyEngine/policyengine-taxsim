@@ -222,19 +222,20 @@ policyengine-taxsim sample-data input.csv --sample 1000
 
 Results depend on the policyengine-taxsim and policyengine-us versions and on
 the build of the bundled TAXSIM binary, which computes tax years before 2021
-in the stdin command and the `policyengine` subcommand, and every record in the
-`taxsim` and `compare` subcommands. To see which ones are installed:
+in the stdin command and the `policyengine` subcommand, and every tax year
+through 2025 in the `taxsim` and `compare` subcommands. To see which ones are
+installed:
 
 ```bash
 policyengine-taxsim --version
 ```
 
 ```
-policyengine-taxsim: 3.0.1
-policyengine-us:     2.34.0
-policyengine-core:   3.32.23
-TAXSIM binary:       cd2026081819 (taxsimtest-osx.exe)
-Python:              3.11.15
+policyengine-taxsim: 3.6.3
+policyengine-us:     2.247.2
+policyengine-core:   3.49.46
+TAXSIM binary:       cd2026120313 (taxsimtest-linux.exe)
+Python:              3.11.18
 ```
 
 To record them with a run, add `--provenance PATH` to the stdin command or to

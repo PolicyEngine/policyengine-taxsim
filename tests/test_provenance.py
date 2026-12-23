@@ -40,6 +40,7 @@ from policyengine_taxsim.cli import cli
 from policyengine_taxsim.core import provenance as prov
 from policyengine_taxsim.core import taxsim_binaries
 from policyengine_taxsim.core.taxsim_binaries import read_build_stamp
+from policyengine_taxsim.runners.policyengine_runner import PolicyEngineRunner
 from policyengine_taxsim.runners.stitched_runner import StitchedRunner
 from policyengine_taxsim.runners.taxsim_runner import (
     TaxsimRunner,
@@ -373,6 +374,32 @@ def test_logs_warnings_stay_off_stdout(tmp_path):
     assert json.loads(sidecar.read_text())["output"]["sha256"] == sha256(
         result.stdout_bytes
     )
+
+
+def test_policyengine_logs_warnings_stay_off_stdout(tmp_path, monkeypatch):
+    """PolicyEngineRunner's --logs warnings go to stderr too: here an output
+    variable is missing and the marginal rates fail (real PolicyEngine run)."""
+    calculate = PolicyEngineRunner._calc_tax_unit
+
+    def without_agi(self, sim, variable, period):
+        if variable == "adjusted_gross_income":
+            raise ValueError(f"Variable {variable} does not exist")
+        return calculate(self, sim, variable, period)
+
+    def fail(*args, **kwargs):
+        raise ValueError("no rates")
+
+    monkeypatch.setattr(PolicyEngineRunner, "_calc_tax_unit", without_agi)
+    monkeypatch.setattr(PolicyEngineRunner, "_compute_marginal_rates", fail)
+    monkeypatch.chdir(tmp_path)  # --logs writes its YAML files here
+    result = CliRunner().invoke(
+        cli, ["--logs"], input=csv_bytes(["1,2022,44,1,40,0,0,50000,2"])
+    )
+    assert result.exit_code == 0, result.output
+    assert result.stdout.startswith("taxsimid,"), result.stdout
+    assert len(pd.read_csv(io.StringIO(result.stdout))) == 1
+    assert "adjusted_gross_income not available for v10" in result.stderr
+    assert "marginal rate computation failed: no rates" in result.stderr
 
 
 def test_sidecar_path_must_not_be_empty(fake_runner):

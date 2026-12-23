@@ -49,8 +49,8 @@ def package_version(name):
 
 def taxsim_binary_info(path=None):
     """Describe the TAXSIM binary a run uses: for tax years before 2021 in
-    the stdin command and the policyengine subcommand, and for every record
-    in the taxsim and compare subcommands."""
+    the stdin command and the policyengine subcommand, and for every tax year
+    through 2025 in the taxsim and compare subcommands."""
     info = dict.fromkeys(
         ["taxsimBinary", "taxsimBinaryPath", "taxsimBinaryBuild", "taxsimBinarySha256"]
     )
