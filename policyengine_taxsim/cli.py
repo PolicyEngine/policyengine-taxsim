@@ -257,10 +257,15 @@ def _record_provenance(
     _refuse_replacing_non_record(path)
     ctx = click.get_current_context()
     options = {k: v for k, v in ctx.params.items() if k != "provenance"}
-    if "scorp_treatment" in options:
-        options["scorp_treatment"] = _resolve_scorp_treatment(
-            options["scorp_treatment"]
-        )
+    # Record the values the run used: a subcommand takes these from the main
+    # command when they are given before it.
+    for name, resolve in {
+        "assume_w2_wages": _resolve_assume_w2_wages,
+        "chunk_size": _resolve_chunk_size,
+        "scorp_treatment": _resolve_scorp_treatment,
+    }.items():
+        if name in options:
+            options[name] = resolve(options[name])
     record = prov.build_provenance(
         ctx.command_path, options, input_info, output_info, engines, taxsim_path
     )
@@ -736,7 +741,7 @@ def taxsim(input_file, output, sample, taxsim_path, provenance):
                 provenance,
                 input_info,
                 _file_info(output, len(results)),
-                {"policyengine": 0, "taxsim": len(df)},
+                {"policyengine": 0, "taxsim": len(results)},
                 taxsim_path=runner.taxsim_path,
                 data_files=(input_file, output, runner.taxsim_path),
             )
@@ -935,12 +940,13 @@ def compare(
         click.echo(f"\nComparison results saved to: {output_path}")
 
         if provenance:
-            # Two rows per household (TAXSIM and PolicyEngine).
+            # The file has two rows (TAXSIM and PolicyEngine) for each record
+            # both engines computed. TAXSIM skips records after 2025.
             _record_provenance(
                 provenance,
                 input_info,
-                _file_info(consolidated, len(pd.read_csv(consolidated))),
-                {"policyengine": len(df), "taxsim": len(df)},
+                _file_info(consolidated, 2 * comparison_results.total_records),
+                {"policyengine": len(pe_results), "taxsim": len(taxsim_results)},
                 taxsim_path=taxsim_runner.taxsim_path,
                 data_files=(
                     input_file,

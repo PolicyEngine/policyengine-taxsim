@@ -647,6 +647,135 @@ def test_compare_subcommand(tmp_path, monkeypatch):
     assert record["options"]["year"] is None
 
 
+# What the record says a run did ------------------------------------------------
+
+# TaxsimRunner returns a row per state for state -1 and leaves out years after 2025.
+ALL_STATES_RECORD = "3,2019,-1,1,40,0,0,50000,2"
+AFTER_TAXSIM_RECORD = "4,2026,5,1,40,0,0,50000,2"
+
+
+def test_options_given_before_the_subcommand_are_recorded(tmp_path, fake_runner):
+    """A subcommand takes --assume-w2-wages, --chunk-size and
+    --scorp-treatment from the main command, so the record holds the values
+    the run used, not the subcommand's own defaults."""
+    input_file = tmp_path / "in.csv"
+    input_file.write_bytes(csv_bytes(["1,2022,5,1,40,0,0,1,2"]))
+    sidecar = tmp_path / "run.json"
+    result = CliRunner().invoke(
+        cli,
+        ["--assume-w2-wages", "--chunk-size", "7", "--scorp-treatment", "active"]
+        + ["policyengine", str(input_file), "-o", str(tmp_path / "out.csv")]
+        + ["--provenance", str(sidecar)],
+    )
+    assert result.exit_code == 0, result.output
+    options = json.loads(sidecar.read_text())["options"]
+    assert options["assume_w2_wages"] is True
+    assert options["chunk_size"] == 7
+    assert options["scorp_treatment"] == "active"
+
+
+@pytest.mark.parametrize("command", ["<stdin>", "policyengine"])
+def test_engine_counts_sum_to_the_rows_written(tmp_path, monkeypatch, command):
+    """Real TAXSIM binary, stand-in PolicyEngineRunner: with a state of -1
+    the run writes more rows than it read, and the counts cover them all."""
+    monkeypatch.setattr(
+        "policyengine_taxsim.runners.stitched_runner.PolicyEngineRunner",
+        TaxsimAsPolicyEngine,
+    )
+    rows = csv_bytes([PRE_2021_RECORD, "2,2022,5,1,40,0,0,1,2", ALL_STATES_RECORD])
+    out, sidecar = tmp_path / "out.csv", tmp_path / "run.json"
+    if command == "<stdin>":
+        result = CliRunner().invoke(cli, ["--provenance", str(sidecar)], input=rows)
+        out.write_bytes(result.stdout_bytes)
+    else:
+        input_file = tmp_path / "in.csv"
+        input_file.write_bytes(rows)
+        result = CliRunner().invoke(
+            cli,
+            [command, str(input_file), "-o", str(out), "--provenance", str(sidecar)],
+        )
+    assert result.exit_code == 0, result.output
+    record = json.loads(sidecar.read_text())
+    written = pd.read_csv(out)
+    assert record["input"]["records"] == 3
+    assert record["output"]["records"] == len(written) > 50
+    assert record["engines"] == {
+        "policyengine": int((written["year"] >= 2021).sum()),
+        "taxsim": int((written["year"] < 2021).sum()),
+    }
+
+
+def test_taxsim_counts_only_the_records_it_computed(tmp_path):
+    input_file, out, sidecar = (
+        tmp_path / "in.csv",
+        tmp_path / "out.csv",
+        tmp_path / "run.json",
+    )
+    input_file.write_bytes(csv_bytes([PRE_2021_RECORD, AFTER_TAXSIM_RECORD]))
+    result = CliRunner().invoke(
+        cli, ["taxsim", str(input_file), "-o", str(out), "--provenance", str(sidecar)]
+    )
+    assert result.exit_code == 0, result.output
+    record = json.loads(sidecar.read_text())
+    assert record["input"]["records"] == 2
+    assert record["output"]["records"] == len(pd.read_csv(out)) == 1
+    assert record["engines"] == {"policyengine": 0, "taxsim": 1}
+
+
+class ZeroTaxPolicyEngineRunner:
+    """Stand-in PolicyEngineRunner for compare: a row for every record."""
+
+    def __init__(self, df, **kwargs):
+        self.input_df = df.copy()
+
+    def run(self, *args, **kwargs):
+        ids = self.input_df[["taxsimid", "year", "state"]]
+        return ids.assign(fiitax=0.0, siitax=0.0)
+
+
+@pytest.mark.parametrize(
+    "rows, compared",
+    [([PRE_2021_RECORD, AFTER_TAXSIM_RECORD], 1), ([AFTER_TAXSIM_RECORD], 0)],
+    ids=["one-of-two", "none"],
+)
+def test_compare_counts_what_each_engine_computed(
+    tmp_path, monkeypatch, rows, compared
+):
+    """compare writes only the records both engines computed. With none it
+    leaves a blank file, which pandas can't read back, and still succeeds."""
+    monkeypatch.setattr(CLI_MODULE, "PolicyEngineRunner", ZeroTaxPolicyEngineRunner)
+    input_file = tmp_path / "in.csv"
+    input_file.write_bytes(csv_bytes(rows))
+    sidecar = tmp_path / "run.json"
+    result = CliRunner().invoke(
+        cli,
+        ["compare", str(input_file), "--output-dir", str(tmp_path / "cmp")]
+        + ["--provenance", str(sidecar)],
+    )
+    assert result.exit_code == 0, result.output
+    record = json.loads(sidecar.read_text())
+    assert record["engines"] == {"policyengine": len(rows), "taxsim": compared}
+    _header, *written = Path(record["output"]["path"]).read_text().splitlines()
+    assert record["output"]["records"] == len(written) == 2 * compared
+
+
+def test_unreadable_binary_is_recorded_by_path(monkeypatch):
+    """--taxsim-path takes a file the user can run but not read. The record
+    can't hash it, but still says which file ran."""
+
+    def refuse(path):
+        raise PermissionError(13, "Permission denied", str(path))
+
+    monkeypatch.setattr(prov, "sha256_file", refuse)
+    binary = default_taxsim_executable()
+    versions = prov.collect_versions(binary)
+    assert versions["taxsimBinaryPath"] == str(binary.resolve())
+    assert versions["taxsimBinarySha256"] is None
+    assert versions["taxsimBinaryBuild"] is None
+    report = version_lines(prov.format_version_report(versions))
+    assert report["TAXSIM binary"] == f"not found or unreadable ({binary.name})"
+
+
 # The sidecar never replaces the run's data -------------------------------------
 
 

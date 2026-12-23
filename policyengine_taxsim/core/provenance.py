@@ -65,13 +65,13 @@ def taxsim_binary_info(path=None):
             return info
     path = Path(path)
     info["taxsimBinary"] = path.name
+    if path.exists():
+        info["taxsimBinaryPath"] = str(path.resolve())
     try:
-        sha256 = sha256_file(path)
-    except OSError:  # missing or unreadable: reported as not found
+        info["taxsimBinarySha256"] = sha256_file(path)
+    except OSError:  # missing, or a file the user can run but not read
         return info
-    info["taxsimBinaryPath"] = str(path.resolve())
     info["taxsimBinaryBuild"] = read_build_stamp(path)
-    info["taxsimBinarySha256"] = sha256
     return info
 
 
@@ -89,7 +89,7 @@ def format_version_report(versions):
     binary = versions["taxsimBinary"]
     if binary is None:
         build = "none bundled for this operating system"
-    elif versions["taxsimBinaryPath"] is None:
+    elif versions["taxsimBinarySha256"] is None:
         build = f"not found or unreadable ({binary})"
     else:
         build = f"{versions['taxsimBinaryBuild'] or 'unknown build'} ({binary})"
