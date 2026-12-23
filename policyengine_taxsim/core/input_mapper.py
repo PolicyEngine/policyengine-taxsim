@@ -64,7 +64,7 @@ def add_additional_units(state, year, situation, taxsim_vars):
         "partnership_s_corp_income",
         "taxable_private_pension_income",
         "short_term_capital_gains",
-        "social_security_retirement",
+        "social_security_retirement_reported",
     }
 
     for item in additional_tax_units_config:

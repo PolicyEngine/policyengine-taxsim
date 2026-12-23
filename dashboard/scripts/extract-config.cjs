@@ -36,7 +36,7 @@ function generatePolicyEngineGitHubLink(variableName) {
     'short_term_capital_gains': 'household/income/person/capital_gains/short_term_capital_gains.py',
     'long_term_capital_gains': 'household/income/person/capital_gains/long_term_capital_gains.py',
     'taxable_private_pension_income': 'household/income/person/retirement/taxable_private_pension_income.py',
-    'social_security_retirement': 'gov/ssa/ss/social_security_retirement.py',
+    'social_security_retirement_reported': 'gov/ssa/ss/social_security_retirement_reported.py',
     'unemployment_compensation': 'gov/states/unemployment_compensation.py',
     'partnership_s_corp_income': 'household/income/person/self_employment/partnership_s_corp_income.py',
     'qualified_business_income': 'gov/irs/income/taxable_income/deductions/qualified_business_income_deduction/qualified_business_income.py',
@@ -248,7 +248,7 @@ function extractIncomeSplittingRules() {
     'partnership_s_corp_income',
     'taxable_private_pension_income',
     'short_term_capital_gains',
-    'social_security_retirement',
+    'social_security_retirement_reported',
     'miscellaneous_income',
     'alimony_income',
     'alimony_expense'

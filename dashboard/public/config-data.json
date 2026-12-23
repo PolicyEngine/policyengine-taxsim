@@ -121,10 +121,10 @@
     },
     {
       "taxsim": "gssi",
-      "policyengine": "social_security_retirement",
+      "policyengine": "social_security_retirement_reported",
       "description": "Gross Social Security",
       "implemented": true,
-      "githubLink": "https://github.com/PolicyEngine/policyengine-us/blob/master/policyengine_us/variables/gov/ssa/ss/social_security_retirement.py"
+      "githubLink": "https://github.com/PolicyEngine/policyengine-us/blob/master/policyengine_us/variables/gov/ssa/ss/social_security_retirement_reported.py"
     },
     {
       "taxsim": "pui",
@@ -226,7 +226,7 @@
       "partnership_s_corp_income",
       "taxable_private_pension_income",
       "short_term_capital_gains",
-      "social_security_retirement",
+      "social_security_retirement_reported",
       "miscellaneous_income",
       "alimony_income",
       "alimony_expense"
@@ -284,5 +284,5 @@
       }
     ]
   },
-  "lastUpdated": "2026-10-10T23:55:17.708Z"
+  "lastUpdated": "2026-12-23T22:13:41.453Z"
 }
