@@ -51,7 +51,7 @@ Several installed packages can make network requests (requests, urllib3, httpx, 
 | What | When | Where it connects | What it sends |
 |---|---|---|---|
 | Installing with pip or uv | Install and upgrade | PyPI (or your configured mirror); GitHub for `git+https://` installs | Package requests |
-| R package setup, `setup_policyengine()` | Run once by you, or automatically by the first `policyengine_calculate_taxes()` when no environment exists | GitHub and PyPI, to install `policyengine-taxsim` from GitHub's `main` branch with `--upgrade`; may download Miniconda through reticulate | Package requests |
+| R package setup, `setup_policyengine()` | Run once by you, or automatically by the first `policyengine_calculate_taxes()` when no environment exists | PyPI (or your configured mirror), to install the policyengine-taxsim release that matches the R package; also downloads Miniconda through reticulate when no compatible Python is installed. With `wheel_dir`, nothing: it installs from that folder (`--no-index --find-links`) and stops instead of downloading Miniconda | Package requests |
 | `StitchedRunner(..., use_remote_taxsim=True)` or `RemoteTaxsimRunner` | Only when Python code asks for it; no command-line flag sets it | NBER, `https://taxsim.nber.org/taxsim35/redirect.cgi` | Records before 2021, all TAXSIM input columns |
 | Local API server, `uvicorn policyengine_taxsim.api:local_app` | Only if you start it; needs the `api` extra and the `modal` package | NBER for records before 2021; Mailchimp and Resend if its email endpoint is used | As above, plus the email address and the results |
 | Web runner at policyengine.org/us/taxsim/run | When you upload a file in a browser | PolicyEngine's API on Modal (`policyengine--policyengine-taxsim-taxsimapi-serve.modal.run`) | The whole uploaded CSV |
@@ -332,6 +332,8 @@ Check the installation. With the snapshot's policyengine-us (2.38.1) this prints
 ```bash
 printf 'taxsimid,year,state,mstat,page,pwages\n1,2023,33,1,30,52000\n' | taxsim-env/bin/policyengine-taxsim
 ```
+
+The R package installs from the same folder, with no network access: `setup_policyengine(wheel_dir = "wheels")` runs pip with `--no-index --find-links` (it does not use the requirements file's hashes). Pass the Python the wheels were downloaded for as `python` if the machine has more than one.
 
 ## Updates and patching
 

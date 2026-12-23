@@ -55,11 +55,12 @@ The emulator has two engines. PolicyEngine US computes 2021 and later. A TAXSIM-
 | `policyengine-taxsim policyengine in.csv -o out.csv` | PolicyEngine | Bundled TAXSIM-35 |
 | Python `StitchedRunner(df).run()` | PolicyEngine | Bundled TAXSIM-35 |
 | Python `PolicyEngineRunner(df).run()` | PolicyEngine | PolicyEngine |
-| R `policyengine_calculate_taxes()` | PolicyEngine | PolicyEngine |
+| R `policyengine_calculate_taxes()` | PolicyEngine | Bundled TAXSIM-35 |
+| R `policyengine_calculate_taxes(engine = "policyengine")` | PolicyEngine | PolicyEngine |
 | `policyengine-taxsim taxsim in.csv` | Bundled TAXSIM-35 | Bundled TAXSIM-35 |
 | Web runner at policyengine.org/us/taxsim/run | PolicyEngine | TAXSIM-35, both on PolicyEngine's server |
 
-`PolicyEngineRunner` and the R package compute years before 2021 with PolicyEngine, which this project validates against TAXSIM only from 2021 on. Use the command line or `StitchedRunner` when your data include earlier years.
+`PolicyEngineRunner` computes years before 2021 with PolicyEngine, which this project validates against TAXSIM only from 2021 on, and so does the R package when asked to with `engine = "policyengine"`. Use the command line, `StitchedRunner` or the R package's default when your data include earlier years. The R package switched engines by year from version 0.2.0; earlier versions computed every year with PolicyEngine.
 
 NBER's own `taxsim35` command for Stata is separate software. It sends every record to TAXSIM-35, either a local `taxsim35.exe` or NBER's servers. The copy NBER served on 2026-10-09 contains no reference to PolicyEngine, so it does not switch engines by year. The year switch exists only in this package, in the interfaces marked above. See the [design document](design.md#routing-by-year) for how the switch works.
 
@@ -243,7 +244,7 @@ These stop the whole run with an error naming the problem. Each one is covered b
 | Input | Error |
 |---|---|
 | No `year` column | `Input data must contain a 'year' column` |
-| A blank `year` | `Cannot convert non-finite values (NA or inf) to integer` from the command line and `StitchedRunner`; `cannot convert float NaN to integer` from `PolicyEngineRunner` |
+| A blank `year` | `Cannot convert non-finite values (NA or inf) to integer` from the command line and `StitchedRunner`; `cannot convert float NaN to integer` from `PolicyEngineRunner`; `` `year` is missing or not a number in 1 record(s) `` from the R package |
 | `state` outside 0 to 51, or not a whole number | `Record 1: 52 is not a valid TAXSIM SOI state code (0-51)` |
 | `state` of -1 (TAXSIM's every-state option) | `TAXSIM state -1 (compute every state) is not supported` |
 | `state` given as text, such as `CA` | `TAXSIM state code must be a number, got 'CA'` |
@@ -299,7 +300,7 @@ Choose the output with `idtl`: 0 for the standard columns, 2 for full detail, 5 
 
 Things to know when you use the results:
 
-- **Merge on `taxsimid`, not row order.** The command line and `StitchedRunner` return records in input order. `PolicyEngineRunner` and the R package currently return them grouped by year.
+- **Merge on `taxsimid`, not row order.** The command line, `StitchedRunner` and the R package return records in input order. `PolicyEngineRunner` currently returns them grouped by year.
 - **Round to cents.** PolicyEngine computes in 32-bit floating point. A value can come back as `4009.199951171875`; it means 4009.20.
 - **A file mixing years before and after 2021 has both engines' columns.** Cells an engine doesn't produce are blank, and TAXSIM-35 adds a column named for its build stamp, such as `cd2026081819`.
 - **Results depend on the versions installed.** Record the policyengine-taxsim and policyengine-us versions with your results. The [design document](design.md#versions-and-pinning) explains how to pin them.
@@ -501,7 +502,7 @@ This script has not been run in Stata; the build machine has no Stata license. I
 
 ### R
 
-Uses base R and the command line, so it needs no R packages and works offline once policyengine-taxsim is installed. The `policyenginetaxsim` R package is an alternative, but it installs Python packages from GitHub on first use and computes every year with PolicyEngine.
+Uses base R and the command line, so it needs no R packages and works offline once policyengine-taxsim is installed. The `policyenginetaxsim` R package is an alternative that returns the same results: it switches engines by year as the command line does. On first use it creates a Python environment and installs a released policyengine-taxsim from PyPI, or, with `setup_policyengine(wheel_dir = ...)`, from a folder of wheels with no network access.
 
 <!-- BEGIN GENERATED: example-r -->
 ```r
