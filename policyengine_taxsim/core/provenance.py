@@ -14,8 +14,11 @@ import json
 import os
 import platform
 import re
+import secrets
+import shutil
 from datetime import datetime, timezone
 from pathlib import Path
+from urllib.parse import urlsplit, urlunsplit
 
 from .taxsim_binaries import read_build_stamp, sha256_file
 
@@ -27,6 +30,29 @@ KEY_PACKAGES = {
     "policyengineCoreVersion": "policyengine-core",
 }
 KEY_NAMES = set(KEY_PACKAGES.values())
+
+# The keys of every record ``build_provenance()`` returns, no more and no
+# fewer. ``is_provenance_record()`` knows an earlier record by them, so a
+# change to the keys needs a new PROVENANCE_SCHEMA_VERSION.
+RECORD_KEYS = {
+    "schemaVersion",
+    "generatedAt",
+    "command",
+    "options",
+    *KEY_PACKAGES,
+    "taxsimBinary",
+    "taxsimBinaryPath",
+    "taxsimBinaryBuild",
+    "taxsimBinarySha256",
+    "pythonVersion",
+    "platform",
+    "input",
+    "output",
+    "engines",
+    "packageSources",
+    "installedPackages",
+}
+MAX_RECORD_BYTES = 10_000_000
 
 
 def sha256_bytes(data):
@@ -101,6 +127,15 @@ def format_version_report(versions):
     return "\n".join(f"{label + ':':<{width}} {value}" for label, value in rows)
 
 
+def _public_url(url):
+    """``url`` without its user info, query and fragment, which can hold
+    passwords and tokens."""
+    parts = urlsplit(url)
+    return urlunsplit(
+        (parts.scheme, parts.netloc.rpartition("@")[2], parts.path, "", "")
+    )
+
+
 def _package_source(dist):
     """Where a distribution came from, for installs not made from an index."""
     try:
@@ -108,9 +143,12 @@ def _package_source(dist):
         direct_url = json.loads(text) if text else None
     except (OSError, ValueError):
         return None
-    if not isinstance(direct_url, dict) or "url" not in direct_url:
+    if not isinstance(direct_url, dict) or not isinstance(direct_url.get("url"), str):
         return None
-    source = {"url": direct_url["url"]}
+    try:
+        source = {"url": _public_url(direct_url["url"])}
+    except ValueError:  # not a URL
+        return None
     vcs = direct_url.get("vcs_info") or {}
     if vcs.get("commit_id"):
         source["commit"] = vcs["commit_id"]
@@ -166,17 +204,38 @@ def build_provenance(
 
 
 def is_provenance_record(path):
-    """Whether ``path`` is a regular file holding a provenance record, the
-    only kind of existing file a new record may replace."""
+    """Whether ``path`` is a regular file holding a record this module wrote,
+    the only kind of existing file a new record may replace. Other tools'
+    JSON has a schemaVersion too (Docker manifests, for example), so the keys
+    must be exactly the ones ``build_provenance()`` writes."""
     try:
-        if not os.path.isfile(path) or os.path.getsize(path) > 10_000_000:
+        if not os.path.isfile(path) or os.path.getsize(path) > MAX_RECORD_BYTES:
             return False
         with open(path, encoding="utf-8") as stream:
             record = json.load(stream)
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):  # RecursionError: deep nesting
         return False
-    return isinstance(record, dict) and "schemaVersion" in record
+    return (
+        isinstance(record, dict)
+        and record.keys() == RECORD_KEYS
+        and record["schemaVersion"] == PROVENANCE_SCHEMA_VERSION
+    )
 
 
 def write_provenance(path, record):
-    Path(path).write_text(json.dumps(record, indent=2) + "\n")
+    """Write ``record`` to ``path``, through any symlink. The JSON goes to a
+    temporary file in the same folder that then replaces the target, so a
+    failed write leaves an earlier record as it was."""
+    text = json.dumps(record, indent=2) + "\n"
+    target = Path(os.path.realpath(path))
+    # Not tempfile: it makes files only their owner can read.
+    temporary = target.with_name(f".provenance-{secrets.token_hex(8)}.tmp")
+    try:
+        with open(temporary, "x", encoding="utf-8") as stream:
+            stream.write(text)
+        if target.exists():
+            shutil.copymode(target, temporary)
+        os.replace(temporary, target)
+    except BaseException:
+        temporary.unlink(missing_ok=True)
+        raise

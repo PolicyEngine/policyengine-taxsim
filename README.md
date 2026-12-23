@@ -241,14 +241,26 @@ Python:              3.11.18
 To record them with a run, add `--provenance PATH` to the stdin command or to
 the `policyengine`, `taxsim` or `compare` subcommands. The TAXSIM-format
 output is unchanged. The JSON file records the versions above, the TAXSIM
-binary's path and SHA-256, the options used, the SHA-256 and record count of
-the input and output, the number of records each engine computed, and the
-version of every installed package.
+binary's path and SHA-256, the options used, the SHA-256 and row count of the
+input and output, the number of rows each engine returned, and the version of
+every installed package. A record can give more than one output row: a `state`
+of -1 gives a row per state, and `compare` writes a row per engine.
 
 ```bash
 policyengine-taxsim --provenance run.json < input.csv > output.csv
 policyengine-taxsim policyengine input.csv -o output.csv --provenance run.json
 ```
+
+The JSON file also records absolute paths (of the input, output and TAXSIM
+binary) and, for packages installed from a URL, git or a local folder, where
+they came from. Login details (`user:password@`), query strings and fragments
+are left out of those URLs, but folder paths stay and can show your user name.
+Check the paths and sources before you share the file.
+
+With `--provenance`, the `-o` file must be a regular file, not a pipe or a
+device such as `/dev/stdout`, because it is read back to hash it. The same
+goes for the results file that `compare` writes. The input can be a pipe, and
+the stdin command can still write its output to one.
 
 The JSON file is never written over anything but an earlier provenance file:
 a path that already holds other data (the run's input or output, the TAXSIM

@@ -24,7 +24,7 @@ logging.getLogger("huggingface_hub").setLevel(logging.ERROR)
 
 try:
     from .runners.base_runner import DEFAULT_CHUNK_SIZE
-    from .runners.taxsim_runner import TaxsimRunner, default_taxsim_executable
+    from .runners.taxsim_runner import TaxsimRunner
     from .comparison.comparator import TaxComparator, ComparisonConfig
     from .comparison.statistics import ComparisonStatistics
     from .core.yaml_generator import generate_pe_tests_yaml
@@ -36,10 +36,7 @@ try:
     from .core.lazy import lazy_attributes
 except ImportError:
     from policyengine_taxsim.runners.base_runner import DEFAULT_CHUNK_SIZE
-    from policyengine_taxsim.runners.taxsim_runner import (
-        TaxsimRunner,
-        default_taxsim_executable,
-    )
+    from policyengine_taxsim.runners.taxsim_runner import TaxsimRunner
     from policyengine_taxsim.comparison.comparator import (
         TaxComparator,
         ComparisonConfig,
@@ -233,13 +230,6 @@ def _refuse_replacing_non_record(provenance):
         )
 
 
-def _default_binary():
-    try:
-        return default_taxsim_executable()
-    except OSError:  # no bundled binary for this operating system
-        return None
-
-
 def _refuse_data_file_as_sidecar(provenance, *paths):
     """The sidecar must never replace the run's input or output."""
     for path in paths:
@@ -248,6 +238,22 @@ def _refuse_data_file_as_sidecar(provenance, *paths):
                 f"is the run's input or output file ({path})",
                 param_hint="'--provenance'",
             )
+
+
+def _refuse_unhashable_output(output, param_hint="'--output'"):
+    """The record holds the hash of the output file, read back once the run
+    has written it. A pipe or device can't be read back, so refuse one before
+    the run. macOS opens /dev/fd paths (and /dev/stdout, a link to one) with
+    the descriptor's own access, write-only for a redirect, so refuse those
+    even when a regular file is behind them."""
+    if os.path.exists(output) and (
+        not os.path.isfile(output) or os.path.realpath(output).startswith("/dev/fd/")
+    ):
+        raise click.BadParameter(
+            f"{output} is not a regular file, so --provenance can't read it "
+            "back to hash it; write to a file, or leave out --provenance",
+            param_hint=param_hint,
+        )
 
 
 def _record_provenance(
@@ -277,12 +283,19 @@ def _record_provenance(
     click.echo(f"Provenance saved to {path}", err=True)
 
 
-def _file_info(path, records):
-    return {
-        "path": str(Path(path).absolute()),
-        "sha256": prov.sha256_file(path),
-        "records": records,
-    }
+def _file_info(path, sha256, records):
+    return {"path": str(Path(path).absolute()), "sha256": sha256, "records": records}
+
+
+def _read_input_file(path, provenance):
+    """Read the input file, and describe it for the record if there is one.
+    With --provenance the file is read once, and those bytes are both hashed
+    and parsed: a pipe can't be read twice, and a file can change."""
+    if not provenance:
+        return read_input(path), None
+    data = Path(path).read_bytes()
+    df = read_input(path, data)
+    return df, _file_info(path, prov.sha256_bytes(data), len(df))
 
 
 def _read_stdin():
@@ -542,8 +555,6 @@ def cli(
             "is the file stdin, stdout or stderr is redirected to",
             param_hint="'--provenance'",
         )
-    if provenance:
-        _refuse_data_file_as_sidecar(provenance, _default_binary())
 
     _import_runners()
     hashing_stdout = None
@@ -653,13 +664,12 @@ def policyengine(
     """
     provenance = _resolve_provenance(provenance)
     if provenance:
-        _refuse_data_file_as_sidecar(provenance, input_file, output, _default_binary())
+        _refuse_data_file_as_sidecar(provenance, input_file, output)
+        _refuse_unhashable_output(output)
     _import_runners()
     try:
         # Read input file
-        df = read_input(input_file)
-        # Hash the input as read: an -o naming the input overwrites it.
-        input_info = _file_info(input_file, len(df)) if provenance else None
+        df, input_info = _read_input_file(input_file, provenance)
 
         # Apply sampling if requested
         if sample and sample < len(df):
@@ -694,7 +704,7 @@ def policyengine(
             _record_provenance(
                 provenance,
                 input_info,
-                _file_info(output, len(results_df)),
+                _file_info(output, prov.sha256_file(output), len(results_df)),
                 runner.engine_counts(),
                 data_files=(input_file, output, *yaml_files),
             )
@@ -718,15 +728,12 @@ def taxsim(input_file, output, sample, taxsim_path, provenance):
     """The standalone taxsim command writes parsed binary results without stitched normalization."""
     provenance = _resolve_provenance(provenance)
     if provenance:
-        _refuse_data_file_as_sidecar(
-            provenance, input_file, output, taxsim_path or _default_binary()
-        )
+        _refuse_data_file_as_sidecar(provenance, input_file, output)
+        _refuse_unhashable_output(output)
     _import_runners()
     try:
         # Load and optionally sample data
-        df = read_input(input_file)
-        # Hash the input as read: an -o naming the input overwrites it.
-        input_info = _file_info(input_file, len(df)) if provenance else None
+        df, input_info = _read_input_file(input_file, provenance)
 
         if sample and sample < len(df):
             click.echo(f"Sampling {sample} records from {len(df)} total records")
@@ -744,7 +751,7 @@ def taxsim(input_file, output, sample, taxsim_path, provenance):
             _record_provenance(
                 provenance,
                 input_info,
-                _file_info(output, len(results)),
+                _file_info(output, prov.sha256_file(output), len(results)),
                 {"policyengine": 0, "taxsim": len(results)},
                 taxsim_path=runner.taxsim_path,
                 data_files=(input_file, output, runner.taxsim_path),
@@ -833,12 +840,11 @@ def compare(
     """Compare PolicyEngine and TAXSIM results"""
     provenance = _resolve_provenance(provenance)
     if provenance:
-        _refuse_data_file_as_sidecar(provenance, input_file, _default_binary())
+        _refuse_data_file_as_sidecar(provenance, input_file)
     _import_runners()
     try:
         # Load and optionally sample data
-        df = read_input(input_file)
-        input_info = _file_info(input_file, len(df)) if provenance else None
+        df, input_info = _read_input_file(input_file, provenance)
 
         # Override year column if specified
         if year is not None and "year" in df.columns:
@@ -861,6 +867,7 @@ def compare(
         consolidated = Path(output_dir) / f"comparison_results_{year}.csv"
         if provenance:
             _refuse_data_file_as_sidecar(provenance, consolidated)
+            _refuse_unhashable_output(consolidated, param_hint="'--output-dir'")
 
         if sample and sample < len(df):
             click.echo(f"Sampling {sample} records from {len(df)} total records")
@@ -949,7 +956,11 @@ def compare(
             _record_provenance(
                 provenance,
                 input_info,
-                _file_info(consolidated, 2 * comparison_results.total_records),
+                _file_info(
+                    consolidated,
+                    prov.sha256_file(consolidated),
+                    2 * comparison_results.total_records,
+                ),
                 {"policyengine": len(pe_results), "taxsim": len(taxsim_results)},
                 taxsim_path=taxsim_runner.taxsim_path,
                 data_files=(

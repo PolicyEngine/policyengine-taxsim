@@ -46,6 +46,9 @@ describe('DocumentationContent', () => {
     expect(container.textContent).toContain(
       'PyPI does not keep every policyengine-us release'
     );
+    expect(container.textContent).toContain(
+      'Both options are newer than the versions pinned above'
+    );
   });
 
   it('shows the section tabs', async () => {

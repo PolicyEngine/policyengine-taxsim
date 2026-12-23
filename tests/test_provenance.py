@@ -19,12 +19,13 @@ it runs. Invariants tested here:
 import hashlib
 import importlib
 import importlib.metadata
+import gzip
 import io
 import json
 import os
 import platform
 import re
-import shutil
+import stat
 import subprocess
 import sys
 from pathlib import Path
@@ -898,21 +899,11 @@ def test_sidecar_must_not_be_the_taxsim_binary(tmp_path):
     assert not out.exists()
 
 
-def test_sidecar_must_not_be_the_default_binary(tmp_path, fake_runner, monkeypatch):
-    """Checked against a copy: the bundled binary itself is never at risk."""
-    default = default_taxsim_executable()
-    binary = tmp_path / default.name
-    binary.write_bytes(default.read_bytes())
-    monkeypatch.setattr(CLI_MODULE, "default_taxsim_executable", lambda: binary)
-    before = sha256(binary.read_bytes())
-    result = CliRunner().invoke(
-        cli, ["--provenance", str(binary)], input=csv_bytes([PRE_2021_RECORD])
-    )
-    assert result.exit_code == 2, result.output
-    assert sha256(binary.read_bytes()) == before
-
-
-@pytest.mark.parametrize("content", [b"my notes\n", b""], ids=["text", "empty"])
+@pytest.mark.parametrize(
+    "content",
+    [b"my notes\n", b"", b'{"schemaVersion": 2, "layers": []}', b"[" * 200_000],
+    ids=["text", "empty", "docker-manifest", "deeply-nested"],
+)
 def test_existing_non_record_is_never_replaced(tmp_path, fake_runner, content):
     """Only an earlier provenance record may be overwritten. An empty file
     is what `> run.json` or `2> run.json` leaves before the run starts."""
@@ -947,15 +938,82 @@ def test_earlier_record_is_replaced(tmp_path, fake_runner):
     )
 
 
+def earlier_record():
+    return prov.build_provenance("cli", {}, {}, {}, {})
+
+
 def test_is_provenance_record(tmp_path):
     path = tmp_path / "x.json"
-    path.write_text(json.dumps({"schemaVersion": 1, "generatedAt": "t"}))
+    record = earlier_record()
+    assert record.keys() == prov.RECORD_KEYS
+    prov.write_provenance(path, record)
     assert prov.is_provenance_record(path)
-    for content in ["[]", '{"other": 1}', "not json", ""]:
-        path.write_text(content)
+    # Every key counts, and so does one this tool doesn't write.
+    near_misses = [{k: v for k, v in record.items() if k != key} for key in record]
+    near_misses += [{**record, "notes": "mine"}, {**record, "schemaVersion": 99}]
+    # Other tools' files have a schemaVersion: a Docker manifest, a report.
+    foreign = [{"schemaVersion": 2, "layers": []}, {"schemaVersion": 1, "results": []}]
+    for content in [*near_misses, *foreign, [], {"other": 1}]:
+        path.write_text(json.dumps(content))
         assert not prov.is_provenance_record(path), content
+    deep = 200_000
+    for text in ["not json", "", "[" * deep + "]" * deep, '{"schemaVersion":' * deep]:
+        path.write_text(text)
+        assert not prov.is_provenance_record(path), text[:40]
     assert not prov.is_provenance_record(tmp_path / "missing.json")
     assert not prov.is_provenance_record(default_taxsim_executable())
+
+
+def test_huge_file_is_not_a_record(tmp_path, monkeypatch):
+    """Refused by its size, without reading it."""
+    path = tmp_path / "run.json"
+    prov.write_provenance(path, earlier_record())
+    monkeypatch.setattr(prov, "MAX_RECORD_BYTES", path.stat().st_size)
+    assert prov.is_provenance_record(path)
+    monkeypatch.setattr(prov, "MAX_RECORD_BYTES", path.stat().st_size - 1)
+    monkeypatch.setattr(prov.json, "load", lambda _: pytest.fail("read the file"))
+    assert not prov.is_provenance_record(path)
+
+
+@pytest.mark.parametrize("stage", ["write", "replace"])
+def test_failed_write_keeps_the_earlier_record(tmp_path, monkeypatch, stage):
+    path = tmp_path / "run.json"
+    prov.write_provenance(path, earlier_record())
+    before = path.read_bytes()
+
+    def fail(*args):
+        raise OSError(28, "No space left on device")
+
+    def open_full_disk(*args, **kwargs):
+        stream = open(*args, **kwargs)
+        stream.write("{")
+        stream.write = fail
+        return stream
+
+    if stage == "write":
+        monkeypatch.setattr(prov, "open", open_full_disk, raising=False)
+    else:
+        monkeypatch.setattr(prov.os, "replace", fail)
+    with pytest.raises(OSError, match="No space left"):
+        prov.write_provenance(path, earlier_record())
+    assert path.read_bytes() == before
+    assert os.listdir(tmp_path) == ["run.json"]  # no temporary file
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX permissions and symlinks")
+def test_record_permissions_and_symlink(tmp_path):
+    """A new record gets the permissions any new file gets, a replaced one
+    keeps its own, and a symlink to it stays a symlink."""
+    path, link, plain = (tmp_path / name for name in ["run.json", "link", "plain"])
+    plain.touch()
+    prov.write_provenance(path, earlier_record())
+    assert path.stat().st_mode == plain.stat().st_mode
+    path.chmod(0o640)
+    link.symlink_to(path)
+    prov.write_provenance(link, {**earlier_record(), "command": "second"})
+    assert link.is_symlink()
+    assert json.loads(path.read_text())["command"] == "second"
+    assert stat.S_IMODE(path.stat().st_mode) == 0o640
 
 
 def test_stream_is_file(tmp_path):
@@ -968,23 +1026,183 @@ def test_stream_is_file(tmp_path):
 
 
 def test_sidecar_cannot_be_redirected_stdout(tmp_path):
-    """`--provenance out.csv > out.csv` is refused (a real process, since
-    the check reads the file behind stdout)."""
-    executable = shutil.which("policyengine-taxsim")
-    if executable is None:
-        pytest.skip("policyengine-taxsim console script not on PATH")
-    out = tmp_path / "out.csv"
-    with open(out, "wb") as stdout:
+    """`--provenance run.json >> run.json` is refused when run.json holds an
+    earlier record, which the option's own check lets through (a real
+    process, since the check reads the file behind stdout). `> run.json`
+    empties the file first, and an empty file is not a record."""
+    path = tmp_path / "run.json"
+    prov.write_provenance(path, earlier_record())
+    before = path.read_bytes()
+    with open(path, "ab") as stdout:
         process = subprocess.run(
-            [executable, "--provenance", str(out)],
+            [sys.executable, "-m", "policyengine_taxsim.cli"]
+            + ["--provenance", str(path)],
             input=csv_bytes([PRE_2021_RECORD]),
             stdout=stdout,
             stderr=subprocess.PIPE,
             timeout=600,
         )
     assert process.returncode == 2, process.stderr.decode()
-    assert b"--provenance" in process.stderr
-    assert out.read_bytes() == b""
+    assert b"stdout or stderr is redirected to" in process.stderr
+    assert path.read_bytes() == before
+
+
+# Pipes and devices as the input or output file ---------------------------------
+
+
+@pytest.fixture
+def pipe():
+    """The /dev/fd paths of a pipe's two ends, which is what the shell passes
+    for <(command) and >(command), and a function that closes one."""
+    ends = dict(zip(["read", "write"], os.pipe()))
+
+    def close(end):
+        if end in ends:
+            os.close(ends.pop(end))
+
+    yield {end: f"/dev/fd/{fd}" for end, fd in ends.items()}, ends, close
+    for end in list(ends):
+        close(end)
+
+
+def subcommand_args(command, input_file, tmp_path):
+    """Arguments for a run of ``command`` that writes in ``tmp_path``."""
+    if command == "compare":
+        return [command, str(input_file), "--output-dir", str(tmp_path / "cmp")]
+    return [command, str(input_file), "-o", str(tmp_path / "out.csv")]
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX /dev/fd paths")
+@pytest.mark.parametrize("recorded", [False, True], ids=["plain", "provenance"])
+@pytest.mark.parametrize("command", ["policyengine", "taxsim", "compare"])
+def test_piped_input(tmp_path, fake_runner, monkeypatch, pipe, command, recorded):
+    """A pipe can be read only once, so the hash is of the bytes the run
+    parsed, not of a second read that finds the pipe empty."""
+    monkeypatch.setattr(CLI_MODULE, "PolicyEngineRunner", TaxsimAsPolicyEngine)
+    paths, ends, close = pipe
+    data = csv_bytes([PRE_2021_RECORD])
+    os.write(ends["write"], data)
+    close("write")
+    sidecar = tmp_path / "run.json"
+    args = subcommand_args(command, paths["read"], tmp_path)
+    if recorded:
+        args += ["--provenance", str(sidecar)]
+    result = CliRunner().invoke(cli, args)
+    assert result.exit_code == 0, result.output
+    if recorded:
+        assert json.loads(sidecar.read_text())["input"] == {
+            "path": paths["read"],
+            "sha256": sha256(data),
+            "records": 1,
+        }
+
+
+def test_compressed_input_reads_the_same_with_provenance(tmp_path, fake_runner):
+    """pandas decompresses in.csv.gz because of its name. A --provenance run
+    parses bytes it has already read, and must decompress them too."""
+    input_file = tmp_path / "in.csv.gz"
+    input_file.write_bytes(gzip.compress(csv_bytes([PRE_2021_RECORD])))
+    plain, out, sidecar = (tmp_path / name for name in ["a.csv", "b.csv", "run.json"])
+    command = ["policyengine", str(input_file), "-o"]
+    for args in [[str(plain)], [str(out), "--provenance", str(sidecar)]]:
+        result = CliRunner().invoke(cli, command + args)
+        assert result.exit_code == 0, result.output
+    assert out.read_bytes() == plain.read_bytes()
+    record = json.loads(sidecar.read_text())
+    assert record["input"]["sha256"] == sha256(input_file.read_bytes())
+
+
+@pytest.fixture
+def no_run(monkeypatch):
+    """Fail at the point a command loads the model, before it reads or
+    writes: the check under test has to come first."""
+
+    def fail():
+        raise AssertionError("the run should not start")
+
+    monkeypatch.setattr(CLI_MODULE, "_import_runners", fail)
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX pipes and devices")
+@pytest.mark.parametrize(
+    "command, kind",
+    [
+        ("policyengine", "named-pipe"),
+        ("policyengine", "device"),
+        ("taxsim", "named-pipe"),
+        ("taxsim", "device"),
+        # policyengine's -o already refuses this on macOS, as not readable.
+        ("taxsim", "process-substitution"),
+    ],
+)
+def test_output_that_cannot_be_read_back_is_refused(
+    tmp_path, no_run, pipe, command, kind
+):
+    input_file = tmp_path / "in.csv"
+    input_file.write_bytes(csv_bytes([PRE_2021_RECORD]))
+    named = tmp_path / "named"
+    os.mkfifo(named)
+    output = {
+        "named-pipe": str(named),
+        "process-substitution": pipe[0]["write"],
+        "device": "/dev/null",
+    }[kind]
+    sidecar = tmp_path / "run.json"
+    result = CliRunner().invoke(
+        cli, [command, str(input_file), "-o", output, "--provenance", str(sidecar)]
+    )
+    assert result.exit_code == 2, result.output
+    assert f"{output} is not a regular file" in result.output
+    assert not sidecar.exists()
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="Linux reopens the file itself")
+def test_descriptor_of_a_redirected_file_is_refused_on_macos(tmp_path, no_run):
+    """`-o /dev/stdout > out.csv`: macOS says /dev/stdout is a regular file
+    but won't open it for reading."""
+    input_file = tmp_path / "in.csv"
+    input_file.write_bytes(csv_bytes([PRE_2021_RECORD]))
+    with open(tmp_path / "out.csv", "wb") as stream:
+        output = f"/dev/fd/{stream.fileno()}"
+        assert os.path.isfile(output)
+        result = CliRunner().invoke(
+            cli,
+            ["taxsim", str(input_file), "-o", output]
+            + ["--provenance", str(tmp_path / "run.json")],
+        )
+    assert result.exit_code == 2, result.output
+    assert f"{output} is not a regular file" in result.output
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX named pipe")
+def test_compare_results_pipe_is_refused(tmp_path, monkeypatch):
+    """compare names its results file after the tax year, so it checks the
+    file once it has read the input, before either engine runs."""
+
+    def fail(*args, **kwargs):
+        raise AssertionError("the engines should not run")
+
+    monkeypatch.setattr(CLI_MODULE, "PolicyEngineRunner", fail)
+    input_file = tmp_path / "in.csv"
+    input_file.write_bytes(csv_bytes([PRE_2021_RECORD]))
+    (tmp_path / "cmp").mkdir()
+    os.mkfifo(tmp_path / "cmp" / "comparison_results_2019.csv")
+    args = subcommand_args("compare", input_file, tmp_path)
+    result = CliRunner().invoke(
+        cli, args + ["--provenance", str(tmp_path / "run.json")]
+    )
+    assert result.exit_code == 2, result.output
+    assert "is not a regular file" in result.output
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX /dev/fd paths")
+def test_piped_output_still_works_without_provenance(tmp_path, pipe):
+    input_file = tmp_path / "in.csv"
+    input_file.write_bytes(csv_bytes([PRE_2021_RECORD]))
+    paths, ends, _ = pipe
+    result = CliRunner().invoke(cli, ["taxsim", str(input_file), "-o", paths["write"]])
+    assert result.exit_code == 0, result.output
+    assert os.read(ends["read"], 4096).startswith(b"taxsimid,")
 
 
 # Package sources --------------------------------------------------------------
@@ -1017,6 +1235,17 @@ class FakeDist:
             '{"url": "file:///src/policyengine-taxsim", "dir_info": {"editable": true}}',
             {"url": "file:///src/policyengine-taxsim", "editable": True},
         ),
+        (
+            '{"url": "https://me:secret@example.org:8443/a/x.whl?token=t#sha256=1"}',
+            {"url": "https://example.org:8443/a/x.whl"},
+        ),
+        (
+            '{"url": "ssh://git@github.com/PolicyEngine/policyengine-us"}',
+            {"url": "ssh://github.com/PolicyEngine/policyengine-us"},
+        ),
+        ('{"url": "file:///C:/src/x"}', {"url": "file:///C:/src/x"}),
+        ('{"url": "https://[bad"}', None),
+        ('{"url": 1}', None),
     ],
 )
 def test_package_source(direct_url, expected):

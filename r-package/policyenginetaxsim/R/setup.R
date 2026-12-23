@@ -13,7 +13,7 @@
 # The release step (.github/bump_version.py) rewrites this line together with
 # the version in pyproject.toml, and tests/test_r_package.py fails when
 # the two differ. Do not edit it by hand.
-.PE_TAXSIM_VERSION <- "3.6.3"
+.PE_TAXSIM_VERSION <- "3.6.4"
 
 #' Set up PolicyEngine Python environment
 #'
@@ -601,6 +601,11 @@ check_policyengine_setup <- function(quiet = FALSE, envname = "policyengine-taxs
     reticulate::import("policyengine_taxsim")
     reticulate::import("policyengine_us")
     reticulate::import("pandas")
+    # Python loads StitchedRunner on first use, so use it here: one that can't
+    # load means the setup is broken. A release too old to have it is still
+    # set up; .make_runner() says to update it.
+    runners <- reticulate::import("policyengine_taxsim.runners")
+    if ("StitchedRunner" %in% names(runners)) runners$StitchedRunner
 
     if (!quiet) message("PolicyEngine setup verified successfully.")
     return(TRUE)

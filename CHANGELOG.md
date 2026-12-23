@@ -1,3 +1,10 @@
+## [3.6.4] - 2026-12-23
+
+### Fixed
+
+- Require policyengine-us 2.247.2, which charges no Maryland income tax below the filing level, and expect the refund it gives.
+
+
 ## [3.6.3] - 2026-12-23
 
 ### Changed

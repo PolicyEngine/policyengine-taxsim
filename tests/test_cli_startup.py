@@ -42,6 +42,7 @@ from click.testing import CliRunner
 import policyengine_taxsim
 from policyengine_taxsim import runners
 from policyengine_taxsim.cli import cli
+from policyengine_taxsim.core.provenance import build_provenance, write_provenance
 
 # The package re-exports the ``cli`` group, which shadows the module name.
 CLI_MODULE = importlib.import_module("policyengine_taxsim.cli")
@@ -239,7 +240,7 @@ def test_a_refused_sidecar_path_fails_before_binding_runners(
         "RECORD": tmp_path / "record.json",
     }
     paths["INPUT"].write_text("taxsimid,year\n1,2023\n")
-    paths["RECORD"].write_text('{"schemaVersion": 1}\n')
+    write_provenance(paths["RECORD"], build_provenance("cli", {}, {}, {}, {}))
     args = [str(paths.get(arg, arg)) for arg in REFUSED_SIDECARS[command]]
     calls = []
     monkeypatch.setattr(CLI_MODULE, "_import_runners", lambda: calls.append("bind"))
