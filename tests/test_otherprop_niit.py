@@ -27,7 +27,9 @@ re-route otherprop away from the NIIT base or re-enable auto-QBID.
 
 import pandas as pd
 import pytest
+from policyengine_us import Simulation
 
+from policyengine_taxsim import export_household, generate_household
 from policyengine_taxsim.runners.policyengine_runner import PolicyEngineRunner
 
 
@@ -130,3 +132,81 @@ class TestOtherpropNIIT:
             f"Could indicate otherprop's QBID override is leaking and "
             f"reclassifying wages."
         )
+
+
+class TestOtherpropSingleHouseholdParity:
+    """Pin generate_household / export_household QBID suppression on otherprop (#1578)."""
+
+    def test_generate_household_sets_qbid_gate_false_below_threshold(self):
+        """$150,000 of pure otherprop (below the 2024 $191,950 W-2 threshold)
+        must give $0 QBID and match PolicyEngineRunner and TAXSIM ($25,538.50)."""
+        taxsim_vars = {
+            "taxsimid": 1,
+            "year": 2024,
+            "state": 0,
+            "mstat": 1,
+            "page": 50,
+            "otherprop": 150_000,
+            "idtl": 2,
+        }
+        situation = generate_household(dict(taxsim_vars))
+        assert situation["people"]["you"]["rental_income_would_be_qualified"] == {
+            "2024": False
+        }
+
+        sim = Simulation(situation=situation)
+        qbid = float(sim.calculate("qualified_business_income_deduction", 2024)[0])
+        assert qbid == pytest.approx(0, abs=0.01)
+
+        exported = export_household(
+            dict(taxsim_vars), situation, logs=False, disable_salt=False
+        )
+        runner_result = PolicyEngineRunner(pd.DataFrame([taxsim_vars]), logs=False).run(
+            show_progress=False
+        )
+
+        assert float(exported["fiitax"]) == pytest.approx(
+            float(runner_result["fiitax"].iloc[0]), abs=0.01
+        )
+        assert float(exported["fiitax"]) == pytest.approx(25_538.50, abs=0.50)
+
+    def test_generate_household_mfj_sets_qbid_gate_false_for_both_spouses(self):
+        """MFJ otherprop splits 50/50 across both spouses; both must have the
+        QBID gate disabled so neither spouse generates a QBI deduction."""
+        taxsim_vars = {
+            "taxsimid": 2,
+            "year": 2024,
+            "state": 0,
+            "mstat": 2,
+            "page": 50,
+            "sage": 48,
+            "otherprop": 150_000,
+            "idtl": 2,
+        }
+        situation = generate_household(dict(taxsim_vars))
+        assert situation["people"]["you"]["rental_income_would_be_qualified"] == {
+            "2024": False
+        }
+        assert situation["people"]["your partner"][
+            "rental_income_would_be_qualified"
+        ] == {"2024": False}
+
+        sim = Simulation(situation=situation)
+        qbid = float(sim.calculate("qualified_business_income_deduction", 2024)[0])
+        assert qbid == pytest.approx(0, abs=0.01)
+
+    def test_generate_household_omits_qbid_gate_when_otherprop_zero(self):
+        """Zero or absent otherprop should not inject rental_income_would_be_qualified."""
+        situation = generate_household(
+            {
+                "taxsimid": 3,
+                "year": 2024,
+                "state": 0,
+                "mstat": 1,
+                "page": 50,
+                "pwages": 100_000,
+                "otherprop": 0,
+                "idtl": 2,
+            }
+        )
+        assert "rental_income_would_be_qualified" not in situation["people"]["you"]

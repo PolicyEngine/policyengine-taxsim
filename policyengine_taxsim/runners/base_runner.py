@@ -39,6 +39,14 @@ class BaseTaxRunner(ABC):
 
     def _validate_input(self):
         """Validate that input data has required structure"""
+        # Keep the last occurrence of any repeated column label before
+        # validation reads scalar columns such as `state`, `statefip` or
+        # `taxsimid`.
+        if self.input_df.columns.duplicated().any():
+            self.input_df = self.input_df.loc[
+                :, ~self.input_df.columns.duplicated(keep="last")
+            ]
+
         # year is required by TAXSIM (1960-2023) and PolicyEngine
         if "year" not in self.input_df.columns:
             raise ValueError("Input data must contain a 'year' column")

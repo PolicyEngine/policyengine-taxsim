@@ -1,3 +1,113 @@
+## [3.6.3] - 2026-12-23
+
+### Changed
+
+- R: `policyengine_calculate_taxes()` now computes tax years before 2021 with the bundled TAXSIM-35, as the command line does, where it used PolicyEngine for every year. Results for pre-2021 records therefore change; results for 2021 and later change only where a blank or a factor `state` was misread. Pass `engine = "policyengine"` to compute every year with PolicyEngine as before. Rows now come back in input order, and data that mix years before and after 2021 have both engines' columns. A record with no tax year now stops with a clear message instead of a Python error. A blank in a column of whole numbers now counts as missing, as on the command line, and a `state` column stored as a factor now works. `setup_policyengine()` now installs the policyengine-taxsim release that matches the R package from PyPI, where it installed the `main` branch from GitHub with `--upgrade`, and takes `policyengine_taxsim_version`, `wheel_dir` (install from a folder of wheels, with no network access) and `python`. The R package is version 0.2.0.
+
+
+## [3.6.2] - 2026-12-22
+
+### Fixed
+
+- Make `--assume-w2-wages` lift the QBI wage limit for people who have both a specified service business and another business.
+
+
+## [3.6.1] - 2026-12-20
+
+### Fixed
+
+- Align `idtl=0` rows' trailing build-stamp value under the stamp column when parsing mixed-`idtl` TAXSIM output starting with `idtl=2` (instead of shifting the stamp into `v10`, including builds that emit 11-field `idtl=3` rows or parameter-suffixed build stamps), and order multi-batch `RemoteTaxsimRunner` responses deterministically by the widest TAXSIM header so column positions do not depend on batch order (#1552, #1439).
+- PolicyEngineRunner and StitchedRunner return tax amounts and marginal rates as float64. PolicyEngine rounds amounts to cents and rates to four decimal places. StitchedRunner keeps the precision of parsed TAXSIM values for both local and hosted runs. The runners use integer identifiers when conversion preserves their values. PolicyEngineRunner accepts and returns missing, infinite, and out-of-int64-range record IDs. StitchedRunner restores exact input IDs, keeps every row from a TAXSIM all-state expansion, and reports which backend returned the wrong number of rows. The stdin command pairs labelled and CSV results with their input records even when IDs repeat, and prints large integer IDs (including string integers beyond uint64) exactly in both formats. YAML logs also pair by position, write distinct files for repeated IDs, emit warnings to stderr, and report the actual number of generated files. TAXSIM progress messages go to stderr so they stay out of stdin command results. The standalone taxsim command writes parsed binary results without stitched normalization.
+
+
+## [3.6.0] - 2026-12-20
+
+### Added
+
+- Support TAXSIM `mstat` 8 (dependent taxpayer). The filer is flagged with PolicyEngine `claimed_as_dependent_on_another_return`, which limits the standard deduction to the dependent amount, and is denied the EITC (IRC § 32(c)(1)(A)(ii)(III)) and the 2021 recovery rebate (IRC § 6428B(c)(2)). Previously mstat 8 was treated as single.
+
+### Fixed
+
+- Emit `PolicyEngineRunner` output columns in the same relative order whatever the batch contains. A batch that mixed `idtl` levels across tax years put `frate`, `srate` and the full-detail columns in a different order depending on which year carried which level. Batches whose years all ask for the same columns keep the layout they had.
+- Reject repeated comparison IDs with a clear error, count missing tax columns as mismatches, apply income-scaled tolerances symmetrically, preserve cents in rebate-adjusted state taxes, and reconcile state totals across numeric, string, and missing state codes.
+- Align single-record and batch TAXSIM-32/35 dependent count conversion: infer ages on rows with a non-missing `dep13`/`dep17`/`dep18` count (or positive `dep6`) and no positive `age1`..`age11`, enforce cumulative lower bounds (`dep6 <= dep13 <= dep17 <= dep18`), ignore blank/whitespace-only count cells, and default missing or zero `age1`..`age11` slots to 10.
+- Disable `rental_income_would_be_qualified` in `generate_household` when `otherprop` is nonzero, matching `PolicyEngineRunner` and TAXSIM so passive `otherprop` income does not receive a section 199A QBI deduction (#1578).
+- Stop the performance tests from failing on slow CI runners. The extract-phase test now counts the `calculate` calls made for 51 and 204 records, in standard and in full output, and requires the same number, instead of timing the phase against a 60-second limit. The wall-clock benchmarks marked `slow` are skipped unless a `-m` expression is given (`pytest -m slow` runs them).
+- Preserve each record's values when formatting local TAXSIM input with duplicate DataFrame indices, mixed dependent formats, or missing dependent fields.
+- Align detailed CSV output names and full-text report labels with the bundled Linux TAXSIM build.
+- Fix `policyengine-taxsim taxsim --taxsim-path`, which passed a string to a runner
+  that expected a `Path`. The runner now makes explicit paths absolute at
+  construction, accepts bare executable names in the current directory, and
+  preserves permissions on caller-supplied executables.
+  Automatic discovery prefers the installed or checkout bundle over
+  `resources/taxsimtest/` in the working directory. POSIX scripts passed as strings
+  or `Path` objects now run directly and need a shebang. Windows batch wrappers
+  use the Windows system copy of `cmd.exe` even if `SystemRoot` is missing or
+  relative. Execution errors name the selected path and include the exit code or
+  signal and stderr when available. POSIX execute checks use effective credentials
+  where supported.
+
+
+## [3.5.0] - 2026-12-20
+
+### Added
+
+- Add `--assume-w2-wages` to the stdin drop-in command (`policyengine-taxsim --assume-w2-wages < input.csv`), so it can match TAXSIM's QBI deduction without the W-2 wage limit. The default is unchanged.
+
+### Changed
+
+- The hash-seed ordering test runs its two PolicyEngine-US child processes one at a time, and a crashing child's stack and signal appear in the failure message.
+- Report Maine's 2025 affordability payment in srebate and include it in siitax, as the current TAXSIM executable does, instead of zeroing it.
+- Treat TAXSIM rent as excluding heat and utilities for Maine's property tax fairness credit, as taxsim #1474 decides for every state.
+
+### Fixed
+
+- Read the TAXSIM `dep6` input (number of dependents under 6). Dependents given as counts now get age 1 for the first `dep6` children instead of age 10, so the 2021 $3,600 child tax credit, the California Young Child Tax Credit and other under-6 credits match taxsimtest. Without `dep6`, or with `dep6=0`, the conversion is unchanged.
+
+
+## [3.4.7] - 2026-12-17
+
+### Fixed
+
+- When a TAXSIM output row has a missing or invalid taxsimid, the parser preserves exact IDs if every numeric ID in the batch is a whole number that fits in a signed 64-bit integer. Otherwise it keeps the existing floating-point conversion.
+- The verbose (idtl=5) parser keeps the whole state name, such as "New Jersey", not just its first word.
+
+
+## [3.4.6] - 2026-12-17
+
+### Fixed
+
+- TAXSIM now skips numeric debug records starting with “d” and a digit, including the May 2026 build’s four-integer “d2” records before the header. The CSV parser preserves multiline fields, whitespace and carriage returns, handles a leading byte order mark or padded taxsimid label, and reads long fields safely across concurrent TAXSIM runs. Unexpected text before the CSV header, malformed quotes and nonempty extra fields (including spaces) raise errors without printing the whole batch. Once a CSV header is recognized, later errors report the line even if a field contains verbose TAXSIM output. Rows without a numeric taxsimid, including boolean IDs, stay in the results with a warning that gives the count, examples and this file’s build.
+
+
+## [3.4.5] - 2026-12-16
+
+### Fixed
+
+- TAXSIM `nonprop` now becomes miscellaneous income in Alabama, Arkansas and Mississippi too, which PolicyEngine-US counts there from 2.231.2. The package now requires policyengine-us 2.231.2 or later.
+
+
+## [3.4.4] - 2026-12-15
+
+### Fixed
+
+- The nonprop mapping tests now say which records take their expected values from a later TAXSIM build.
+
+
+## [3.4.3] - 2026-12-14
+
+### Fixed
+
+- The nonprop tests expect PolicyEngine's New Jersey tax for negative nonprop, which PE-US now deducts as alimony paid (policyengine-us #12187) and taxsimtest does not, and CLAUDE.md lists it as a known divergence.
+
+
+## [3.4.2] - 2026-12-14
+
+### Changed
+
+- Pin the dashboard refresh environment to policyengine-us 2.184.2 (with policyengine-core 3.43.0 and spm-calculator 1.1.0), the versions of the December dashboard data; 2.6.17 is no longer on PyPI.
+
+
 ## [3.4.1] - 2026-12-09
 
 ### Changed

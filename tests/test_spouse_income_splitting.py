@@ -79,13 +79,14 @@ def test_mfj_negative_nonprop_splits_as_alimony_expense():
     np.testing.assert_allclose(_run_allocation(df, "alimony_income"), [0, 0])
 
 
-def test_mfj_positive_nonprop_is_alimony_income_in_alabama():
-    """AL, AR and MS: PE-US's state gross-income lists name alimony_income
-    but not miscellaneous_income, so positive `nonprop` goes to
-    alimony_income there (NONPROP_ALIMONY_STATES), still split 50/50."""
+def test_mfj_positive_nonprop_is_miscellaneous_income_in_alabama():
+    """Alabama counts miscellaneous_income since PE-US 2.231.2, so positive
+    `nonprop` goes there as in other states, split 50/50."""
     df = pd.DataFrame([_base_mfj_record(state=1, nonprop=30000)])
-    np.testing.assert_allclose(_run_allocation(df, "alimony_income"), [15000, 15000])
-    np.testing.assert_allclose(_run_allocation(df, "miscellaneous_income"), [0, 0])
+    np.testing.assert_allclose(
+        _run_allocation(df, "miscellaneous_income"), [15000, 15000]
+    )
+    np.testing.assert_allclose(_run_allocation(df, "alimony_income"), [0, 0])
 
 
 def test_scorp_maps_to_partnership_s_corp_income():

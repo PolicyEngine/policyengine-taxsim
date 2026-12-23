@@ -12,12 +12,15 @@ from .utils import (
 )
 from .state_output_resolver import NY_SEPARATE_PAYMENT_VARIABLES
 import copy
+import math
 from .scorp import classify_scorp, validate_scorp_treatment
 
 # TAXSIM-35 mstat 6: "separate (married)" -- one spouse's married-filing-
 # separately return. TAXSIM requires swages and sage to be zero for it, so
 # the emulator builds a single-person tax unit whose head is is_separated.
 MSTAT_MARRIED_SEPARATE = 6
+# TAXSIM-35 mstat 8: "Dependent taxpayer (Typically a child with income)".
+MSTAT_DEPENDENT_FILER = 8
 
 
 def add_additional_units(state, year, situation, taxsim_vars):
@@ -30,16 +33,6 @@ def add_additional_units(state, year, situation, taxsim_vars):
 
     tax_unit = situation["tax_units"]["your tax unit"]
     people_unit = situation["people"]
-
-    # Maine's property tax fairness credit excludes any heat/utilities included
-    # in rent before taking 15% of rent (Schedule PTFC/STFC line 5b/5c). TAXSIM's
-    # rentpaid is gross rent that includes utilities, so flag it for Maine; with
-    # no separate utility amount supplied, PolicyEngine applies the worksheet's
-    # 15%-of-rent default. Maine is the only state where this distinction affects
-    # the result, and utilities_included_in_rent also feeds Michigan's home
-    # heating credit, so this is scoped to Maine only.
-    if state.lower() == "me" and taxsim_vars.get("rentpaid", 0) > 0:
-        tax_unit["utilities_included_in_rent"] = {str(year): True}
 
     # Minnesota's renter's credit requires a Certificate of Rent Paid, which
     # TAXSIM input never carries. Assume any MN renter has one. Mirrors
@@ -274,6 +267,17 @@ def form_household_situation(year, state, taxsim_vars):
             str(year): True
         }
 
+    if mstat == MSTAT_DEPENDENT_FILER:
+        # Dependent taxpayer: PolicyEngine's dependent standard deduction
+        # keys off this flag; the EITC (IRC § 32(c)(1)(A)(ii)(III)) and the
+        # 2021 recovery rebate (IRC § 6428B(c)(2)) do not, so deny them here
+        # as PolicyEngineRunner._apply_dependent_filer_rules does.
+        people["you"]["claimed_as_dependent_on_another_return"] = {str(year): True}
+        household_situation["tax_units"]["your tax unit"]["eitc_eligible"] = {
+            str(year): False
+        }
+        household_situation["tax_units"]["your tax unit"]["rrc_arpa"] = {str(year): 0}
+
     if mstat == 2:
         people["your partner"] = {
             "age": {str(year): int(taxsim_vars.get("sage") or 40)},
@@ -345,6 +349,23 @@ def form_household_situation(year, state, taxsim_vars):
         household_situation["people"][person_name]["is_full_time_student"] = {
             str(year): False
         }
+
+    # QBID gate on rental_income (TAXSIM `otherprop`): TAXSIM only triggers
+    # § 199A QBID via active business income (`pbusinc`) and never treats
+    # `otherprop` (Schedule E passive rents/royalties) as qualified. PE-US's
+    # `rental_income_would_be_qualified` defaults to True; force it False when
+    # `otherprop` is nonzero so `generate_household` and `export_household`
+    # match PolicyEngineRunner (#961) and TAXSIM (#1578).
+    otherprop_raw = taxsim_vars.get("otherprop", 0)
+    try:
+        otherprop_val = float(otherprop_raw) if otherprop_raw not in (None, "") else 0.0
+    except (TypeError, ValueError):
+        otherprop_val = 0.0
+    if not math.isnan(otherprop_val) and otherprop_val != 0:
+        for person_name in household_situation["people"]:
+            household_situation["people"][person_name][
+                "rental_income_would_be_qualified"
+            ] = {str(year): False}
 
     # Explicitly set SNAP to 0 for all SPM units to prevent PolicyEngine from imputing SNAP benefits
     # TAXSIM does not model SNAP, so we need to ensure it's not automatically calculated
