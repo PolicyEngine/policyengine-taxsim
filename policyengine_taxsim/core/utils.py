@@ -33,16 +33,17 @@ def load_variable_mappings():
 # TAXSIM column that feeds NONPROP_VARIABLES.
 NONPROP_SOURCE = "nonprop"
 
-# States where the positive part goes to alimony_income instead. Their PE-US
-# gross-income source lists name alimony_income but not miscellaneous_income,
-# so miscellaneous_income would go untaxed there while taxsimtest taxes
-# nonprop. alimony_income is not used elsewhere because PE-US gives alimony
-# treatment taxsimtest does not give nonprop: Georgia's retirement-income
-# exclusion (age 62+), and the Pennsylvania tax-forgiveness and Rhode Island
+# States where the positive part goes to alimony_income instead: a state whose
+# PE-US gross-income source list names alimony_income but not
+# miscellaneous_income, so miscellaneous_income would go untaxed there while
+# taxsimtest taxes nonprop. There are none: AL, AR and MS were here until
+# PE-US 2.231.2 added miscellaneous_income to their lists (PE-US #12567).
+# alimony_income is not used otherwise because PE-US gives alimony treatment
+# taxsimtest does not give nonprop: Georgia's retirement-income exclusion
+# (age 62+), and the Pennsylvania tax-forgiveness and Rhode Island
 # property-tax-relief income tests, which add alimony on top of income that
-# already holds it. Drop a state once PE-US adds miscellaneous_income to its
-# list (taxsim #1424).
-NONPROP_ALIMONY_STATES = frozenset({"AL", "AR", "MS"})
+# already holds it (taxsim #1424).
+NONPROP_ALIMONY_STATES = frozenset()
 
 # PolicyEngine variables fed by nonprop; see nonprop_parts.
 NONPROP_VARIABLES = ("miscellaneous_income", "alimony_income", "alimony_expense")
@@ -225,122 +226,102 @@ def to_roundedup_number(value):
         return round(value, 2)
 
 
+# Age given to dependents counted in `dep6` (under 6). TAXSIM's numlt counts
+# every dep6 child below any cutoff under 6 (Oregon's under-3 EITC rate,
+# Utah's under-4 credit, the under-6 credits), and the bundled taxsimtest
+# gives a dep6 child the same fiitax and siitax as a child with age1=1.
+# TAXSIM-35 also says "Code infants as 1".
+DEP6_AGE = 1
+
+
+TAXSIM32_COUNT_COLUMNS = ("dep13", "dep17", "dep18")
+DEPENDENT_AGE_COLUMNS = tuple(f"age{i}" for i in range(1, 12))
+
+
+def _is_missing_count(value):
+    """Return True when a TAXSIM count field is absent, NaN, or blank text."""
+    return pd.isna(value) or (isinstance(value, str) and value.strip() == "")
+
+
 def convert_taxsim32_dependents(taxsim_vars):
+    """Normalize a TAXSIM row's dependent counts and ages in place.
+
+    Supports cumulative TAXSIM-32/35 count inputs:
+    - ``dep6``: dependents under 6 (TAXSIM-35 input 37), assigned ``DEP6_AGE`` (1).
+    - ``dep13``: children under 13 with eligible child-care expenses (TAXSIM-32
+      input 8), assigned age 10 above ``dep6``.
+    - ``dep17``: children under 17 for the child tax credit (TAXSIM-32 input 9),
+      assigned age 15 above ``dep13``.
+    - ``dep18``: qualifying children for the EITC (TAXSIM-32 input 10; NBER
+      allows an eligible 18-year-old or full-time student under 24, represented
+      here by proxy age 17 above ``dep17``).
+
+    A row with at least one non-missing ``dep13``, ``dep17``, or ``dep18`` count
+    and no positive ``age1``..``age11`` infers dependent ages from cumulative
+    counts (``dep6 <= dep13 <= dep17 <= dep18``, with omitted wider counts
+    inheriting the previous narrower count) and assigns age 21 to dependents
+    beyond ``dep18``. A row with no ``dep13``..``dep18`` counts, positive
+    ``dep6``, and no positive age assigns ``DEP6_AGE`` to the first ``dep6``
+    slots and leaves other dependents at default age 10. Remaining missing or
+    zero ``age1``..``age11`` slots default to 10.
     """
-    Convert TAXSIM32 dependent count format (dep13, dep17, dep18)
-    to individual age format (age1, age2, etc.).
 
-    TAXSIM32 format uses cumulative counts:
-    - dep13: Number of dependents under 13
-    - dep17: Number of dependents under 17 (includes those under 13)
-    - dep18: Number of dependents under 18 (includes those under 17 and 13)
+    def count(column, default=0):
+        value = taxsim_vars.get(column)
+        if _is_missing_count(value):
+            return default
+        return int(pd.to_numeric(value) if isinstance(value, str) else value)
 
-    This function infers individual ages based on these counts.
-    If depx exceeds dep18, additional dependents are assigned age 21.
-
-    Args:
-        taxsim_vars (dict): Dictionary containing TAXSIM input variables
-
-    Returns:
-        dict: Updated dictionary with age1, age2, etc. fields added
-    """
-    # Check if we have the TAXSIM32 format fields present
-    # Just check for presence, not values, since all three could be 0 with depx > 0 (all dependents 18+)
-    has_taxsim32_fields = (
-        "dep13" in taxsim_vars or "dep17" in taxsim_vars or "dep18" in taxsim_vars
+    depx = count("depx")
+    dep6 = max(count("dep6"), 0)
+    has_counts = any(
+        not _is_missing_count(taxsim_vars.get(col)) for col in TAXSIM32_COUNT_COLUMNS
     )
+    ages = {}
+    for col in DEPENDENT_AGE_COLUMNS:
+        age = taxsim_vars.get(col)
+        if isinstance(age, str):
+            age = np.nan if age.strip() == "" else pd.to_numeric(age)
+        ages[col] = age
+    has_positive_age = any(pd.notna(age) and age > 0 for age in ages.values())
+    if has_counts and not has_positive_age:
+        dep13 = max(count("dep13", dep6), dep6)
+        dep17 = max(count("dep17", dep13), dep13)
+        dep18 = max(count("dep18", dep17), dep17)
+        bands = (
+            (DEP6_AGE, dep6),
+            (10, dep13 - dep6),
+            (15, dep17 - dep13),
+            (17, dep18 - dep17),
+            (21, max(depx - dep18, 0)),
+        )
+        slot = 0
+        for age, size in bands:
+            for _ in range(min(max(size, 0), len(DEPENDENT_AGE_COLUMNS) - slot)):
+                ages[DEPENDENT_AGE_COLUMNS[slot]] = age
+                slot += 1
+        depx = max(depx, dep18)
+    elif dep6 > 0 and not has_positive_age:
+        depx = max(depx, dep6)
+        for slot in range(min(dep6, len(DEPENDENT_AGE_COLUMNS))):
+            ages[DEPENDENT_AGE_COLUMNS[slot]] = DEP6_AGE
 
-    # Check if we already have individual age fields explicitly set (including 0 for newborns)
-    # We consider age fields as explicitly set if they exist in the input
-    has_individual_age_fields = any(
-        f"age{i}" in taxsim_vars and taxsim_vars[f"age{i}"] is not None
-        for i in range(1, 12)
-    )
-
-    # Get depx value
-    depx = int(taxsim_vars.get("depx", 0) or 0)
-
-    # Only convert if:
-    # 1. We have TAXSIM32 fields (dep13/17/18) with meaningful values
-    # 2. AND we don't already have individual age fields set
-    # This ensures we only convert when TAXSIM32 format is actually being used
-    if has_taxsim32_fields and not has_individual_age_fields:
-        dep13 = int(taxsim_vars.get("dep13", 0) or 0)
-        dep17 = int(taxsim_vars.get("dep17", 0) or 0)
-        dep18 = int(taxsim_vars.get("dep18", 0) or 0)
-        depx = int(taxsim_vars.get("depx", 0) or 0)
-
-        # Calculate the number of dependents in each age bracket
-        # Note: These are cumulative, so we need to subtract to get individual counts
-        num_under_13 = dep13
-        num_13_to_16 = dep17 - dep13  # Those under 17 but not under 13
-        num_17 = dep18 - dep17  # Those under 18 but not under 17 (i.e., exactly 17)
-
-        # Calculate number of dependents 18 or older
-        num_18_or_older = 0
-        if depx > dep18:
-            num_18_or_older = depx - dep18  # These will be assigned age 21
-
-        # Set depx to the total number of dependents if not already set
-        if "depx" not in taxsim_vars or taxsim_vars["depx"] is None:
-            taxsim_vars["depx"] = max(depx, dep18)
-        else:
-            # Ensure depx is at least as large as dep18
-            taxsim_vars["depx"] = max(int(taxsim_vars["depx"]), dep18)
-
-        # Generate individual ages based on the counts
-        # We'll use typical ages for each bracket
-        dep_counter = 1
-
-        # Add dependents under 13 (use age 10 as default)
-        for _ in range(num_under_13):
-            if dep_counter <= 11:  # TAXSIM supports up to 11 dependents
-                taxsim_vars[f"age{dep_counter}"] = 10
-                dep_counter += 1
-
-        # Add dependents aged 13-16 (use age 15 as default)
-        for _ in range(num_13_to_16):
-            if dep_counter <= 11:
-                taxsim_vars[f"age{dep_counter}"] = 15
-                dep_counter += 1
-
-        # Add dependents aged 17 (use age 17)
-        for _ in range(num_17):
-            if dep_counter <= 11:
-                taxsim_vars[f"age{dep_counter}"] = 17
-                dep_counter += 1
-
-        # Add dependents aged 18 or older (use age 21 as default for adult dependents)
-        for _ in range(num_18_or_older):
-            if dep_counter <= 11:
-                taxsim_vars[f"age{dep_counter}"] = 21
-                dep_counter += 1
-
-    # Handle NaN and age 0 inputs - default them to age 10
-    # Check all age fields up to age11
-    for i in range(1, 12):
-        age_field = f"age{i}"
-        if age_field in taxsim_vars:
-            age_value = taxsim_vars[age_field]
-            # Check for NaN (using numpy's isnan if it's a numpy type, or math.isnan for regular floats)
-            is_nan = False
-            try:
-                import math
-
-                if isinstance(age_value, (float, np.floating)):
-                    is_nan = (
-                        math.isnan(age_value)
-                        if not isinstance(age_value, np.ndarray)
-                        else np.isnan(age_value)
-                    )
-            except (TypeError, ValueError):
-                pass
-
-            # If age is NaN or 0, default to 10
-            if is_nan or age_value == 0 or age_value == 0.0:
-                taxsim_vars[age_field] = 10
+    taxsim_vars["depx"] = depx
+    for col, age in ages.items():
+        taxsim_vars[col] = 10 if pd.isna(age) or age == 0 else age
 
     return taxsim_vars
+
+
+def convert_taxsim32_dependent_rows(df):
+    """Apply the scalar converter to a frame and replace its dependent columns."""
+    output_columns = ["depx", *DEPENDENT_AGE_COLUMNS]
+    input_columns = [*output_columns, "dep6", *TAXSIM32_COUNT_COLUMNS]
+    rows = df.reindex(columns=input_columns).itertuples(index=False, name=None)
+    converted = [
+        convert_taxsim32_dependents(dict(zip(input_columns, row))) for row in rows
+    ]
+    df[output_columns] = pd.DataFrame(converted, columns=output_columns, index=df.index)
 
 
 def get_ordinal(n):

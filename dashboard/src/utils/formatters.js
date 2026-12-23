@@ -10,15 +10,11 @@ export const formatCurrency = (value) => {
 
 // Format difference with sign
 export const formatDifference = (diff) => {
-  // Don't show sign for zero values
-  if (diff === 0 || Math.abs(diff) < 0.1) {
-    return '0';
-  }
-  const sign = diff > 0 ? '+' : '';
-  return `${sign}${new Intl.NumberFormat('en-US', {
+  return new Intl.NumberFormat('en-US', {
     minimumFractionDigits: 0,
     maximumFractionDigits: 0,
-  }).format(diff)}`;
+    signDisplay: 'exceptZero',
+  }).format(diff);
 };
 
 // Format date to readable string
@@ -57,7 +53,7 @@ export const formatInputValue = (variableCode, value, formatCurrencyFn = formatC
 
 // Clean ID string (remove .0 suffix)
 export const cleanId = (id) => {
-  return String(id).replace('.0', '');
+  return String(id).replace(/\.0$/, '');
 };
 
 // Get problem areas for a state based on match percentages

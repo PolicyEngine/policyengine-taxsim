@@ -1,3 +1,5 @@
+import contextlib
+import gc
 import sys
 
 import pandas as pd
@@ -18,8 +20,16 @@ from policyengine_taxsim.core.utils import (
     nonprop_parts,
     to_roundedup_number,
     convert_taxsim32_dependents,
+    DEP6_AGE,
+    DEPENDENT_AGE_COLUMNS,
+    TAXSIM32_COUNT_COLUMNS,
     validate_state_number,
     NO_STATE,
+)
+from policyengine_taxsim.core.output_dtypes import (
+    IDENTIFIER_COLUMNS,
+    identifiers_as_integers,
+    round_float64,
 )
 from policyengine_taxsim.core.state_output_resolver import (
     NY_SEPARATE_PAYMENT_VARIABLES,
@@ -31,15 +41,39 @@ from policyengine_taxsim.core.state_output_resolver import (
     is_output_adapter,
 )
 from policyengine_taxsim.core.input_mapper import (
+    MSTAT_DEPENDENT_FILER,
     MSTAT_MARRIED_SEPARATE,
     set_taxsim_defaults,
     get_taxsim_defaults,
 )
 
 from policyengine_us import Microsimulation
+
+try:
+    from policyengine_us.tools import pinned_tbs as _pinned_tbs
+except ImportError:  # policyengine-us releases without the pinned-policy cache
+    _pinned_tbs = None
 from ..core.scorp import validate_scorp_treatment
 from ..core.scorp_reform import scorp_tax_benefit_system
 from policyengine_core.data import Dataset
+
+# PolicyEngine-US routes each variable calculation through several wrapper
+# calls, so one record's computation can reach about 950 Python frames
+# (policyengine-us 2.181, a 2025 record with idtl=2 in a chunked run). That is
+# just under Python's default limit of 1,000, so a caller with a deeper stack
+# (pytest, Jupyter, R through reticulate) gets a RecursionError. run() raises
+# the limit to at least this value and restores it afterwards.
+MIN_RECURSION_LIMIT = 3000
+
+
+@contextlib.contextmanager
+def _recursion_limit_at_least(limit):
+    previous = sys.getrecursionlimit()
+    sys.setrecursionlimit(max(previous, limit))
+    try:
+        yield
+    finally:
+        sys.setrecursionlimit(previous)
 
 
 # Means-tested transfers that PE imputes but TAXSIM has no input column for.
@@ -100,7 +134,8 @@ class TaxsimMicrosimDataset(Dataset):
     data_format = Dataset.TIME_PERIOD_ARRAYS
 
     def __init__(self, input_df: pd.DataFrame):
-        self.input_df = input_df.copy()
+        # The dataset uses positional entity IDs. The runner echoes record IDs.
+        self.input_df = input_df.drop(columns="taxsimid", errors="ignore")
         self.tmp_file = tempfile.NamedTemporaryFile(suffix=".h5", delete=False)
         self.file_path = Path(self.tmp_file.name)
         super().__init__()
@@ -205,6 +240,7 @@ class TaxsimMicrosimDataset(Dataset):
             "is_tax_unit_spouse",  # Tax unit role - must be explicit to avoid misclassification
             "is_tax_unit_dependent",  # Tax unit role - must be explicit to avoid misclassification
             "is_separated",  # Set for TAXSIM mstat 6 (married filing separately) primaries
+            "claimed_as_dependent_on_another_return",  # TAXSIM mstat 8 filer
         }
 
         # Essential tax-unit-level variables that might not be in mappings
@@ -233,7 +269,6 @@ class TaxsimMicrosimDataset(Dataset):
             "early_head_start",  # Early Head Start should be 0 to match TAXSIM (which doesn't model Early Head Start)
             "commodity_supplemental_food_program",  # Commodity supplemental food program should be 0 to match TAXSIM (which doesn't model this program)
             "medical_expense_health_insurance_premiums",  # TAXSIM has no medical-expense input; zero PE's imputed Medicare Part B premiums so they don't flow into state medical exemptions/deductions via the federal itemized medical deduction
-            "me_affordability_payment",  # Maine's 2025 affordability payment (HP 1491 Part T) is a direct payment mailed by the assessor in 2026-27, not a 1040ME line; PE models it as a refundable credit, which would land in siitax
             "ma_covid_19_essential_employee_premium_pay_program",  # MA premium pay (Ch. 102, Acts of 2021) is $500/worker mailed by check in 2022, not a Form 1 line; PE models it as a 2021 refundable credit, which lands in siitax and shrinks the 62F rebate base
         }
 
@@ -295,6 +330,17 @@ class TaxsimMicrosimDataset(Dataset):
         # the per-person cap — so KY must split 50/50 at every age rather than
         # route to the older spouse (taxsim #1026). Age 0 = always same-side.
         "KY": 0,
+        # Montana 2021-2023 taxes a joint return as two separate returns on
+        # one form (Columns A and B). TAXSIM's mttax gives each spouse their
+        # own wages and business income and splits all other income,
+        # pensions included, 50/50 between the columns at every age
+        # (27mt.for: agih = yh+un/2d0, agiw = yw+un/2d0), so MT splits
+        # pensions 50/50 at every age (census record 41313, ages 51/56).
+        # This does not depend on the partial pension exemption: PE-US does
+        # not model it, and mttax computes it for the household before the
+        # column split. From 2024 Montana taxes joint returns jointly, so
+        # the split no longer matters.
+        "MT": 0,
     }
     # TAXSIM source column for pension income (the per-state age applies here
     # only; gssi and any other age-gated field use the default).
@@ -709,6 +755,10 @@ class TaxsimMicrosimDataset(Dataset):
             # with no spouse in the unit (HEAD_OF_HOUSEHOLD instead when a
             # qualifying child lets IRC 7703(b) treat them as unmarried).
             "is_separated": is_primary & np.repeat(is_married_separate, people_per_hh),
+            # TAXSIM mstat 8: the filer is a dependent on another return
+            # (typically a child with income).
+            "claimed_as_dependent_on_another_return": is_primary
+            & np.repeat(mstat == MSTAT_DEPENDENT_FILER, people_per_hh),
             "person_weight": np.ones(total_people),
         }
 
@@ -823,7 +873,7 @@ class TaxsimMicrosimDataset(Dataset):
         from .taxsim_runner import TaxsimRunner
 
         # Use the existing column definitions from TaxsimRunner
-        all_columns = TaxsimRunner.ALL_COLUMNS
+        all_columns = [col for col in TaxsimRunner.ALL_COLUMNS if col != "taxsimid"]
 
         # Get default values from shared function
         default_values = get_taxsim_defaults(2021)
@@ -852,11 +902,18 @@ class TaxsimMicrosimDataset(Dataset):
         defaults = {
             "depx": 0,
             "mstat": 1,
-            "taxsimid": 0,
             "idtl": 0,
             "page": 40,
             "sage": 40,
         }
+
+        def _blank_to_nan(series: pd.Series) -> pd.Series:
+            if series.dtype == object or pd.api.types.is_string_dtype(series.dtype):
+                return series.replace(r"^\s*$", np.nan, regex=True)
+            return series
+
+        if "depx" in df.columns:
+            df["depx"] = pd.to_numeric(_blank_to_nan(df["depx"]))
         for col, default_val in defaults.items():
             if col in df.columns:
                 df[col] = df[col].fillna(default_val)
@@ -869,62 +926,112 @@ class TaxsimMicrosimDataset(Dataset):
         else:
             df["year"] = 2021
 
-        # Vectorized TAXSIM32 dependent conversion (dep13/dep17/dep18 →
-        # age1..age11), mirroring convert_taxsim32_dependents: a row is
-        # converted when the caller supplied the TAXSIM-32 counts and gave
-        # that row no positive dependent age. Dependents beyond dep18 are
-        # adults (age 21), as in taxsimtest: the $500 credit for other
-        # dependents and head-of-household status, but no EITC or CTC.
+        # Like the scalar converter, infer ages from counts only on rows
+        # with a non-missing count and no positive dependent age.
         supplied = set(df.columns if supplied_columns is None else supplied_columns)
-        if supplied & {"dep13", "dep17", "dep18"}:
-            supplied_ages = [
-                f"age{i}"
-                for i in range(1, 12)
-                if f"age{i}" in supplied and f"age{i}" in df.columns
-            ]
-            if supplied_ages:
-                convert = ~(df[supplied_ages].fillna(0) > 0).any(axis=1).values
-            else:
-                convert = np.ones(len(df), dtype=bool)
+        supplied_ages = [
+            col
+            for col in DEPENDENT_AGE_COLUMNS
+            if col in supplied and col in df.columns
+        ]
+        for col in supplied_ages:
+            df[col] = pd.to_numeric(_blank_to_nan(df[col]))
+        if supplied_ages:
+            no_ages = ~(df[supplied_ages].fillna(0) > 0).any(axis=1).to_numpy()
+        else:
+            no_ages = np.ones(len(df), dtype=bool)
 
-            def count(col):
-                if col not in df.columns:
-                    return np.zeros(len(df), dtype=int)
-                return df[col].fillna(0).astype(int).values
+        if "dep6" in supplied and "dep6" in df.columns:
+            dep6 = (
+                pd.to_numeric(_blank_to_nan(df["dep6"]), errors="coerce")
+                .fillna(0)
+                .astype(int)
+                .clip(lower=0)
+            )
+        else:
+            dep6 = pd.Series(0, index=df.index, dtype=int)
 
-            dep13, dep17, dep18 = count("dep13"), count("dep17"), count("dep18")
-            depx = df["depx"].astype(int).values
+        supplied_counts = [
+            col
+            for col in TAXSIM32_COUNT_COLUMNS
+            if col in supplied and col in df.columns
+        ]
+        if supplied_counts:
+            counts = df[supplied_counts].apply(_blank_to_nan)
+            has_counts = counts.notna().any(axis=1).to_numpy()
+            convert = has_counts & no_ages
 
-            # The counts are cumulative; turn them into the last dependent
-            # slot that holds each age band.
-            last_under_13 = dep13
-            last_13_to_16 = last_under_13 + np.maximum(dep17 - dep13, 0)
-            last_17 = last_13_to_16 + np.maximum(dep18 - dep17, 0)
-            last_adult = last_17 + np.maximum(depx - dep18, 0)
+            def count(col, previous):
+                if col not in counts:
+                    return previous
+                return (
+                    pd.to_numeric(counts[col].where(convert))
+                    .fillna(previous)
+                    .astype(int)
+                )
 
-            df["depx"] = np.where(convert, np.maximum(depx, dep18), depx)
-            for slot in range(1, 12):
-                col = f"age{slot}"
+            # Enforce cumulative monotonicity (dep6 <= dep13 <= dep17 <= dep18),
+            # matching convert_taxsim32_dependents and TAXSIM's numlt.
+            dep13 = count("dep13", dep6).clip(lower=dep6)
+            dep17 = count("dep17", dep13).clip(lower=dep13)
+            dep18 = count("dep18", dep17).clip(lower=dep17)
+            dep6_arr = dep6.to_numpy()
+            dep13_arr = dep13.to_numpy()
+            dep17_arr = dep17.to_numpy()
+            dep18_arr = dep18.to_numpy()
+            depx = df["depx"].astype(int).to_numpy()
+
+            last_under_6 = dep6_arr
+            last_under_13 = dep13_arr
+            last_13_to_16 = dep17_arr
+            last_17 = dep18_arr
+            last_adult = np.maximum(depx, dep18_arr)
+
+            df["depx"] = np.where(convert, last_adult, depx)
+            for slot, col in enumerate(DEPENDENT_AGE_COLUMNS, start=1):
                 age = np.select(
                     [
+                        slot <= last_under_6,
                         slot <= last_under_13,
                         slot <= last_13_to_16,
                         slot <= last_17,
                         slot <= last_adult,
                     ],
-                    [10, 15, 17, 21],
+                    [DEP6_AGE, 10, 15, 17, 21],
                     default=0,
                 )
                 if col not in df.columns:
                     df[col] = 0
                 df[col] = np.where(convert, age, df[col])
 
-        # Normalize ages: NaN or 0 → 10 for dependent age fields
-        for i in range(1, 12):
-            col = f"age{i}"
-            if col in df.columns:
-                df[col] = df[col].fillna(10)
-                df[col] = df[col].where(df[col] != 0, 10)
+            dep6_only = ~has_counts & no_ages & (dep6_arr > 0)
+            if dep6_only.any():
+                depx_now = df["depx"].astype(int).to_numpy()
+                df["depx"] = np.where(
+                    dep6_only, np.maximum(depx_now, dep6_arr), depx_now
+                )
+                for slot, col in enumerate(DEPENDENT_AGE_COLUMNS, start=1):
+                    df[col] = np.where(
+                        dep6_only & (slot <= dep6_arr), DEP6_AGE, df[col]
+                    )
+        elif "dep6" in supplied and "dep6" in df.columns:
+            # dep6 without the other counts: the first dep6 dependents are
+            # under 6; the others keep the default child age (depx alone).
+            dep6_arr = dep6.to_numpy()
+            convert = no_ages & (dep6_arr > 0)
+            depx = df["depx"].astype(int).to_numpy()
+            df["depx"] = np.where(convert, np.maximum(depx, dep6_arr), depx)
+            for slot, col in enumerate(DEPENDENT_AGE_COLUMNS, start=1):
+                if col not in df.columns:
+                    df[col] = 0
+                df[col] = np.where(convert & (slot <= dep6_arr), DEP6_AGE, df[col])
+
+        for col in DEPENDENT_AGE_COLUMNS:
+            if col not in df.columns:
+                df[col] = 10
+            else:
+                ages = df[col].fillna(10)
+                df[col] = ages.where(ages != 0, 10)
 
         return df
 
@@ -1009,9 +1116,6 @@ class TaxsimMicrosimDataset(Dataset):
             data["ok_use_tax"][year_int] = np.zeros(
                 n_year_records
             )  # Prevent Oklahoma use tax calculations
-            data["me_affordability_payment"][year_int] = np.zeros(
-                n_year_records
-            )  # Maine's 2025 affordability payment (HP 1491 Part T, $300/adult) is a direct payment mailed in 2026-27 based on the 2025 return, not a 1040ME line item; TAXSIM/TaxAct never report it, so keep it out of siitax
 
             # Set person-level variables that need to be set per person, not per tax unit
             total_people_for_year = len(person_data.get("person_id", []))
@@ -1109,6 +1213,62 @@ class TaxsimMicrosimDataset(Dataset):
                 pass
 
 
+def _release_finished_simulations():
+    """Clear the references that long-lived policies keep to the simulations
+    of passes the runner has finished.
+
+    policyengine-core links a simulation, its populations and their holders
+    in reference cycles, so dropping the runner's last reference leaves them
+    for Python's cyclic garbage collector. A long-lived policy can also keep
+    a finished simulation alive through its ``simulation`` attribute, which
+    policyengine-core sets to the simulation built on it, and then no
+    collection frees it:
+
+    - policyengine-us caches pinned policies as clones of a simulation's
+      policy (``policyengine_us.tools.pinned_tbs``; in 2.75.0, for New York's
+      child credit in 2018-2024 and from 2028, New York's EITC in 2021 and
+      Alabama's federal tax deduction in 2021), and a clone keeps that
+      attribute.
+    - With policyengine-us 1.x (Python 3.10), every simulation the runner
+      builds from a dataset uses the one policy that
+      ``scorp_tax_benefit_system()`` caches, so that policy kept the latest
+      of them.
+
+    Clearing the attribute releases them and leaves the cached policies and
+    their parameters in place. policyengine-core only writes it, and
+    policyengine-us reads it once, for a traced simulation, to check whether
+    the policy belongs to that simulation; the runner never traces, and a
+    cleared attribute fails that check as a finished simulation's would.
+    The release only saves memory, so it skips a policy that refuses the
+    assignment, and it doesn't build the shared policy when no simulation
+    has used it yet (a chunk can fail before building one).
+    """
+    cache_info = getattr(scorp_tax_benefit_system, "cache_info", None)
+    unbuilt = cache_info is not None and not cache_info().currsize
+    policies = [] if unbuilt else [scorp_tax_benefit_system()]
+    for entry in list(getattr(_pinned_tbs, "_PINNED_TBS_CACHE", {}).values()):
+        policies.extend(entry if isinstance(entry, tuple) else (entry,))
+    for policy in policies:
+        if getattr(policy, "simulation", None) is not None:
+            try:
+                policy.simulation = None
+            except (AttributeError, TypeError):
+                pass
+
+
+def _free_finished_simulations():
+    """Release the finished simulations and collect them now.
+
+    The runner calls this only before it builds more simulations. A full
+    collection walks every object the collector tracks, about 3 million once
+    policyengine-us has loaded, so it took about 0.5 s on an Apple M5 Max
+    even with little garbage, while a one-record run took about 0.64 s
+    without one.
+    """
+    _release_finished_simulations()
+    gc.collect()
+
+
 class PolicyEngineRunner(BaseTaxRunner):
     """
     High-performance PolicyEngine runner using Microsimulation.
@@ -1125,6 +1285,7 @@ class PolicyEngineRunner(BaseTaxRunner):
         disable_salt: bool = False,
         assume_w2_wages: bool = False,
         scorp_treatment: str = None,
+        chunk_size: int = None,
     ):
         super().__init__(input_df)
         self.logs = logs
@@ -1132,6 +1293,29 @@ class PolicyEngineRunner(BaseTaxRunner):
         self.assume_w2_wages = assume_w2_wages
         self.scorp_treatment = validate_scorp_treatment(scorp_treatment)
         self.mappings = load_variable_mappings()
+        if chunk_size is not None:
+            # Records per simulation for this runner only; the class
+            # attribute stays the default for every other runner.
+            if (
+                isinstance(chunk_size, bool)
+                or not isinstance(chunk_size, (int, np.integer))
+                or chunk_size < 1
+            ):
+                raise ValueError(
+                    f"chunk_size must be a positive integer, got {chunk_size!r}"
+                )
+            self.CHUNK_SIZE = int(chunk_size)
+
+    def _derive(self, input_df: pd.DataFrame) -> "PolicyEngineRunner":
+        return self.__class__(
+            input_df,
+            logs=self.logs,
+            disable_salt=self.disable_salt,
+            assume_w2_wages=self.assume_w2_wages,
+            scorp_treatment=self.scorp_treatment,
+            # Only a per-runner chunk size; otherwise the class default.
+            chunk_size=self.__dict__.get("CHUNK_SIZE"),
+        )
 
     def _validate_input(self):
         """Reject invalid state codes before any simulation.
@@ -1205,6 +1389,16 @@ class PolicyEngineRunner(BaseTaxRunner):
         whether any record supplied a dependent age switched TAXSIM-32
         dependent-count conversion off for the whole chunk).
 
+        A finished simulation outlives the runner's last reference to it
+        (see ``_release_finished_simulations``). Without an explicit release,
+        a pass's main simulation, marginal-rate branch and (for srebate)
+        rebate twin, with every array they cached, stayed alive while the
+        next pass or chunk built its own. So the runner frees them after the
+        first pass of a mixed chunk and after every chunk but the last
+        (``_run_once``). After the last chunk the run builds nothing more, so
+        it only releases them; a long-lived process holds them until its next
+        automatic collection, as before.
+
         Returns:
             DataFrame with TAXSIM-formatted output variables
         """
@@ -1217,9 +1411,13 @@ class PolicyEngineRunner(BaseTaxRunner):
                 return self._simulate(dataset, chunk_df, zero_salt=True)
             results = self._simulate(dataset, chunk_df, zero_salt=False)
             if no_state.any():
+                # Free the first pass's simulations before the second builds.
+                _free_finished_simulations()
                 no_salt = self._simulate(dataset, chunk_df, zero_salt=True)
                 no_salt = no_salt.reindex(columns=results.columns)
                 for column in results.columns:
+                    if column in IDENTIFIER_COLUMNS:
+                        continue
                     results[column] = np.where(
                         no_state, no_salt[column].to_numpy(), results[column]
                     )
@@ -1249,9 +1447,9 @@ class PolicyEngineRunner(BaseTaxRunner):
         self, dataset, chunk_df: pd.DataFrame, zero_salt: bool = False
     ):
         """Build a Microsimulation from the chunk dataset and apply all
-        emulator overrides (SALT, QBID W-2 wages, rental QBID gate, MN CRP,
-        imputed-transfer zeroing, MD local tax zeroing, ME rent utilities, NY
-        separate payments).
+        emulator overrides (student status, SALT, QBID W-2 wages, rental QBID
+        gate, MN CRP, imputed-transfer zeroing, MD local tax zeroing, NY separate
+        payments, ACA take-up, dependent-filer credit rules).
 
         ``zero_salt`` zeroes the federal deduction for state and local income
         or sales tax for every record in the chunk: state-0 records and
@@ -1262,6 +1460,20 @@ class PolicyEngineRunner(BaseTaxRunner):
         sim = Microsimulation(
             dataset=dataset, tax_benefit_system=scorp_tax_benefit_system()
         )
+        # Student status: TAXSIM input has none, and the emulator does not
+        # default anyone to being a student (taxsim #532). PE-US imputes
+        # is_in_k12_school for ages 5 to 17, which made a spouse that age a
+        # full-time student and gave them the IRC 21(d)(2) deemed earned
+        # income for the CDCC, which TAXSIM-35 does not give. Pinned before
+        # any calculate so no cached value depends on the imputation.
+        n_persons = sim.get_variable_population("is_full_time_student").count
+        for year in sorted(set(chunk_df["year"].astype(int))):
+            _pin_input(
+                sim,
+                variable_name="is_full_time_student",
+                value=np.zeros(n_persons, dtype=bool),
+                period=str(year),
+            )
         for year in sorted(set(chunk_df["year"].astype(int))):
             period = str(year)
             income = sim.calculate("partnership_s_corp_income", period=period)
@@ -1294,15 +1506,26 @@ class PolicyEngineRunner(BaseTaxRunner):
                 "w2_wages_from_qualified_business"
             ).count
             years = sorted(set(chunk_df["year"].unique()))
+            # A person with both specified service (SSTB) and other business
+            # income has a wage limit on each. policyengine-us subtracts the
+            # SSTB wages from the total to get the other businesses' wages,
+            # so the total leaves $1 billion on each side.
+            wages = {
+                "w2_wages_from_qualified_business": 2e9,
+                "sstb_w2_wages_from_qualified_business": 1e9,
+            }
             for year in years:
-                _pin_input(
-                    sim,
-                    variable_name="w2_wages_from_qualified_business",
-                    value=np.full(n_persons, 1e9),
-                    period=str(
-                        int(year) if isinstance(year, (float, np.floating)) else year
-                    ),
-                )
+                for variable_name, amount in wages.items():
+                    _pin_input(
+                        sim,
+                        variable_name=variable_name,
+                        value=np.full(n_persons, amount),
+                        period=str(
+                            int(year)
+                            if isinstance(year, (float, np.floating))
+                            else year
+                        ),
+                    )
 
         # QBID gate on rental_income (TAXSIM `otherprop`): TAXSIM only
         # triggers § 199A QBID via the explicit `pbusinc` input and never
@@ -1360,6 +1583,24 @@ class PolicyEngineRunner(BaseTaxRunner):
                                 else year
                             ),
                         )
+
+        # TAXSIM has no health coverage input, so no record buys marketplace
+        # coverage. PE-US's ACA take-up defaults to True and assigns a premium
+        # tax credit to every eligible tax unit; Oregon's federal tax liability
+        # subtraction nets it out (PE-US #10093). Turn take-up off for every
+        # record. Mirrors input_mapper.add_additional_units.
+        var = "takes_up_aca_if_eligible"
+        if var in sim.tax_benefit_system.variables:
+            n_units = sim.get_variable_population(var).count
+            for year in sorted(set(chunk_df["year"].unique())):
+                _pin_input(
+                    sim,
+                    variable_name=var,
+                    value=np.zeros(n_units, dtype=bool),
+                    period=str(
+                        int(year) if isinstance(year, (float, np.floating)) else year
+                    ),
+                )
 
         # PE imputes means-tested transfers (SSI, SNAP, TANF, WIC, and
         # state SSI supplements) from the microsimulation's low-income
@@ -1427,32 +1668,6 @@ class PolicyEngineRunner(BaseTaxRunner):
                         ),
                     )
 
-        # Maine property tax fairness credit: TAXSIM's `rentpaid` is gross rent
-        # that includes heat/utilities, which Maine excludes before taking 15%
-        # of rent (Schedule PTFC/STFC line 5b/5c). Flag Maine (SOI code 20)
-        # renters so PE-US applies the worksheet's 15%-of-rent default rather
-        # than counting the full gross rent. `utilities_included_in_rent` also
-        # feeds Michigan's home heating credit, so this is scoped to Maine.
-        # Mirrors input_mapper.add_additional_units for the single-household
-        # path so both execution paths agree (taxsim #1126/#1128).
-        if "state" in chunk_df.columns and "rentpaid" in chunk_df.columns:
-            me_mask = (chunk_df["state"] == 20) & (chunk_df["rentpaid"] > 0)
-            var = "utilities_included_in_rent"
-            if me_mask.any() and var in sim.tax_benefit_system.variables:
-                for year in years:
-                    year_mask = chunk_df["year"] == year
-                    if (me_mask & year_mask).any():
-                        _pin_input(
-                            sim,
-                            variable_name=var,
-                            value=me_mask[year_mask].values,
-                            period=str(
-                                int(year)
-                                if isinstance(year, (float, np.floating))
-                                else year
-                            ),
-                        )
-
         # New York separate-payment programs (Additional Empire State child
         # credit payment, inflation refund): not on Form IT-201, excluded from
         # TAXSIM's siitax. NY is state code 33.
@@ -1473,7 +1688,60 @@ class PolicyEngineRunner(BaseTaxRunner):
                         ),
                     )
 
+        self._apply_dependent_filer_rules(sim, chunk_df)
+
         return sim
+
+    # Tax-unit demographic inputs that gate credits a dependent filer (TAXSIM
+    # mstat 8) cannot claim, where PolicyEngine's formulas do not yet check
+    # head_is_dependent_elsewhere:
+    # - eitc_demographic_eligible: gates eitc_eligible / eitc under IRC §
+    #   32(c)(1)(A)(ii)(III) & (c)(1)(B).
+    # - rrc_adult_count_with_valid_ssn, rrc_arpa_dependents_with_valid_ssn:
+    #   gate rrc_arpa (IRC § 6428B(c)(2)), rrc_cares and rrc_caa.
+    # Pinning these income-independent prerequisites (rather than rrc_arpa
+    # itself) keeps every override in sim.input_variables for the MTR branch
+    # without freezing income-dependent phaseouts for non-dependent records in
+    # the same chunk.
+    _DEPENDENT_FILER_INELIGIBLE = (
+        "eitc_demographic_eligible",
+        "rrc_adult_count_with_valid_ssn",
+        "rrc_arpa_dependents_with_valid_ssn",
+    )
+
+    def _apply_dependent_filer_rules(self, sim, chunk_df: pd.DataFrame) -> None:
+        """Deny dependent filers (mstat 8) the credits gated by
+        ``_DEPENDENT_FILER_INELIGIBLE``. The dataset already flags their
+        heads with ``claimed_as_dependent_on_another_return``, which drives
+        PolicyEngine's dependent standard deduction (IRC § 63(c)(5)). Pinning
+        these demographic prerequisites with ``_pin_input`` keeps the rule
+        active in marginal-rate branches without interfering with income-
+        dependent credit phaseouts on non-dependent rows in the same chunk."""
+        if "mstat" not in chunk_df.columns:
+            return
+        dependent_filer = (
+            chunk_df["mstat"].fillna(1).astype(int).values == MSTAT_DEPENDENT_FILER
+        )
+        if not dependent_filer.any():
+            return
+        years = sorted(set(chunk_df["year"].unique()))
+        for var in self._DEPENDENT_FILER_INELIGIBLE:
+            if var not in sim.tax_benefit_system.variables:
+                continue
+            for year in years:
+                period = str(
+                    int(year) if isinstance(year, (float, np.floating)) else year
+                )
+                in_year = (chunk_df["year"] == year).values
+                values = np.array(sim.calculate(var, period=period))
+                _pin_input(
+                    sim,
+                    variable_name=var,
+                    value=np.where(dependent_filer[in_year], 0, values).astype(
+                        values.dtype
+                    ),
+                    period=period,
+                )
 
     def _zero_one_time_rebates(self, sim, chunk_df: pd.DataFrame) -> None:
         """Force the one-time state rebate variables to zero. These are
@@ -1537,8 +1805,13 @@ class PolicyEngineRunner(BaseTaxRunner):
         # Ensure years are integers to handle decimal values like 2021.0
         self.input_df["year"] = self.input_df["year"].apply(lambda x: int(float(x)))
 
+        # Chunks hold one year each, so rows are simulated year by year. Keep
+        # each chunk's input positions to return the rows in input order, as
+        # TAXSIM does (taxsimid can repeat, so positions rather than ids).
         frames = []
+        frame_positions = []
         years = sorted(self.input_df["year"].unique())
+        year_values = self.input_df["year"].to_numpy()
         total_chunks = sum(
             (len(self.input_df[self.input_df["year"] == y]) + self.CHUNK_SIZE - 1)
             // self.CHUNK_SIZE
@@ -1554,17 +1827,36 @@ class PolicyEngineRunner(BaseTaxRunner):
             disable=not show_progress,
         ) as pbar:
             for year in years:
-                year_df = self.input_df[self.input_df["year"] == year].copy()
-                for start in range(0, len(year_df), self.CHUNK_SIZE):
-                    chunk_df = year_df.iloc[start : start + self.CHUNK_SIZE].copy()
-                    frames.append(self._run_chunk(chunk_df))
+                year_positions = np.flatnonzero(year_values == year)
+                for start in range(0, len(year_positions), self.CHUNK_SIZE):
+                    positions = year_positions[start : start + self.CHUNK_SIZE]
+                    chunk_df = self.input_df.iloc[positions].copy()
+                    try:
+                        frames.append(self._run_chunk(chunk_df))
+                    except BaseException:
+                        # Release a failed chunk's simulations too, so a
+                        # long-lived process (the local or Modal API) can
+                        # collect them once it drops the error. The release
+                        # must not replace the chunk's error.
+                        with contextlib.suppress(Exception):
+                            _release_finished_simulations()
+                        raise
+                    frame_positions.append(positions)
                     chunks_done += 1
+                    if chunks_done < total_chunks:
+                        # Free this chunk's simulations before the next
+                        # chunk builds its own (see _run_chunk).
+                        _free_finished_simulations()
+                    else:
+                        _release_finished_simulations()
                     rows_done += len(chunk_df)
                     pbar.update(1)
                     if on_progress:
                         on_progress(chunks_done, total_chunks, rows_done, total_rows)
 
         results_df = pd.concat(frames, ignore_index=True)
+        order = np.argsort(np.concatenate(frame_positions), kind="mergesort")
+        results_df = results_df.iloc[order].reset_index(drop=True)
         if show_progress:
             print("PolicyEngine Microsimulation completed", file=sys.stderr)
         return results_df
@@ -1596,7 +1888,48 @@ class PolicyEngineRunner(BaseTaxRunner):
         state-0 records spread through every chunk costs about twice the
         simulation work.
         """
-        return self._run_once(show_progress, on_progress)
+        with _recursion_limit_at_least(MIN_RECURSION_LIMIT):
+            return identifiers_as_integers(
+                self._order_columns(self._run_once(show_progress, on_progress))
+            )
+
+    def _canonical_output_columns(self) -> list:
+        """Every output column, in the one order the runner emits them.
+
+        A batch's output holds the columns its rows need, in this relative
+        order. It is the layout a batch already had when all its chunks
+        carried the same columns: the three identifiers, then the implemented
+        columns in the order of the ``policyengine_to_taxsim`` mapping, then
+        the marginal rates, which are computed after everything else.
+        """
+        identifiers = ["taxsimid", "year", "state"]
+        mapped = []
+        marginal_rates = []
+        for taxsim_var, mapping in self.mappings["policyengine_to_taxsim"].items():
+            if taxsim_var in identifiers or not mapping.get("implemented", False):
+                continue
+            if mapping.get("variable", "") == "marginal_rate_computed":
+                marginal_rates.append(taxsim_var)
+            else:
+                mapped.append(taxsim_var)
+        return identifiers + mapped + marginal_rates
+
+    def _order_columns(self, results_df: pd.DataFrame) -> pd.DataFrame:
+        """Put the output columns in canonical order.
+
+        Each chunk carries only the columns its rows' idtl levels ask for,
+        and drops any column that is empty for all its rows; pd.concat keeps
+        columns in order of first appearance. Left alone, the order depended
+        on which chunk first carried a column: a 2021 idtl=0 record followed
+        by a 2022 idtl=2 record put frate in column 8, and the reverse put it
+        in column 40 (taxsim #1426). Which columns appear still depends on
+        what the batch asks for; their relative order no longer does.
+        """
+        canonical = self._canonical_output_columns()
+        present = set(results_df.columns)
+        known = [column for column in canonical if column in present]
+        other = [column for column in results_df.columns if column not in canonical]
+        return results_df[known + other]
 
     def _is_year_restricted_variable(self, variable_name: str, year: int) -> bool:
         """
@@ -1765,8 +2098,8 @@ class PolicyEngineRunner(BaseTaxRunner):
         del sim.branches[self._MTR_BRANCH]
 
         return {
-            "frate": np.round(frate, 4),
-            "srate": np.round(srate, 4),
+            "frate": round_float64(frate, 4),
+            "srate": round_float64(srate, 4),
         }
 
     def _extract_vectorized_results(
@@ -1883,7 +2216,7 @@ class PolicyEngineRunner(BaseTaxRunner):
                     rebate_free_tax = self._calc_tax_unit(
                         rebate_free_sim, "state_income_tax", year_str
                     )
-                    columns[taxsim_var] = np.round(rebate_free_tax - actual_tax, 2)
+                    columns[taxsim_var] = round_float64(rebate_free_tax - actual_tax, 2)
                     continue
 
                 try:
@@ -1900,11 +2233,11 @@ class PolicyEngineRunner(BaseTaxRunner):
                             adapter_result = self._apply_de_staxbc_elected_path(
                                 adapter_result, state_codes, sim, year_str
                             )
-                        columns[taxsim_var] = np.round(adapter_result, 2)
+                        columns[taxsim_var] = round_float64(adapter_result, 2)
                         continue
 
                     if has_state_variable_mapping(mapping):
-                        columns[taxsim_var] = np.round(
+                        columns[taxsim_var] = round_float64(
                             calculate_state_mapped_output(
                                 mapping,
                                 state_codes,
@@ -1939,7 +2272,7 @@ class PolicyEngineRunner(BaseTaxRunner):
                         if unified_var and not variables_list:
                             # Single unified state variable — one call
                             arr = self._calc_tax_unit(sim, pe_var, year_str)
-                            columns[taxsim_var] = np.round(arr, 2)
+                            columns[taxsim_var] = round_float64(arr, 2)
 
                         elif unified_vars_list:
                             # Multi-variable sum with unified state vars
@@ -1947,7 +2280,7 @@ class PolicyEngineRunner(BaseTaxRunner):
                             for var in variables_list:
                                 arr = self._calc_tax_unit(sim, var, year_str)
                                 var_sum += arr
-                            columns[taxsim_var] = np.round(var_sum, 2)
+                            columns[taxsim_var] = round_float64(var_sum, 2)
 
                         else:
                             # Fallback: per-state iteration for vars without
@@ -2008,7 +2341,7 @@ class PolicyEngineRunner(BaseTaxRunner):
                                         else:
                                             raise
 
-                            columns[taxsim_var] = np.round(result_array, 2)
+                            columns[taxsim_var] = round_float64(result_array, 2)
 
                     elif variables_list:
                         # Multi-variable sum (non-state)
@@ -2016,12 +2349,12 @@ class PolicyEngineRunner(BaseTaxRunner):
                         for var in variables_list:
                             arr = self._calc_tax_unit(sim, var, year_str)
                             var_sum += arr
-                        columns[taxsim_var] = np.round(var_sum, 2)
+                        columns[taxsim_var] = round_float64(var_sum, 2)
 
                     else:
                         # Single non-state variable
                         arr = self._calc_tax_unit(sim, pe_var, year_str)
-                        columns[taxsim_var] = np.round(arr, 2)
+                        columns[taxsim_var] = round_float64(arr, 2)
 
                 except Exception as e:
                     err_msg = str(e)
@@ -2051,20 +2384,21 @@ class PolicyEngineRunner(BaseTaxRunner):
                     rebate_free_total += self._calc_tax_unit(
                         rebate_free_sim, var, year_str
                     )
-                columns["v40"] = np.round(rebate_free_total, 2)
+                columns["v40"] = round_float64(rebate_free_total, 2)
 
             # fiitax = income_tax, which includes NIIT (through
             # income_tax_before_refundable_credits) but not the
             # Additional Medicare Tax. AddMed is a FICA/SECA tax
             # (IRC § 3101(b)(2) / § 1401(b)(2)) and TAXSIM puts it in
             # fica and tfica, not fiitax (taxsim #416, #1225), so it is
-            # reported in tfica, fica and `addmed` in every year. The
-            # bundled taxsimtest cd2026081819 predates the correction
-            # reported on #1225 and still adds it to 2013-2023 fiitax as
-            # well; that is not copied
+            # reported in tfica, fica and `addmed` in every year. taxsimtest
+            # builds from cd2026100817 (the bundled macOS/Linux
+            # cd2026110817 among them) have the correction reported on
+            # #1225; the Windows cd2026081318 still adds it to 2013-2023
+            # fiitax, which is not copied
             # (tests/test_addmed_excluded_from_fiitax.py).
             if "fiitax" not in columns:
-                columns["fiitax"] = np.round(
+                columns["fiitax"] = round_float64(
                     self._calc_tax_unit(sim, "income_tax", year_str), 2
                 )
 
@@ -2079,7 +2413,7 @@ class PolicyEngineRunner(BaseTaxRunner):
                     limiting_tax = self._calc_tax_unit(
                         sim, "ctc_limiting_tax_liability", year_str
                     )
-                    columns["v22"] = np.round(np.minimum(ctc_arr, limiting_tax), 2)
+                    columns["v22"] = round_float64(np.minimum(ctc_arr, limiting_tax), 2)
 
             # Compute marginal rates if any idtl level requests them
             mtr_vars = ("frate", "srate")  # ordered: stable output columns
@@ -2118,7 +2452,6 @@ class PolicyEngineRunner(BaseTaxRunner):
 
         result_df = pd.concat(year_frames, ignore_index=True)
 
-        # Drop columns that are all NaN (not needed for any row)
-        result_df = result_df.dropna(axis=1, how="all")
-
-        return result_df
+        # Drop unrequested outputs and keep identifiers even if all are missing.
+        keep = result_df.notna().any() | result_df.columns.isin(IDENTIFIER_COLUMNS)
+        return result_df.loc[:, keep]

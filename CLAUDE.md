@@ -86,12 +86,11 @@ adjustments (alimony paid, IRA contributions, NOLs) "can be entered here as
 negative income". `nonprop_parts` in `core/utils.py` routes it, and both
 emulator paths use it (taxsim #1424, #1245):
 
-- **Positive → `miscellaneous_income`**, except **`alimony_income` in AL, AR
-  and MS** (`NONPROP_ALIMONY_STATES`). PE-US's gross-income lists for those
-  three states name alimony but not miscellaneous income, so
-  `miscellaneous_income` would go untaxed there while taxsimtest taxes
-  nonprop. Drop a state from the set once PE-US adds `miscellaneous_income`
-  to its list.
+- **Positive → `miscellaneous_income`** in every state. `NONPROP_ALIMONY_STATES`
+  would send it to `alimony_income` in a state whose PE-US gross-income list
+  names alimony but not miscellaneous income; it is empty, because PE-US
+  2.231.2 added `miscellaneous_income` to the AL, AR and MS lists, the last
+  three (PE-US #12567). The package requires that version.
 - **Negative → `alimony_expense`** (magnitude), an uncapped above-the-line
   deduction. PE-US floors each gross-income source at zero, so a negative
   income variable would be lost.
@@ -114,6 +113,11 @@ and taxsim #1424, not emulated):
 - Arkansas: PE-US applies no adjustments to Arkansas income (`ar_agi_indiv` is
   gross income minus exemptions), so negative nonprop does not lower Arkansas
   tax; taxsimtest's does.
+- New Jersey: the emulator treats all negative nonprop as alimony paid, and
+  PE-US deducts alimony paid from New Jersey income (`nj_alimony_deduction`,
+  since policyengine-us #12187), so negative nonprop lowers New Jersey tax;
+  taxsimtest's leaves New Jersey's base unchanged (`PE_SIITAX` in
+  `tests/test_nonprop_mapping.py`).
 
 ## Married filing separately (mstat 6)
 
@@ -149,3 +153,16 @@ record without dependents (records with dependents are computed normally).
 ```bash
 pytest tests/
 ```
+
+Tests marked `slow` are wall-clock benchmarks with absolute time limits
+(`TestBenchmark` in `tests/test_performance.py`). `tests/conftest.py` skips
+them unless a `-m` expression is given, so they stay out of CI, where runner
+speed decided whether they passed (#1429). Run them on request:
+
+```bash
+pytest tests/ -m slow
+```
+
+Do not add a test that compares elapsed time with a fixed number of seconds to
+the default run. Check structure instead (count calls, as
+`test_extract_builds_dataframe_without_row_loop` does).

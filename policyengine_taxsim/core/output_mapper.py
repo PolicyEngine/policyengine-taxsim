@@ -19,6 +19,7 @@ from .state_output_resolver import (
 from policyengine_us import Simulation
 from .scorp_reform import scorp_tax_benefit_system
 from .yaml_generator import generate_pe_tests_yaml
+from .text_formatter import full_text_groups
 from .marginal_rates import compute_marginal_rates_single
 
 logger = logging.getLogger(__name__)
@@ -251,26 +252,6 @@ def generate_non_description_output(
 def generate_text_description_output(
     taxsim_input, mappings, year, state_name, simulation, logs
 ):
-    groups = {}
-    group_orders = {}
-
-    for var_name, var_info in mappings.items():
-        if (
-            "full_text_group" in var_info
-            and "text_description" in var_info
-            and "implemented" in var_info
-            and var_info["implemented"] is True
-            and any(item.get("full_text", 0) == 5 for item in var_info["idtl"])
-        ):
-            group = var_info["full_text_group"]
-            group_order = var_info["group_order"]
-
-            if group not in groups:
-                groups[group] = []
-                group_orders[group] = group_order
-
-            groups[group].append((var_info["text_description"], var_name, var_info))
-
     # Configuration for formatting
     LEFT_MARGIN = 4
     LABEL_INDENT = 4
@@ -279,18 +260,16 @@ def generate_text_description_output(
     GROUP_MARGIN = LEFT_MARGIN  # Groups are 2 tabs left of text_description
 
     lines = [""]
-    sorted_groups = sorted(groups.keys(), key=lambda x: group_orders[x])
     outputs = []
     mtr_computed = False
     mtr_results = {}
 
-    for group_name in sorted_groups:
-        variables = groups[group_name]
+    for group_name, variables in full_text_groups(mappings, int(year)):
         if variables:
             # Group headers are 2 tabs left of text_description
             lines.append(f"{' ' * GROUP_MARGIN}{group_name}:")
 
-            for desc, var_name, each_item in sorted(variables, key=lambda x: x[0]):
+            for desc, var_name, each_item in variables:
                 if var_name == "taxsimid":
                     value = taxsim_input["taxsimid"]
                 elif var_name == "year":

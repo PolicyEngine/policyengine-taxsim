@@ -10,13 +10,12 @@ TAXSIM documentation (https://taxsim.nber.org/taxsimtest/, input 15):
     negative income.(+/-)
 
 The emulator routes the positive part of nonprop to `miscellaneous_income`
-(`alimony_income` in AL, AR and MS, whose PE-US gross-income lists name
-alimony but not miscellaneous income) and the magnitude of the negative part
-to `alimony_expense` (nonprop_parts in core/utils.py), split 50/50 between
-spouses for MFJ. Before this, a nonzero nonprop was ignored (taxsim #1424).
+and the magnitude of the negative part to `alimony_expense` (nonprop_parts in
+core/utils.py), split 50/50 between spouses for MFJ. Before this, a nonzero
+nonprop was ignored (taxsim #1424).
 
-`alimony_income` is not used in the other states because PE-US gives alimony
-treatment taxsimtest does not give nonprop. Two such cases are pinned below:
+`alimony_income` is not used because PE-US gives alimony treatment taxsimtest
+does not give nonprop. Two such cases are pinned below:
 Georgia's retirement-income exclusion for filers aged 62 and over
 (test_georgia_senior_nonprop_is_not_retirement_income), and Pennsylvania tax
 forgiveness, whose eligibility income adds alimony on top of taxable income
@@ -24,11 +23,13 @@ that already holds it (pa_forgiveness_counts_nonprop_once_2023). Rhode
 Island's property-tax relief for elderly renters has the same double count;
 it is not pinned because PE's credit already differs from taxsimtest's there.
 
-Every expected tax value below is taxsimtest output: the bundled
-resources/taxsimtest/taxsimtest-osx.exe (build cd2026081819; the bundled
-Linux binary is the same build and the Windows one is cd2026081318), idtl=2,
-run on the record shown. test_bundled_taxsimtest_still_produces_expected_values
-re-runs each platform's binary on every one of them. Single filers are age 40 with $50,000 of pwages. MFJ
+Every expected tax value below is taxsimtest output, except PolicyEngine's
+values in PE_SIITAX: the macOS build cd2026081819 unless a record's comment
+names another build (the Linux binary is the same build; the Windows one is
+cd2026081318), idtl=2, run on the record shown.
+test_bundled_taxsimtest_still_produces_expected_values re-runs each
+platform's bundled binary on every one of them, and lists the values that a
+later bundled build changes (tests/taxsim_known_regressions.py). Single filers are age 40 with $50,000 of pwages. MFJ
 filers are both age 40 with pwages $30,000 and swages $20,000. No
 dependents. TAXSIM behaviors these pin, observed on that binary for every
 jurisdiction in 2021-2025:
@@ -37,7 +38,8 @@ jurisdiction in 2021-2025:
   - Positive nonprop raises every income-tax state's base, Pennsylvania and
     New Jersey included.
   - Negative nonprop lowers every state base except Pennsylvania's and New
-    Jersey's, which it leaves unchanged.
+    Jersey's, which it leaves unchanged. PolicyEngine differs in New Jersey,
+    where it deducts negative nonprop as alimony paid (see PE_SIITAX).
   - For MFJ, states that tax spouses separately (DE, IA 2021-22) match
     TAXSIM only when nonprop is split evenly between the spouses.
 
@@ -72,16 +74,22 @@ from policyengine_taxsim.runners.policyengine_runner import (
     TaxsimMicrosimDataset,
 )
 from policyengine_taxsim.runners.taxsim_runner import TaxsimRunner
+from taxsim_known_regressions import (
+    TAXSIM_1482,
+    check_known_mismatches,
+    on_current_build,
+)
 
 SINGLE = dict(mstat=1, page=40, sage=0, pwages=50_000, swages=0)
 MFJ = dict(mstat=2, page=40, sage=40, pwages=30_000, swages=20_000)
 
 # (taxsimid, SOI state, year, filer, nonprop, TAXSIM v10, fiitax, siitax)
 TAXSIM_RECORDS = [
-    # California: both signs flow into federal and state AGI.
-    (25, 5, 2021, SINGLE, 0, 50_000, 2895.00, 1350.31),
-    (26, 5, 2021, SINGLE, 10_000, 60_000, 4787.50, 2086.10),
-    (27, 5, 2021, SINGLE, -5_000, 45_000, 2295.00, 1050.31),
+    # California: both signs flow into federal and state AGI. siitax from
+    # cd2026120313 (cd2026110817 gave $0.72-$1.27 more; PE agrees with the new).
+    (25, 5, 2021, SINGLE, 0, 50_000, 2895.00, 1349.59),
+    (26, 5, 2021, SINGLE, 10_000, 60_000, 4787.50, 2084.83),
+    (27, 5, 2021, SINGLE, -5_000, 45_000, 2295.00, 1049.59),
     (1249, 5, 2025, SINGLE, 0, 50_000, 3871.50, 1039.53),
     (1250, 5, 2025, SINGLE, 10_000, 60_000, 5071.50, 1639.53),
     (1251, 5, 2025, SINGLE, -5_000, 45_000, 3271.50, 782.69),
@@ -89,7 +97,9 @@ TAXSIM_RECORDS = [
     (871, 44, 2023, SINGLE, 0, 50_000, 4118.00, 0.00),
     (872, 44, 2023, SINGLE, 10_000, 60_000, 5460.50, 0.00),
     (873, 44, 2023, SINGLE, -5_000, 45_000, 3518.00, 0.00),
-    # Pennsylvania and New Jersey: positive taxed, negative ignored.
+    # Pennsylvania and New Jersey: taxsimtest taxes positive nonprop and
+    # ignores negative nonprop in both. PolicyEngine ignores negative nonprop
+    # in Pennsylvania but deducts it in New Jersey as alimony paid (PE_SIITAX).
     (841, 39, 2023, SINGLE, 0, 50_000, 4118.00, 1535.00),
     (842, 39, 2023, SINGLE, 10_000, 60_000, 5460.50, 1842.00),
     (843, 39, 2023, SINGLE, -5_000, 45_000, 3518.00, 1535.00),
@@ -121,6 +131,18 @@ TAXSIM_RECORDS = [
     (965, 8, 2024, MFJ, 10_000, 60_000, 3232.00, 1987.63),
     (966, 8, 2024, MFJ, -5_000, 45_000, 1580.00, 1207.00),
 ]
+
+# PolicyEngine siitax for records where it differs from taxsimtest by design.
+# New Jersey: the emulator routes negative nonprop to alimony_expense, and
+# since policyengine-us #12187 PE-US deducts alimony paid from New Jersey
+# income (nj_alimony_deduction). taxsimtest leaves New Jersey's base
+# unchanged. So PE's New Jersey taxable income is $5,000 lower, and each gap
+# is $5,000 times the marginal rate in gov.states.nj.tax.income.main:
+#   795, single: $49,000 -> $44,000, both in the 5.525% bracket
+#     ($40,000-$75,000), so 1,214.75 - 276.25 = 938.50;
+#   798, joint: $48,000 -> $43,000, both in the 1.75% bracket
+#     ($20,000-$50,000), so 770.00 - 87.50 = 682.50.
+PE_SIITAX = {795: 938.50, 798: 682.50}
 
 
 def _input_row(taxsimid, state, year, filer, nonprop):
@@ -156,7 +178,8 @@ def test_runner_matches_taxsim(runner_results, rec):
     assert row["fiitax"] == pytest.approx(fiitax, abs=1), "federal income tax"
     # PE rounds a few state computations to the dollar where taxsimtest
     # keeps cents (largest gap in this grid: $1.03, Iowa 2021).
-    assert row["siitax"] == pytest.approx(siitax, abs=1.5), "state income tax"
+    expected = PE_SIITAX.get(taxsimid, siitax)
+    assert row["siitax"] == pytest.approx(expected, abs=1.5), "state income tax"
 
 
 # taxsimtest siitax for MFJ filers at nonprop 0 / +10,000 / -5,000, keyed by
@@ -350,12 +373,13 @@ def test_missing_nonprop_is_zero():
         assert set(nonprop_parts(missing, "CA").values()) == {0.0}
 
 
-def test_alimony_states_are_the_ones_pe_us_needs():
-    """Each state in NONPROP_ALIMONY_STATES has a PE-US gross-income list
-    that names alimony_income but not miscellaneous_income. When PE-US adds
-    miscellaneous_income to one of these lists this test fails: drop that
-    state from NONPROP_ALIMONY_STATES. (It does not search the other states
-    for a list that would need the same exception.)"""
+def test_al_ar_ms_tax_nonprop_as_miscellaneous_income():
+    """AL, AR and MS were the states whose PE-US gross-income lists named
+    alimony_income but not miscellaneous_income, so nonprop went to
+    alimony_income there. PE-US 2.231.2 added miscellaneous_income to their
+    lists, so nonprop goes to miscellaneous_income everywhere. If PE-US drops
+    it from one of these lists this test fails: add that state back to
+    NONPROP_ALIMONY_STATES. (It does not search the other states.)"""
     from policyengine_us import CountryTaxBenefitSystem
 
     states = CountryTaxBenefitSystem().parameters.gov.states
@@ -367,17 +391,19 @@ def test_alimony_states_are_the_ones_pe_us_needs():
         ],
         "MS": [states.ms.tax.income.income_sources],
     }
-    assert NONPROP_ALIMONY_STATES == set(lists)
+    assert NONPROP_ALIMONY_STATES == set()
     for state, parameters in lists.items():
         for parameter in parameters:
             for year in range(2021, 2026):
                 sources = parameter(f"{year}-01-01")
                 assert "alimony_income" in sources, (state, parameter.name, year)
-                assert "miscellaneous_income" not in sources, (
-                    f"PE-US now lists miscellaneous_income in {parameter.name} "
-                    f"({year}): drop {state} from NONPROP_ALIMONY_STATES"
+                assert "miscellaneous_income" in sources, (
+                    f"PE-US no longer lists miscellaneous_income in "
+                    f"{parameter.name} ({year}): add {state} to "
+                    "NONPROP_ALIMONY_STATES"
                 )
-    assert nonprop_parts(100, "al")["alimony_income"] == 100
+    assert nonprop_parts(100, "al")["miscellaneous_income"] == 100
+    assert nonprop_parts(100, "al")["alimony_income"] == 0
     assert nonprop_parts(100, "GA")["miscellaneous_income"] == 100
 
 
@@ -422,8 +448,10 @@ def test_batch_builder_skips_nonprop_accessors_when_unused(monkeypatch):
         rows[3],
     ]
     people = _batch_people(used)
-    np.testing.assert_allclose(people["miscellaneous_income"], [300, 300, 0, 0, 0, 0])
-    np.testing.assert_allclose(people["alimony_income"], [0, 0, 0, 100, 100, 0])
+    np.testing.assert_allclose(
+        people["miscellaneous_income"], [300, 300, 0, 100, 100, 0]
+    )
+    np.testing.assert_allclose(people["alimony_income"], np.zeros(6))
     np.testing.assert_allclose(people["alimony_expense"], [0, 0, 40, 0, 0, 0])
 
 
@@ -526,9 +554,9 @@ EXTRA_CASES = [
         {"v10": 6000.0, "siitax": 0.0},
     ),
     (
-        # Arkansas, the third NONPROP_ALIMONY_STATES member (AL and MS are in
-        # the grid above): with miscellaneous_income PolicyEngine adds no
-        # Arkansas tax and siitax is 0.
+        # Arkansas (AL and MS are in the grid above): before PE-US 2.231.2
+        # its gross-income list left out miscellaneous_income, so
+        # PolicyEngine added no Arkansas tax on nonprop and siitax was 0.
         "ar_joint_retired_2024",
         dict(
             year=2024,
@@ -559,6 +587,17 @@ EXTRA_CASES = [
     ),
 ]
 EXTRA_IDS = [case[0] for case in EXTRA_CASES]
+# Emulator-vs-taxsimtest tolerance is $1 except where PolicyEngine and
+# taxsimtest compute the same income differently for a known reason.
+# Arkansas: PolicyEngine reads the tax table's income bands (policyengine-us
+# #9696), while taxsimtest applies the rate formula to the exact income, so
+# siitax is 20.00 against 21.46. The guard test below still checks the
+# taxsimtest value itself to the cent.
+EXTRA_TOLERANCE = {"ar_joint_retired_2024": {"siitax": 2.0}}
+
+
+def _extra_tolerance(case_id, column):
+    return EXTRA_TOLERANCE.get(case_id, {}).get(column, 1.0)
 
 
 def _extra_record(taxsimid, inputs):
@@ -580,9 +619,9 @@ def test_extra_cases_runner_matches_taxsim(case, extra_results):
     case_id, _, expected = case
     row = extra_results.loc[EXTRA_IDS.index(case_id) + 1]
     for column, value in expected.items():
-        assert float(row[column]) == pytest.approx(value, abs=1.0), (
-            f"{case_id} {column}: emulator {row[column]} vs taxsimtest {value}"
-        )
+        assert float(row[column]) == pytest.approx(
+            value, abs=_extra_tolerance(case_id, column)
+        ), f"{case_id} {column}: emulator {row[column]} vs taxsimtest {value}"
 
 
 @pytest.mark.parametrize("case", EXTRA_CASES, ids=EXTRA_IDS)
@@ -593,7 +632,9 @@ def test_extra_cases_single_household_path_matches_taxsim(case):
         dict(record), generate_household(dict(record)), False, False
     )
     for column, value in expected.items():
-        assert float(output[column]) == pytest.approx(value, abs=1.0), (
+        assert float(output[column]) == pytest.approx(
+            value, abs=_extra_tolerance(case_id, column)
+        ), (
             f"{case_id} {column}: single-household path {output[column]} "
             f"vs taxsimtest {value}"
         )
@@ -636,6 +677,31 @@ def test_georgia_senior_nonprop_is_not_retirement_income():
     )
 
 
+# taxsim #1482 in cd2026102718: every pre-2024 record with nonzero nonprop gets
+# twice the nonprop in v10 (26: 70,000 instead of 60,000; 27: 40,000 instead
+# of 45,000), and fiitax and v18 follow. siitax follows in CA, ID, AL and VA;
+# PA and NJ build their bases from their own lists, TX has no income tax, 7002
+# keeps v18 0 below zero AGI, and 7008 keeps PA tax forgiveness. The EITC
+# records 6000-6002 compare only v25, which stays in the phase-in. As
+# cd2026100817 did, the build also lowers CA 2021 siitax by $0.72 at CA
+# taxable income $45,197 (record 25: 1349.59); the cause is not established.
+_CURRENT_BUILD_VALUES = on_current_build(
+    {(i, c) for i in (26, 27, 95, 96, 614, 615) for c in ("v10", "fiitax", "siitax")}
+    | {
+        (i, c)
+        for i in (794, 795, 797, 798, 842, 843, 872, 873)
+        for c in ("v10", "fiitax")
+    }
+    | {(5001, "siitax"), (5002, "siitax")}
+    | {(i, c) for i in (7001, 7003, 7004) for c in ("v10", "v18", "fiitax")}
+    | {(7000, "v10"), (7000, "v18"), (7000, "v28"), (7002, "v10"), (7008, "v10")}
+    | {(25, "siitax")}
+)
+_CURRENT_BUILD_REASON = (
+    f"{TAXSIM_1482} It also lowers CA 2021 siitax by $0.72 (cause not established)."
+)
+
+
 def test_bundled_taxsimtest_still_produces_expected_values():
     rows, checks = [], []
     for rec in TAXSIM_RECORDS:
@@ -671,11 +737,13 @@ def test_bundled_taxsimtest_still_produces_expected_values():
     output = TaxsimRunner(pd.DataFrame(rows).fillna(0)).run(show_progress=False)
     output["taxsimid"] = output["taxsimid"].astype(float).astype(int)
     output = output.set_index("taxsimid")
-    for taxsimid, expected in checks:
-        for column, value in expected.items():
-            assert float(output.loc[taxsimid, column]) == pytest.approx(
-                value, abs=0.01
-            ), f"taxsimid {taxsimid} {column}"
+    mismatches = {
+        (taxsimid, column)
+        for taxsimid, expected in checks
+        for column, value in expected.items()
+        if float(output.loc[taxsimid, column]) != pytest.approx(value, abs=0.01)
+    }
+    check_known_mismatches(mismatches, _CURRENT_BUILD_VALUES, _CURRENT_BUILD_REASON)
 
 
 # ---------------------------------------------------------------------------
