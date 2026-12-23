@@ -199,6 +199,15 @@ local_recorded_setup <- function(already_set_up = FALSE,
   calls
 }
 
+# A stand-in for Python's version probe, without creating an environment.
+local_python <- function(version, status = 0L, env = parent.frame()) {
+  skip_on_os("windows")
+  python <- withr::local_tempfile(.local_envir = env)
+  writeLines(c("#!/bin/sh", paste("echo", version), paste("exit", status)), python)
+  Sys.chmod(python, "0755")
+  python
+}
+
 test_that("setup installs the pinned release with one pip call", {
   calls <- local_recorded_setup()
   messages <- capture_messages(expect_true(setup_policyengine()))
@@ -228,7 +237,7 @@ test_that("setup installs the pinned release with one pip call", {
 })
 
 test_that("every step uses the environment it was given", {
-  calls <- local_recorded_setup(existing = c("policyengine-taxsim", "paper"))
+  calls <- local_recorded_setup(existing = "paper")
   # Without force, the check comes first; with it, the old environment goes.
   suppressMessages(setup_policyengine("paper"))
   messages <- capture_messages(setup_policyengine("paper", force = TRUE))
@@ -242,6 +251,26 @@ test_that("every step uses the environment it was given", {
            'policyengine_us_version = "2.38.0")'),
     fixed = TRUE, all = FALSE
   )
+  # Without force, an environment that exists is not created again.
+  expect_identical(calls$log, c("pip", "remove", "create", "pip"))
+
+  # The default environment is left alone when it is the one that exists.
+  calls <- local_recorded_setup(existing = "policyengine-taxsim")
+  suppressMessages(setup_policyengine("paper", force = TRUE))
+  expect_identical(calls$log, c("create", "pip"))
+  expect_identical(calls$create$envname, "paper")
+})
+
+test_that("the reinstall call names the Python it was given", {
+  python <- local_python("3.11")
+  calls <- local_recorded_setup()
+  messages <- capture_messages(setup_policyengine("paper", python = python))
+  expect_identical(calls$create$envname, "paper")
+  call <- sub("(?s).*To install these versions again:\n  ", "",
+              paste(messages, collapse = ""), perl = TRUE)
+  call <- parse(text = strsplit(call, "\n", fixed = TRUE)[[1]][1])[[1]]
+  expect_identical(call$python, .check_python(python))
+  expect_identical(call$envname, "paper")
 })
 
 test_that("the reinstall call names the folder of wheels it came from", {
@@ -301,15 +330,6 @@ test_that("with a folder of wheels, setup never downloads Miniconda", {
   expect_identical(calls$log, c("miniconda", "create", "pip"))
 })
 
-# A stand-in for Python's version probe, without creating an environment.
-local_python <- function(version, status = 0L, env = parent.frame()) {
-  skip_on_os("windows")
-  python <- withr::local_tempfile(.local_envir = env)
-  writeLines(c("#!/bin/sh", paste("echo", version), paste("exit", status)), python)
-  Sys.chmod(python, "0755")
-  python
-}
-
 test_that("a given Python builds the environment, with no search", {
   python <- local_python("3.11")
   calls <- local_recorded_setup(starter = NULL)
@@ -350,6 +370,27 @@ test_that("force keeps the environment when Python cannot build a new one", {
   expect_identical(calls$log, c("trial", "remove", "create", "pip"))
   expect_identical(calls$trial$python, calls$create$python)
   expect_false(dir.exists(calls$trial$envname))
+})
+
+test_that("force refuses a Python inside the environment it removes", {
+  python <- .check_python(local_python("3.11"))
+  calls <- local_recorded_setup(existing = "paper")
+  # The environment is the folder two levels above its Python.
+  local_mocked_bindings(
+    virtualenv_python = function(envname) {
+      file.path(dirname(dirname(python)), envname, "bin", "python")
+    },
+    .package = "reticulate"
+  )
+  env_name <- basename(dirname(python))
+  expect_error(.check_python_outside_env(python, env_name),
+               "inside the environment that force = TRUE removes")
+  # A folder whose name starts the same way is outside it.
+  expect_true(.check_python_outside_env(
+    python, substr(env_name, 1, nchar(env_name) - 1)
+  ))
+  suppressMessages(setup_policyengine("paper", force = TRUE, python = python))
+  expect_identical(calls$log, c("trial", "remove", "create", "pip"))
 })
 
 test_that("the environment is built from the absolute path to Python", {

@@ -182,6 +182,7 @@ setup_policyengine <- function(envname = "policyengine-taxsim", force = FALSE,
   if (envname %in% existing_envs) {
     if (force) {
       if (!is.null(python)) {
+        .check_python_outside_env(python, envname)
         .check_python_builds_env(python)
       }
       message("Removing existing environment...")
@@ -272,7 +273,7 @@ setup_policyengine <- function(envname = "policyengine-taxsim", force = FALSE,
     "\nSetup complete! You can now use policyengine_calculate_taxes()\n",
     "To install these versions again:\n  ",
     .reinstall_call(versions$policyengine_taxsim, versions$policyengine_us,
-                    envname, wheel_dir),
+                    envname, wheel_dir, python),
     if (force) {
       paste0("\nRestart R before you calculate taxes. This session may still ",
              "have the old versions loaded.")
@@ -306,6 +307,22 @@ setup_policyengine <- function(envname = "policyengine-taxsim", force = FALSE,
     stop("`python` must run and report a version ", .PE_PYTHON_VERSION, ".", call. = FALSE)
   }
   python
+}
+
+
+# Removing an environment also removes a Python inside it.
+.check_python_outside_env <- function(python, envname) {
+  env_dir <- dirname(dirname(reticulate::virtualenv_python(envname)))
+  env_dir <- normalizePath(env_dir, winslash = "/", mustWork = FALSE)
+  python_dir <- normalizePath(dirname(python), winslash = "/", mustWork = FALSE)
+  if (startsWith(paste0(python_dir, "/"), paste0(env_dir, "/"))) {
+    stop(
+      "`python` is inside the environment that force = TRUE removes. Pass the ",
+      "Python that environment was built from, or leave `python` out.",
+      call. = FALSE
+    )
+  }
+  invisible(TRUE)
 }
 
 
@@ -495,16 +512,19 @@ setup_policyengine <- function(envname = "policyengine-taxsim", force = FALSE,
 #'   versions, as `policyengine_versions()` reports them.
 #' @param envname The virtual environment they are in.
 #' @param wheel_dir NULL or the folder of wheels they came from.
+#' @param python NULL or the interpreter the environment was built from.
 #' @keywords internal
 .reinstall_call <- function(policyengine_taxsim_version,
                             policyengine_us_version,
                             envname = "policyengine-taxsim",
-                            wheel_dir = NULL) {
+                            wheel_dir = NULL,
+                            python = NULL) {
   .setup_call(
     envname,
     policyengine_taxsim_version = policyengine_taxsim_version,
     policyengine_us_version = policyengine_us_version,
-    wheel_dir = wheel_dir
+    wheel_dir = wheel_dir,
+    python = python
   )
 }
 

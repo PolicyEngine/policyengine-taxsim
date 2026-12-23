@@ -69,9 +69,11 @@ test_that("the progress message says which engine computes the records", {
 
 # Replaces Python with a recorder: StitchedRunner returns one row per record.
 local_recorded_runners <- function(has_stitched_runner = TRUE,
+                                   already_set_up = TRUE,
                                    env = parent.frame()) {
   calls <- new.env()
   calls$log <- character(0)
+  calls$envs <- character(0)
   runner <- function(name) {
     function(df, ...) {
       calls$log <- c(calls$log, name)
@@ -79,22 +81,31 @@ local_recorded_runners <- function(has_stitched_runner = TRUE,
       calls$arguments <- list(...)
       list(run = function(show_progress = TRUE) {
         calls$show_progress <- show_progress
-        data.frame(taxsimid = df$taxsimid, year = df$year, fiitax = 0)
+        data.frame(taxsimid = df$taxsimid, year = df$year, fiitax = 0, siitax = 0)
       })
     }
   }
-  runners <- list(PolicyEngineRunner = runner("PolicyEngineRunner"))
+  runners <- list(PolicyEngineRunner = runner("PolicyEngineRunner"),
+                  TaxsimRunner = runner("TaxsimRunner"))
   if (has_stitched_runner) {
     runners$StitchedRunner <- runner("StitchedRunner")
   }
   local_mocked_bindings(
-    check_policyengine_setup = function(...) TRUE,
+    check_policyengine_setup = function(quiet = FALSE, envname = "default") {
+      calls$envs["check"] <- envname
+      already_set_up
+    },
+    setup_policyengine = function(envname = "default", ...) {
+      calls$envs["setup"] <- envname
+    },
     .pe_min_year = function() 2021L,
     .env = env
   )
   local_mocked_bindings(
-    use_virtualenv = function(...) NULL,
-    import = function(module, ...) if (module == "pandas") list() else runners,
+    use_virtualenv = function(envname, ...) calls$envs["use"] <- envname,
+    import = function(module, ...) {
+      if (module == "pandas") list(DataFrame = function(x) x) else runners
+    },
     r_to_py = function(x, ...) x,
     py_to_r = function(x, ...) x,
     py_has_attr = function(x, name) name %in% names(x),
@@ -251,6 +262,48 @@ test_that("whole-number columns with blanks reach Python as doubles", {
   expect_identical(calls$df$depx, c(NA, 1))
   expect_identical(calls$df$mortgage, c(NA_real_, NA_real_))
   expect_identical(calls$df$page, c(40L, 35L))
+
+  calls <- local_recorded_runners()
+  compare_with_taxsim(input, show_progress = FALSE)
+  expect_identical(calls$log, c("TaxsimRunner", "PolicyEngineRunner"))
+  expect_identical(calls$df$depx, c(NA, 1))
+  expect_identical(calls$df$mortgage, c(NA_real_, NA_real_))
+})
+
+test_that("a blank is missing in the first, a middle or the last row", {
+  calls <- local_recorded_runners()
+  for (row in 1:3) {
+    records <- RECORDS
+    records$depx <- c(1L, 2L, 3L)
+    records$depx[row] <- NA
+    expected <- c(1, 2, 3)
+    expected[row] <- NA
+    suppressMessages(policyengine_calculate_taxes(records))
+    expect_identical(calls$df$depx, expected)
+  }
+})
+
+test_that("a factor of states gives its labels' codes, not its own", {
+  calls <- local_recorded_runners()
+  records <- RECORDS
+  records$state <- factor(records$state)
+  suppressMessages(policyengine_calculate_taxes(records))
+  expect_identical(calls$df$state, c(5L, 44L, 33L))
+  records$state <- factor(c("44", "5", "33"))
+  suppressMessages(policyengine_calculate_taxes(records))
+  expect_identical(calls$df$state, c(44L, 5L, 33L))
+})
+
+test_that("both calculating functions use the environment that was chosen", {
+  old <- options(policyenginetaxsim.envname = "paper")
+  tryCatch(
+    for (calculate in list(policyengine_calculate_taxes, compare_with_taxsim)) {
+      calls <- local_recorded_runners(already_set_up = FALSE)
+      suppressMessages(calculate(RECORDS, show_progress = FALSE))
+      expect_identical(calls$envs, c(check = "paper", setup = "paper", use = "paper"))
+    },
+    finally = options(old)
+  )
 })
 
 test_that("a missing value gives the same result as zero", {
