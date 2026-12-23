@@ -1,6 +1,6 @@
 """``--help`` and ``--version`` must not import policyengine-us.
 
-Importing policyengine-us takes 20 seconds or more, so the names that need it
+Importing policyengine-us takes tens of seconds, so the names that need it
 load on first access (policyengine_taxsim/core/lazy.py): ``export_household``
 in the package, and ``PolicyEngineRunner`` and ``StitchedRunner`` in
 ``runners`` and ``cli``. Invariants tested here:

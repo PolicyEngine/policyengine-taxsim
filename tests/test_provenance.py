@@ -8,7 +8,9 @@ it runs. Invariants tested here:
   file (byte-identical with and without the flag).
 - The sidecar's input and output SHA-256 equal the hashes of the bytes the
   run read and wrote.
-- Records add up: per-engine counts sum to the records written.
+- Records add up: per-engine counts sum to the records written. compare
+  writes only the records both engines computed, so its counts say how many
+  each engine computed.
 - ``--version`` and the sidecar report the same versions.
 - The build stamp read from a TAXSIM binary without running it equals the
   build that binary prints in its output header when it runs.

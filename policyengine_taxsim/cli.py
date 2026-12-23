@@ -57,8 +57,8 @@ except ImportError:
     from policyengine_taxsim.core.lazy import lazy_attributes
 
 
-# PolicyEngineRunner and StitchedRunner import policyengine-us, which takes 20
-# seconds or more, so this module loads them on first access or in
+# PolicyEngineRunner and StitchedRunner import policyengine-us, which takes
+# tens of seconds, so this module loads them on first access or in
 # _import_runners. --help and --version don't load them, and neither does a
 # command that finds an error before it reads its input.
 # A test that fakes a runner patches it on this module, as
