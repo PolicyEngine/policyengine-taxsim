@@ -57,10 +57,10 @@ except ImportError:
     from policyengine_taxsim.core.lazy import lazy_attributes
 
 
-# PolicyEngineRunner and StitchedRunner import policyengine-us, which takes
-# about 20 seconds, so this module loads them on first access or in
-# _import_runners: --help, --version and argument errors found before a
-# command reads its input return without them.
+# PolicyEngineRunner and StitchedRunner import policyengine-us, which takes 20
+# seconds or more, so this module loads them on first access or in
+# _import_runners. --help and --version don't load them, and neither does a
+# command that finds an error before it reads its input.
 # A test that fakes a runner patches it on this module, as
 # policyengine_taxsim.cli.StitchedRunner; the first access keeps whatever the
 # defining module holds at that moment.
@@ -73,12 +73,16 @@ __getattr__, __dir__ = lazy_attributes(globals(), _RUNNERS)
 
 def _import_runners():
     """Bind the runners as globals of this module, which the commands read
-    by bare name. Each command calls this after the option checks that don't
-    need its input and before it reads its input, even taxsim and
-    sample-data, which don't use the runners: importing policyengine-us also
-    changes process-wide state, such as installing a filter that ignores
-    every warning (policyengine_us/model_api.py), and command runs keep that
-    state. A runner already bound, such as a test's fake, is kept."""
+    by bare name. Each command calls this right before it reads its input, so
+    only the checks it makes before that point run without the runners.
+    compare checks --provenance against its results file later: that file is
+    named after the tax year, which can come from the input.
+
+    taxsim and sample-data call this too, though they don't use the runners:
+    importing policyengine-us also changes process-wide state, such as
+    installing a filter that ignores every warning
+    (policyengine_us/model_api.py), and command runs keep that state. A
+    runner already bound, such as a test's fake, is kept."""
     global PolicyEngineRunner, StitchedRunner
     namespace = globals()
     if "PolicyEngineRunner" not in namespace:

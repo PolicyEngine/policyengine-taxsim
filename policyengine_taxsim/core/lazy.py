@@ -1,7 +1,7 @@
 """Module attributes that load on first access (PEP 562).
 
-Some public names need policyengine-us, and importing it takes about 20
-seconds, so the modules that expose those names load them on first use:
+Some public names need policyengine-us, and importing it takes 20 seconds or
+more, so the modules that expose those names load them on first use:
 importing the package, ``--help`` and ``--version`` don't import it.
 """
 

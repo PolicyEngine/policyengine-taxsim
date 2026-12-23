@@ -1,16 +1,20 @@
 """``--help`` and ``--version`` must not import policyengine-us.
 
-Importing policyengine-us takes about 20 seconds, so the names that need it
+Importing policyengine-us takes 20 seconds or more, so the names that need it
 load on first access (policyengine_taxsim/core/lazy.py): ``export_household``
 in the package, and ``PolicyEngineRunner`` and ``StitchedRunner`` in
 ``runners`` and ``cli``. Invariants tested here:
 
 - ``--version``, ``--help`` and every subcommand's ``--help`` import neither
   policyengine-us nor policyengine-core.
-- Every command binds the runners after the option checks that don't need
-  its input and before it reads its input, so a run imports policyengine-us
-  and keeps the process-wide state that import sets up, such as a filter
-  that ignores every warning (policyengine_us/model_api.py).
+- Every command binds the runners right before it reads its input, so a run
+  imports policyengine-us and keeps the process-wide state that import sets
+  up, such as a filter that ignores every warning
+  (policyengine_us/model_api.py).
+- A ``--provenance`` path that a command refuses before it reads its input
+  is refused without binding the runners. This leaves out compare's results
+  file, which compare checks later: the file is named after the tax year,
+  which can come from the input.
 - The huggingface_hub logger is at ERROR whether or not policyengine-us has
   loaded.
 - cli.py runs as ``__main__`` (``python -m``, runpy, profilers) without a
