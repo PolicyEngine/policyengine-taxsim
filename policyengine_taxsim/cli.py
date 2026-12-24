@@ -464,14 +464,19 @@ def _generate_yaml_files(
 
 
 def _emit_results(input_df, results_df, out_stream):
-    """Write labelled idtl=5 results first, then a single CSV block."""
+    """Write labelled idtl=5 results first, then a single CSV block.
+
+    ``out_stream`` is a text stream such as sys.stdout, which turns each
+    "\\n" into the platform line separator itself, so lines end in "\\n"
+    here. pandas' default line terminator, os.linesep, would end each CSV
+    line in "\\r\\r\\n" on Windows."""
     try:
         from .core.text_formatter import format_row
     except ImportError:
         from policyengine_taxsim.core.text_formatter import format_row
 
     if "idtl" not in input_df or not input_df["idtl"].eq(5).any():
-        results_df.to_csv(out_stream, index=False)
+        results_df.to_csv(out_stream, index=False, lineterminator="\n")
         return
 
     csv_positions = []
@@ -485,7 +490,9 @@ def _emit_results(input_df, results_df, out_stream):
             csv_positions.append(res_pos)
 
     if csv_positions:
-        results_df.iloc[csv_positions].to_csv(out_stream, index=False)
+        results_df.iloc[csv_positions].to_csv(
+            out_stream, index=False, lineterminator="\n"
+        )
 
 
 @click.group(invoke_without_command=True)
