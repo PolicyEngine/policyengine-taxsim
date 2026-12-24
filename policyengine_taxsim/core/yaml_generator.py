@@ -187,7 +187,7 @@ class PETestsYAMLGenerator:
                 "deductible_mortgage_interest",
                 "self_employment_income",
                 "unemployment_compensation",
-                "social_security_retirement",
+                "social_security_retirement_reported",
                 "taxable_private_pension_income",
                 "qualified_dividend_income",
                 "long_term_capital_gains",

@@ -16,6 +16,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from policyengine_taxsim.core.input_mapper import generate_household
+from policyengine_taxsim.core.yaml_generator import PETestsYAMLGenerator
 from policyengine_taxsim.runners.policyengine_runner import (
     PolicyEngineRunner,
     TaxsimMicrosimDataset,
@@ -119,7 +121,7 @@ def test_scorp_maps_to_partnership_s_corp_income():
     [
         ("intrec", "taxable_interest_income", 100000),
         ("pensions", "taxable_private_pension_income", 50000),
-        ("gssi", "social_security_retirement", 40000),
+        ("gssi", "social_security_retirement_reported", 40000),
         ("nonprop", "miscellaneous_income", 30000),
     ],
 )
@@ -285,7 +287,7 @@ def test_gssi_ignores_per_state_pension_age_for_ga_straddle():
     gate. Routing gssi on the 62 gate over-excluded SS and diverged from
     TAXSIM (eCPS regression record #27269, GA 68/60)."""
     df = pd.DataFrame([_base_mfj_record(state=11, page=65, sage=61, gssi=40000)])
-    values = _run_allocation(df, "social_security_retirement")
+    values = _run_allocation(df, "social_security_retirement_reported")
     np.testing.assert_allclose(values, [20000.0, 20000.0])
 
 
@@ -293,7 +295,7 @@ def test_gssi_splits_when_both_spouses_are_60_plus():
     """gssi: when both spouses ≥ 60, allocate 50/50 so both qualify
     for state per-person SS exclusions."""
     df = pd.DataFrame([_base_mfj_record(page=65, sage=65, gssi=40000)])
-    values = _run_allocation(df, "social_security_retirement")
+    values = _run_allocation(df, "social_security_retirement_reported")
     np.testing.assert_allclose(values, [20000.0, 20000.0])
 
 
@@ -302,7 +304,7 @@ def test_gssi_goes_to_older_spouse_for_mixed_age_couple():
     primary so age-based state exclusions (CO, MD) reach the qualifying
     filer. See taxsim issue #924."""
     df = pd.DataFrame([_base_mfj_record(page=75, sage=40, gssi=40000)])
-    values = _run_allocation(df, "social_security_retirement")
+    values = _run_allocation(df, "social_security_retirement_reported")
     np.testing.assert_allclose(values, [40000.0, 0.0])
 
 
@@ -310,7 +312,7 @@ def test_gssi_goes_to_spouse_when_spouse_is_older():
     """gssi: mixed-age, spouse older — assign all SS to spouse so they
     claim the age-based subtraction."""
     df = pd.DataFrame([_base_mfj_record(page=40, sage=75, gssi=40000)])
-    values = _run_allocation(df, "social_security_retirement")
+    values = _run_allocation(df, "social_security_retirement_reported")
     np.testing.assert_allclose(values, [0.0, 40000.0])
 
 
@@ -319,8 +321,55 @@ def test_gssi_splits_when_both_spouses_under_threshold():
     eligibility line, split 50/50 — matching TAXSIM. Mirrors the pension
     rule (see taxsim #924 for the mixed-age -> older convention)."""
     df = pd.DataFrame([_base_mfj_record(page=45, sage=45, gssi=40000)])
-    values = _run_allocation(df, "social_security_retirement")
+    values = _run_allocation(df, "social_security_retirement_reported")
     np.testing.assert_allclose(values, [20000.0, 20000.0])
+
+
+def test_gssi_reaches_the_reported_retirement_input():
+    """gssi is the Social Security a record reports, so every path gives it
+    to PolicyEngine US as the input `social_security_retirement_reported`,
+    never as `social_security_retirement`, which PolicyEngine US calculates
+    from the reported amount: the runner's dataset, the single-household
+    situation, and the YAML test case written from that situation."""
+    record = _base_mfj_record(page=65, sage=65, gssi=40000)
+
+    dataset = TaxsimMicrosimDataset(pd.DataFrame([record]))
+    try:
+        dataset.generate()
+        stored_inputs = dataset.load_dataset()
+        calculated_retirement = (
+            Microsimulation(dataset=dataset)
+            .calculate("social_security_retirement", 2024)
+            .values
+        )
+    finally:
+        dataset.cleanup()
+    assert stored_inputs.get("social_security_retirement", {}) == {}
+    np.testing.assert_allclose(
+        stored_inputs["social_security_retirement_reported"]["2024"],
+        [20000.0, 20000.0],
+    )
+    # PolicyEngine US calculates the benefit from the reported input.
+    np.testing.assert_allclose(calculated_retirement, [20000.0, 20000.0])
+
+    situation = generate_household(dict(record))
+    for person in situation["people"].values():
+        assert "social_security_retirement" not in person
+    assert [
+        person["social_security_retirement_reported"]["2024"]
+        for person in situation["people"].values()
+    ] == [20000.0, 20000.0]
+
+    [test_case] = PETestsYAMLGenerator().generate_yaml(
+        household_data=situation,
+        pe_outputs=[{"variable": "income_tax", "value": 0}],
+    )
+    for person in test_case["input"]["people"].values():
+        assert "social_security_retirement" not in person
+    assert [
+        person["social_security_retirement_reported"]
+        for person in test_case["input"]["people"].values()
+    ] == [20000.0, 20000.0]
 
 
 def test_de_elderly_pension_matches_issue_838():

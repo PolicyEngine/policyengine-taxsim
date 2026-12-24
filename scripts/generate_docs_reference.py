@@ -666,7 +666,7 @@ def block_pension_split_ages() -> str:
         variable = (
             "taxable_private_pension_income"
             if column == "pensions"
-            else "social_security_retirement"
+            else "social_security_retirement_reported"
         )
         who = roles(seen["inputs"])
         if seen["inputs"][variable][who["head"]].sum() != 1000:

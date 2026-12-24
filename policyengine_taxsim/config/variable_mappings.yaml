@@ -914,7 +914,9 @@ taxsim_to_policyengine:
           - pensions
       - short_term_capital_gains:
           - stcg
-      - social_security_retirement:
+      # gssi is the Social Security the record reports. PolicyEngine US
+      # calculates social_security_retirement from this reported input.
+      - social_security_retirement_reported:
           - gssi
       # TAXSIM `mortgage` (#24) and `otheritem` (#22) are aggregates of
       # non-SALT itemized deductions (mortgage interest, charity, medical,

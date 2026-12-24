@@ -316,7 +316,7 @@ class TaxsimMicrosimDataset(Dataset):
     # higher pension age over-allocates SS to the older spouse and diverges
     # from TAXSIM (eCPS record #27269: GA 68/60, SS over-excluded at a 62 gate).
     _AGE_GATED_FIELDS = frozenset(
-        {"taxable_private_pension_income", "social_security_retirement"}
+        {"taxable_private_pension_income", "social_security_retirement_reported"}
     )
     _DEFAULT_PENSION_SPLIT_AGE = 55
     _PENSION_SPLIT_AGE_BY_STATE = {
