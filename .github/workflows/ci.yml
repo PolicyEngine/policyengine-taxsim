@@ -137,6 +137,13 @@ jobs:
         env:
           POLICYENGINETAXSIM_REQUIRE_PYTHON: 'true'
         run: Rscript -e 'testthat::test_local(".", stop_on_failure = TRUE)'
+      # The R script in docs/input-guide.md. The test job has no R and skips
+      # this test, so check that Rscript is here first.
+      - name: Run the documented R example
+        run: |
+          command -v Rscript
+          ~/.virtualenvs/policyengine-taxsim/bin/pip install pytest
+          ~/.virtualenvs/policyengine-taxsim/bin/python -m pytest tests/test_worked_example.py -k test_r_example -rs
 
   check-changelog:
     if: github.event_name == 'pull_request'
