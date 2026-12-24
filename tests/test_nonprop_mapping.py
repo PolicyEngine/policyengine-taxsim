@@ -396,7 +396,7 @@ def test_al_ar_ms_tax_nonprop_as_miscellaneous_income():
         for parameter in parameters:
             for year in range(2021, 2026):
                 sources = parameter(f"{year}-01-01")
-                # PE-US 2.273.1 renamed the entry in AL and MS (#12898).
+                # PE-US 2.258.0 renamed the entry in AL and MS (#12898).
                 assert {"alimony_income", "taxable_alimony_income"} & set(sources), (
                     state,
                     parameter.name,
