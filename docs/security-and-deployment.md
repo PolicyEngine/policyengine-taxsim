@@ -2,7 +2,7 @@
 
 For IT and security reviewers deciding whether policyengine-taxsim can run on their systems. It covers what the package installs and runs, what touches the network and what does not, which files it writes, and how to install it on a machine without internet access.
 
-Blocks marked as generated come from the code, the bundled files and the committed dependency snapshot, through `scripts/generate_docs_reference.py`; `tests/test_docs_reference.py` fails when one is out of date. Statements about the network were checked on 2026-10-09 as described under [How this was checked](#how-this-was-checked).
+See [How this was checked](#how-this-was-checked) for the scope and dates of the network tests.
 
 Contents:
 
@@ -17,13 +17,13 @@ Contents:
 
 ## Summary
 
-- **A local run makes no network connections.** Installed with pip and run from the command line, Python or R, the emulator computes everything on the machine. Nothing is sent to PolicyEngine or anyone else. A test in CI runs the command line and fails if Python tries to open a connection.
+- **A local run makes no network connections.** The command line, Python and R compute your results on your machine by default. The CI test checks the `policyengine` subcommand.
 - **The hosted web runner is different.** The upload page at policyengine.org/us/taxsim/run sends your CSV to PolicyEngine's server. Do not use it for confidential data.
 - **Installing needs the network** (PyPI, or your internal mirror), unless you install from downloaded files as described below.
 - **It runs a bundled third-party executable** for tax years before 2021: NBER's TAXSIM-35, unsigned, x86-64 only. On Linux it needs glibc 2.34 or newer, so it does not run on Red Hat Enterprise Linux 8.
 - **It writes your input records to temporary files** while it runs. It tries to delete them, but that is not guaranteed.
-- **It installs dozens of Python packages**, including networking and developer libraries that a run never calls. The [full list](#dependencies) has versions and licenses. Two of them, policyengine-us and policyengine-core, are licensed under the GNU Affero General Public License v3; policyengine-taxsim itself is MIT-licensed.
-- **It needs Python 3.10 or later**; use 3.11 or later to get current tax rules.
+- **It installs 74 dependencies on Linux.** The [full list](#dependencies) includes versions and licenses. `policyengine-us` and `policyengine-core` declare the GNU Affero General Public License v3. `policyengine-taxsim` uses the MIT license.
+- **Use Python 3.11 through 3.14.** The emulator requires at least 3.11 and policyengine-us 2.247.2 requires a version below 3.15.
 
 ## Network use
 
@@ -44,7 +44,7 @@ None of these opens a network connection, sends data anywhere, or downloads data
 - **Supplemental Poverty Measure data** that policyengine-us 2.x loads comes from a file bundled in the spm-calculator package. The spm-calculator functions that download Consumer Expenditure Survey files are research tools that a tax calculation does not call.
 - **No update checks, telemetry or license checks** are made.
 
-Several installed packages can make network requests (requests, urllib3, httpx, huggingface-hub, census), because policyengine-core and spm-calculator use them for other tasks. A run imports some of them but makes no requests. On import, urllib3 opens a socket bound to the loopback address `::1` to test for IPv6 support; it sends nothing and is closed at once.
+Several installed packages can make network requests (requests, urllib3, httpx2, huggingface-hub, census), because policyengine-core and spm-calculator use them for other tasks. A run imports some of them but makes no requests. On import, urllib3 opens a socket bound to the loopback address `::1` to test for IPv6 support; it sends nothing and is closed at once.
 
 ### What does use the network
 
@@ -70,7 +70,9 @@ On 2026-10-09, with policyengine-taxsim at this commit, policyengine-us 2.38.0 (
 4. **Inspecting the executables'** imported libraries and symbols (below).
 5. **Installing offline.** The install step of the [offline installation](#installing-without-internet-access) was carried out on macOS with Python 3.11 inside the same no-network sandbox, using uv's equivalents of the pip commands (`uv pip install --no-index --find-links ... --require-hashes`), and the check command printed the expected result. The `pip download` commands themselves were not run. Their `--platform` flags were checked by computing the tags pip accepts with the `packaging` library: in each of the five snapshots, every package has a file with a listed hash that those flags accept.
 
-`tests/test_no_network.py` repeats step 2 in CI on Linux, macOS and Windows with Python 3.10 and 3.11. It runs the `policyengine` subcommand on four records (one from 2019, one with no state, `idtl` 0 and 2) with an audit hook that refuses any connection leaving the machine, DNS lookup or HTTP request made through Python. A change that adds one on that path fails the build. What it does not cover:
+On 2026-12-24, `tests/test_no_network.py` passed on Linux with Python 3.11.18, policyengine-taxsim 3.6.4 and policyengine-us 2.247.2. The audit hook saw no outbound connection, DNS lookup or HTTP request. The temporary directory was empty after the run.
+
+CI runs this test on Linux, macOS and Windows with Python 3.11. It runs the `policyengine` subcommand on four records, including a 2019 return and a return without a state. The test covers `idtl` 0 and 2. The audit hook blocks outbound Python connections, DNS lookups and HTTP requests. The following cases fall outside the test.
 
 - Other paths: the stdin command, `compare`, `--logs`, `idtl` 5, the R package, and states and inputs outside those four records. Steps 1 to 3 above covered the stdin command.
 - Connections to the loopback address, which stay on the machine and are allowed.
@@ -132,24 +134,23 @@ The package includes NBER's TAXSIM-35 executables, installed to `share/policyeng
 ## Python versions
 
 <!-- BEGIN GENERATED: python-versions -->
-- `pyproject.toml` requires Python `>=3.10`.
-- CI runs the test suite on `ubuntu-latest`, `macos-latest`, `windows-latest` with Python 3.10 and 3.11.
-- As of 2026-10-09T19:00:00Z, the latest policyengine-us (2.38.1) requires Python `<3.15,>=3.11`. Which policyengine-us each Python version installs:
+- `pyproject.toml` requires Python `>=3.11`.
+- CI runs the test suite on `ubuntu-latest`, `macos-latest`, `windows-latest` with Python 3.11.
+- As of 2026-12-24T01:08:29Z, the latest policyengine-us (2.247.2) requires Python `<3.15,>=3.11`. Which policyengine-us each Python version installs:
 
 | Python | policyengine-us | policyengine-core |
 |---|---|---|
-| 3.10 | 1.783.0 | 3.31.1 |
-| 3.11 | 2.38.1 | 3.32.29 |
-| 3.12 | 2.38.1 | 3.32.29 |
-| 3.13 | 2.38.1 | 3.32.29 |
-| 3.14 | 2.38.1 | 3.32.29 |
+| 3.11 | 2.247.2 | 3.49.49 |
+| 3.12 | 2.247.2 | 3.49.49 |
+| 3.13 | 2.247.2 | 3.49.49 |
+| 3.14 | 2.247.2 | 3.49.49 |
 <!-- END GENERATED: python-versions -->
 
 What this means in practice:
 
-- **Use Python 3.11 or later.** policyengine-us stopped supporting Python 3.10 after release 1.783.0 (July 2026), so a Python 3.10 installation keeps the tax rules of that release and gets none of the corrections made since.
-- **Python 3.9 and earlier cannot install policyengine-taxsim.** For an older system Python, install a newer Python alongside it (from python.org, your package manager, or `uv python install`) in its own environment; the emulator does not depend on the system Python.
-- CI tests Python 3.10 and 3.11. Python 3.12 to 3.14 install the same packages, some at newer versions (see the table below), but are not tested in CI.
+- Python 3.10 and earlier cannot install policyengine-taxsim 3.6.4.
+- You can install a newer Python alongside the system Python and give the emulator its own environment.
+- CI tests Python 3.11. Python 3.12 through 3.14 resolve the same packages with newer versions of contourpy, networkx and NumPy.
 
 ## Dependencies
 
@@ -160,8 +161,7 @@ What `pyproject.toml` requires:
 <!-- BEGIN GENERATED: direct-dependencies -->
 | Requirement | Installed |
 |---|---|
-| `policyengine-us>=1.711.0` | Always |
-| `spm-calculator<1; python_version < "3.11"` | Always |
+| `policyengine-us>=2.247.2` | Always |
 | `pandas` | Always |
 | `PyYAML` | Always |
 | `click` | Always |
@@ -175,128 +175,109 @@ What `pyproject.toml` requires:
 
 ### Everything installed
 
-Every package an installation pulls in, resolved for Linux x86-64, with the package that requires it and its license from PyPI. Generated from the snapshot in [`docs/dependencies/`](dependencies/):
+The [snapshot](dependencies/) lists all 74 dependencies for Linux x86-64 on each supported Python version. The table shows which packages require them and the licenses they declare on PyPI.
 
 <!-- BEGIN GENERATED: dependency-tree -->
-| Package | 3.10 | 3.11 | 3.12 | 3.13 | 3.14 | Required by | License |
-|---|---|---|---|---|---|---|---|
-| annotated-types | 0.8.0 | 0.8.0 | 0.8.0 | 0.8.0 | 0.8.0 | pydantic | MIT |
-| anyio | 4.15.1 | 4.15.1 | 4.15.1 | 4.15.1 | 4.15.1 | httpx, httpx2 | MIT |
-| asttokens | 3.0.2 | 3.0.2 | 3.0.2 | 3.0.2 | 3.0.2 | stack-data | Apache 2.0 |
-| blosc2 | 4.3.3 | 4.14.1 | 4.14.1 | 4.14.1 | 4.14.1 | tables | BSD-3-Clause |
-| census | 0.8.27 | 0.8.27 | 0.8.27 | 0.8.27 | 0.8.27 | spm-calculator | BSD |
-| certifi | 2026.7.22 | 2026.7.22 | 2026.7.22 | 2026.7.22 | 2026.7.22 | httpcore, httpx, requests | MPL-2.0 |
-| charset-normalizer | 3.5.2 | 3.5.2 | 3.5.2 | 3.5.2 | 3.5.2 | requests | MIT |
-| click | 8.5.0 | 8.5.0 | 8.5.0 | 8.5.0 | 8.5.0 | huggingface-hub, policyengine-taxsim | BSD-3-Clause |
-| contourpy | 1.3.2 | 1.3.3 | 1.4.0 | 1.4.0 | 1.4.0 | matplotlib | BSD License |
-| cycler | 0.12.1 | 0.12.1 | 0.12.1 | 0.12.1 | 0.12.1 | matplotlib | BSD License |
-| decorator | 5.3.1 | 5.3.1 | 5.3.1 | 5.3.1 | 5.3.1 | ipython | BSD-2-Clause |
-| dpath | 2.2.0 | 2.2.0 | 2.2.0 | 2.2.0 | 2.2.0 | policyengine-core | MIT |
-| et-xmlfile | 2.0.0 | 2.0.0 | 2.0.0 | 2.0.0 | 2.0.0 | openpyxl | MIT |
-| exceptiongroup | 1.3.1 | - | - | - | - | anyio, ipython, pytest | MIT License |
-| executing | 2.2.1 | 2.2.1 | 2.2.1 | 2.2.1 | 2.2.1 | stack-data | MIT |
-| filelock | 4.0.12 | 4.0.12 | 4.0.12 | 4.0.12 | 4.0.12 | huggingface-hub | MIT |
-| fonttools | 4.65.0 | 4.66.1 | 4.66.1 | 4.66.1 | 4.66.1 | matplotlib | MIT |
-| fsspec | 2026.9.0 | 2026.9.0 | 2026.9.0 | 2026.9.0 | 2026.9.0 | huggingface-hub | BSD-3-Clause |
-| h11 | 0.16.0 | 0.16.0 | 0.16.0 | 0.16.0 | 0.16.0 | httpcore, httpcore2 | MIT |
-| h2 | - | 4.4.1 | 4.4.1 | 4.4.1 | 4.4.1 | httpx | MIT |
-| h5py | 3.16.0 | 3.16.0 | 3.16.0 | 3.16.0 | 3.16.0 | policyengine-core | BSD-3-Clause |
-| hf-xet | 1.7.0 | 1.7.0 | 1.7.0 | 1.7.0 | 1.7.0 | huggingface-hub | Apache-2.0 |
-| hpack | - | 4.2.0 | 4.2.0 | 4.2.0 | 4.2.0 | h2 | MIT |
-| httpcore | - | 1.0.9 | 1.0.9 | 1.0.9 | 1.0.9 | httpx | BSD-3-Clause |
-| httpcore2 | 2.13.1 | 2.13.1 | 2.13.1 | 2.13.1 | 2.13.1 | httpx2 | BSD-3-Clause |
-| httpx | - | 0.28.1 | 0.28.1 | 0.28.1 | 0.28.1 | blosc2 | BSD-3-Clause |
-| httpx2 | 2.13.1 | 2.13.1 | 2.13.1 | 2.13.1 | 2.13.1 | huggingface-hub | BSD-3-Clause |
-| huggingface-hub | 2.2.0 | 2.2.0 | 2.2.0 | 2.2.0 | 2.2.0 | policyengine-core | Apache-2.0 |
-| hyperframe | - | 6.1.0 | 6.1.0 | 6.1.0 | 6.1.0 | h2 | MIT License |
-| idna | 3.20 | 3.20 | 3.20 | 3.20 | 3.20 | anyio, httpx, httpx2, requests | BSD-3-Clause |
-| iniconfig | 2.3.1 | 2.3.1 | 2.3.1 | 2.3.1 | 2.3.1 | pytest | MIT |
-| ipython | 8.39.0 | 8.39.0 | 8.39.0 | 8.39.0 | 8.39.0 | policyengine-core, pyvis | BSD-3-Clause |
-| jedi | 0.20.0 | 0.20.0 | 0.20.0 | 0.20.0 | 0.20.0 | ipython | MIT |
-| jellyfish | 1.2.1 | 1.2.1 | 1.2.1 | 1.2.1 | 1.2.1 | us | MIT License |
-| jinja2 | 3.1.6 | 3.1.6 | 3.1.6 | 3.1.6 | 3.1.6 | pyvis | BSD License |
-| jsonpickle | 4.1.3 | 4.1.3 | 4.1.3 | 4.1.3 | 4.1.3 | pyvis | BSD-3-Clause |
-| kiwisolver | 1.5.1 | 1.5.1 | 1.5.1 | 1.5.1 | 1.5.1 | matplotlib | BSD License |
-| markdown-it-py | - | 4.2.0 | 4.2.0 | 4.2.0 | 4.2.0 | rich | MIT License |
-| markupsafe | 3.0.4 | 3.0.4 | 3.0.4 | 3.0.4 | 3.0.4 | jinja2 | BSD-3-Clause |
-| matplotlib | 3.10.9 | 3.11.2 | 3.11.2 | 3.11.2 | 3.11.2 | policyengine-taxsim | Python Software Foundation License |
-| matplotlib-inline | 0.2.2 | 0.2.2 | 0.2.2 | 0.2.2 | 0.2.2 | ipython | BSD-3-Clause |
-| mdurl | - | 0.1.2 | 0.1.2 | 0.1.2 | 0.1.2 | markdown-it-py | MIT License |
-| microdf-python | 1.5.11 | 1.5.11 | 1.5.11 | 1.5.11 | 1.5.11 | policyengine-core, policyengine-us | MIT |
-| msgpack | 1.2.3 | 1.2.3 | 1.2.3 | 1.2.3 | 1.2.3 | blosc2 | Apache-2.0 |
-| ndindex | 1.10.1 | 1.10.1 | 1.10.1 | 1.10.1 | 1.10.1 | blosc2 | MIT |
-| networkx | 3.4.2 | 3.6.1 | 3.7 | 3.7 | 3.7 | pyvis | BSD License |
-| numexpr | 2.14.1 | 2.14.2 | 2.14.2 | 2.14.2 | 2.14.2 | blosc2, policyengine-core, tables | MIT |
-| numpy | 2.2.6 | 2.4.6 | 2.5.3 | 2.5.3 | 2.5.3 | blosc2, contourpy, h5py, matplotlib, microdf-python, numexpr, pandas, policyengine-core, policyengine-taxsim, spm-calculator, tables | BSD License |
-| openpyxl | 3.1.5 | 3.1.5 | 3.1.5 | 3.1.5 | 3.1.5 | spm-calculator | MIT |
-| packaging | 26.3 | 26.3 | 26.3 | 26.3 | 26.3 | huggingface-hub, matplotlib, plotly, pytest, tables, wheel | Apache-2.0 OR BSD-2-Clause |
-| pandas | 2.3.3 | 3.0.6 | 3.0.6 | 3.0.6 | 3.0.6 | microdf-python, policyengine-core, policyengine-taxsim, policyengine-us, spm-calculator | BSD License |
-| parso | 0.8.7 | 0.8.7 | 0.8.7 | 0.8.7 | 0.8.7 | jedi | MIT |
-| pexpect | 4.9.0 | 4.9.0 | 4.9.0 | 4.9.0 | 4.9.0 | ipython | ISC license |
-| pillow | 12.3.0 | 12.3.0 | 12.3.0 | 12.3.0 | 12.3.0 | matplotlib | MIT-CMU |
-| plotly | 5.24.1 | 5.24.1 | 5.24.1 | 5.24.1 | 5.24.1 | policyengine-core | MIT |
-| pluggy | 1.6.0 | 1.6.0 | 1.6.0 | 1.6.0 | 1.6.0 | pytest | MIT |
-| policyengine-core | 3.31.1 | 3.32.29 | 3.32.29 | 3.32.29 | 3.32.29 | policyengine-us | GNU Affero General Public License v3 |
-| policyengine-us | 1.783.0 | 2.38.1 | 2.38.1 | 2.38.1 | 2.38.1 | policyengine-taxsim | GNU Affero General Public License v3 |
-| prompt-toolkit | 3.0.53 | 3.0.53 | 3.0.53 | 3.0.53 | 3.0.53 | ipython | BSD License |
-| psutil | 6.1.1 | 6.1.1 | 6.1.1 | 6.1.1 | 6.1.1 | policyengine-core | BSD-3-Clause |
-| ptyprocess | 0.7.0 | 0.7.0 | 0.7.0 | 0.7.0 | 0.7.0 | pexpect | ISC License (ISCL) |
-| pure-eval | 0.2.4 | 0.2.4 | 0.2.4 | 0.2.4 | 0.2.4 | stack-data | MIT |
-| py-cpuinfo | 9.0.0 | 9.0.0 | 9.0.0 | 9.0.0 | 9.0.0 | tables | MIT |
-| pydantic | 2.14.0 | 2.14.0 | 2.14.0 | 2.14.0 | 2.14.0 | blosc2 | MIT |
-| pydantic-core | 2.50.0 | 2.50.0 | 2.50.0 | 2.50.0 | 2.50.0 | pydantic | MIT |
-| pygments | 2.21.0 | 2.21.0 | 2.21.0 | 2.21.0 | 2.21.0 | ipython, pytest, rich | BSD-2-Clause |
-| pyparsing | 3.3.3 | 3.3.3 | 3.3.3 | 3.3.3 | 3.3.3 | matplotlib | MIT |
-| pytest | 8.4.2 | 9.1.1 | 9.1.1 | 9.1.1 | 9.1.1 | policyengine-core | MIT |
-| python-dateutil | 2.9.0.post0 | 2.9.0.post0 | 2.9.0.post0 | 2.9.0.post0 | 2.9.0.post0 | matplotlib, pandas | Dual License |
-| pytz | 2026.5 | - | - | - | - | pandas | MIT |
-| pyvis | 0.3.2 | 0.3.2 | 0.3.2 | 0.3.2 | 0.3.2 | policyengine-core | BSD |
-| pyyaml | 6.0.3 | 6.0.3 | 6.0.3 | 6.0.3 | 6.0.3 | huggingface-hub, policyengine-taxsim | MIT |
-| requests | 2.34.2 | 2.34.2 | 2.34.2 | 2.34.2 | 2.34.2 | blosc2, census, policyengine-core, spm-calculator | Apache-2.0 |
-| rich | - | 15.0.0 | 15.0.0 | 15.0.0 | 15.0.0 | blosc2 | MIT |
-| six | 1.17.0 | 1.17.0 | 1.17.0 | 1.17.0 | 1.17.0 | python-dateutil | MIT |
-| sortedcontainers | 2.4.0 | 2.4.0 | 2.4.0 | 2.4.0 | 2.4.0 | policyengine-core | Apache 2.0 |
-| spm-calculator | 0.3.1 | 1.0.0.post1 | 1.0.0.post1 | 1.0.0.post1 | 1.0.0.post1 | policyengine-taxsim, policyengine-us | MIT |
-| stack-data | 0.6.3 | 0.6.3 | 0.6.3 | 0.6.3 | 0.6.3 | ipython | MIT |
-| standard-imghdr | 3.13.0 | 3.13.0 | 3.13.0 | 3.13.0 | 3.13.0 | policyengine-core | PSF-2.0 |
-| tables | 3.10.1 | 3.11.1 | 3.11.1 | 3.11.1 | 3.11.1 | policyengine-us | BSD 3-Clause License |
-| tenacity | 9.2.1 | 9.2.1 | 9.2.1 | 9.2.1 | 9.2.1 | plotly | Apache-2.0 |
-| threadpoolctl | 3.7.0 | 3.7.0 | 3.7.0 | 3.7.0 | 3.7.0 | blosc2 | BSD-3-Clause |
-| tomli | 2.5.0 | - | - | - | - | huggingface-hub, pytest | MIT |
-| tqdm | 4.70.1 | 4.70.1 | 4.70.1 | 4.70.1 | 4.70.1 | huggingface-hub, policyengine-taxsim, policyengine-us | MPL-2.0 AND MIT |
-| traitlets | 5.16.1 | 5.16.1 | 5.16.1 | 5.16.1 | 5.16.1 | ipython, matplotlib-inline | BSD License |
-| truststore | 0.10.4 | 0.10.4 | 0.10.4 | 0.10.4 | 0.10.4 | httpcore2, httpx2 | MIT |
-| typing-extensions | 4.16.0 | 4.16.0 | 4.16.0 | 4.16.0 | 4.16.0 | anyio, exceptiongroup, httpx2, huggingface-hub, ipython, pydantic, pydantic-core, tables, typing-inspection | PSF-2.0 |
-| typing-inspection | 0.4.4 | 0.4.4 | 0.4.4 | 0.4.4 | 0.4.4 | pydantic | MIT |
-| tzdata | 2026.5 | - | - | - | - | pandas | Apache-2.0 |
-| urllib3 | 2.8.0 | 2.8.0 | 2.8.0 | 2.8.0 | 2.8.0 | requests | MIT |
-| us | 4.0.0 | 4.0.0 | 4.0.0 | 4.0.0 | 4.0.0 | spm-calculator | BSD-style (full text in metadata) |
-| wcwidth | 0.9.2 | 0.9.2 | 0.9.2 | 0.9.2 | 0.9.2 | prompt-toolkit | MIT License |
-| wheel | 0.48.0 | 0.48.0 | 0.48.0 | 0.48.0 | 0.48.0 | policyengine-core | MIT |
+| Package | 3.11 | 3.12 | 3.13 | 3.14 | Required by | License |
+|---|---|---|---|---|---|---|
+| anyio | 4.16.0 | 4.16.0 | 4.16.0 | 4.16.0 | httpx2 | MIT |
+| asttokens | 3.0.2 | 3.0.2 | 3.0.2 | 3.0.2 | stack-data | Apache 2.0 |
+| blosc2 | 4.18.0 | 4.18.0 | 4.18.0 | 4.18.0 | tables | BSD-3-Clause |
+| census | 0.8.27 | 0.8.27 | 0.8.27 | 0.8.27 | spm-calculator | BSD |
+| certifi | 2026.11.20 | 2026.11.20 | 2026.11.20 | 2026.11.20 | requests | MPL-2.0 |
+| charset-normalizer | 3.5.3 | 3.5.3 | 3.5.3 | 3.5.3 | requests | MIT |
+| click | 8.5.1 | 8.5.1 | 8.5.1 | 8.5.1 | huggingface-hub, policyengine-taxsim | BSD-3-Clause |
+| contourpy | 1.3.3 | 1.4.0 | 1.4.0 | 1.4.0 | matplotlib | BSD License |
+| cycler | 0.12.1 | 0.12.1 | 0.12.1 | 0.12.1 | matplotlib | BSD License |
+| decorator | 5.3.2 | 5.3.2 | 5.3.2 | 5.3.2 | ipython | BSD-2-Clause |
+| et-xmlfile | 2.0.0 | 2.0.0 | 2.0.0 | 2.0.0 | openpyxl | MIT |
+| executing | 2.3.0 | 2.3.0 | 2.3.0 | 2.3.0 | stack-data | MIT |
+| filelock | 4.7.0 | 4.7.0 | 4.7.0 | 4.7.0 | huggingface-hub | MIT |
+| fonttools | 4.69.1 | 4.69.1 | 4.69.1 | 4.69.1 | matplotlib | MIT |
+| fsspec | 2026.9.0 | 2026.9.0 | 2026.9.0 | 2026.9.0 | huggingface-hub | BSD-3-Clause |
+| h11 | 0.16.0 | 0.16.0 | 0.16.0 | 0.16.0 | httpcore2 | MIT |
+| h5py | 3.16.0 | 3.16.0 | 3.16.0 | 3.16.0 | policyengine-core | BSD-3-Clause |
+| hf-xet | 1.8.2 | 1.8.2 | 1.8.2 | 1.8.2 | huggingface-hub | Apache-2.0 |
+| httpcore2 | 2.18.2 | 2.18.2 | 2.18.2 | 2.18.2 | httpx2 | BSD-3-Clause |
+| httpx2 | 2.18.2 | 2.18.2 | 2.18.2 | 2.18.2 | huggingface-hub | BSD-3-Clause |
+| huggingface-hub | 2.8.0 | 2.8.0 | 2.8.0 | 2.8.0 | policyengine-core | Apache-2.0 |
+| idna | 3.22 | 3.22 | 3.22 | 3.22 | anyio, httpx2, requests | BSD-3-Clause |
+| iniconfig | 2.3.1 | 2.3.1 | 2.3.1 | 2.3.1 | pytest | MIT |
+| ipython | 8.39.0 | 8.39.0 | 8.39.0 | 8.39.0 | policyengine-core, pyvis | BSD-3-Clause |
+| jedi | 0.20.2 | 0.20.2 | 0.20.2 | 0.20.2 | ipython | MIT |
+| jellyfish | 1.3.0 | 1.3.0 | 1.3.0 | 1.3.0 | us | MIT License |
+| jinja2 | 3.1.6 | 3.1.6 | 3.1.6 | 3.1.6 | pyvis | BSD License |
+| jsonpickle | 4.1.4 | 4.1.4 | 4.1.4 | 4.1.4 | pyvis | BSD-3-Clause |
+| kiwisolver | 1.5.1 | 1.5.1 | 1.5.1 | 1.5.1 | matplotlib | BSD License |
+| markupsafe | 3.0.4 | 3.0.4 | 3.0.4 | 3.0.4 | jinja2 | BSD-3-Clause |
+| matplotlib | 3.11.2 | 3.11.2 | 3.11.2 | 3.11.2 | policyengine-taxsim | Python Software Foundation License |
+| matplotlib-inline | 0.2.2 | 0.2.2 | 0.2.2 | 0.2.2 | ipython | BSD-3-Clause |
+| microdf-python | 1.5.12 | 1.5.12 | 1.5.12 | 1.5.12 | policyengine-core, policyengine-us | MIT |
+| msgpack | 1.2.4 | 1.2.4 | 1.2.4 | 1.2.4 | blosc2 | Apache-2.0 |
+| ndindex | 1.10.1 | 1.10.1 | 1.10.1 | 1.10.1 | blosc2 | MIT |
+| networkx | 3.6.1 | 3.7 | 3.7 | 3.7 | pyvis | BSD-3-Clause |
+| numexpr | 2.14.2 | 2.14.2 | 2.14.2 | 2.14.2 | policyengine-core, tables | MIT |
+| numpy | 2.4.6 | 2.5.5 | 2.5.5 | 2.5.5 | blosc2, contourpy, h5py, matplotlib, microdf-python, numexpr, pandas, policyengine-core, policyengine-taxsim, spm-calculator, tables | BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0 |
+| openpyxl | 3.1.5 | 3.1.5 | 3.1.5 | 3.1.5 | spm-calculator | MIT |
+| packaging | 26.4 | 26.4 | 26.4 | 26.4 | huggingface-hub, matplotlib, plotly, pytest, tables | Apache-2.0 OR BSD-2-Clause |
+| pandas | 3.1.2 | 3.1.2 | 3.1.2 | 3.1.2 | microdf-python, policyengine-core, policyengine-taxsim, policyengine-us, spm-calculator | BSD-3-Clause |
+| parso | 0.8.8 | 0.8.8 | 0.8.8 | 0.8.8 | jedi | MIT |
+| pexpect | 4.9.0 | 4.9.0 | 4.9.0 | 4.9.0 | ipython | ISC license |
+| pillow | 13.0.0 | 13.0.0 | 13.0.0 | 13.0.0 | matplotlib | MIT-CMU |
+| plotly | 5.24.1 | 5.24.1 | 5.24.1 | 5.24.1 | policyengine-core | MIT |
+| pluggy | 1.7.0 | 1.7.0 | 1.7.0 | 1.7.0 | pytest | MIT |
+| policyengine-core | 3.49.49 | 3.49.49 | 3.49.49 | 3.49.49 | policyengine-us | GNU Affero General Public License v3 |
+| policyengine-us | 2.247.2 | 2.247.2 | 2.247.2 | 2.247.2 | policyengine-taxsim | GNU Affero General Public License v3 |
+| prompt-toolkit | 3.0.53 | 3.0.53 | 3.0.53 | 3.0.53 | ipython | BSD License |
+| psutil | 6.1.1 | 6.1.1 | 6.1.1 | 6.1.1 | policyengine-core | BSD-3-Clause |
+| ptyprocess | 0.7.0 | 0.7.0 | 0.7.0 | 0.7.0 | pexpect | ISC License (ISCL) |
+| pure-eval | 0.2.4 | 0.2.4 | 0.2.4 | 0.2.4 | stack-data | MIT |
+| py-cpuinfo | 9.0.0 | 9.0.0 | 9.0.0 | 9.0.0 | tables | MIT |
+| pygments | 2.21.1 | 2.21.1 | 2.21.1 | 2.21.1 | ipython, pytest | BSD-2-Clause |
+| pyparsing | 3.3.4 | 3.3.4 | 3.3.4 | 3.3.4 | matplotlib | MIT |
+| pytest | 9.2.0 | 9.2.0 | 9.2.0 | 9.2.0 | policyengine-core | MIT |
+| python-dateutil | 4.0.0 | 4.0.0 | 4.0.0 | 4.0.0 | matplotlib, pandas, policyengine-core | BSD-3-Clause |
+| pyvis | 0.3.2 | 0.3.2 | 0.3.2 | 0.3.2 | policyengine-core | BSD |
+| pyyaml | 6.0.5 | 6.0.5 | 6.0.5 | 6.0.5 | huggingface-hub, policyengine-core, policyengine-taxsim | MIT |
+| requests | 2.34.2 | 2.34.2 | 2.34.2 | 2.34.2 | census, policyengine-core, spm-calculator | Apache-2.0 |
+| sortedcontainers | 2.4.0 | 2.4.0 | 2.4.0 | 2.4.0 | policyengine-core | Apache 2.0 |
+| spm-calculator | 1.1.0 | 1.1.0 | 1.1.0 | 1.1.0 | policyengine-us | MIT |
+| stack-data | 0.6.3 | 0.6.3 | 0.6.3 | 0.6.3 | ipython | MIT |
+| tables | 3.11.1 | 3.11.1 | 3.11.1 | 3.11.1 | policyengine-us | BSD 3-Clause License |
+| tenacity | 9.2.1 | 9.2.1 | 9.2.1 | 9.2.1 | plotly | Apache-2.0 |
+| threadpoolctl | 3.8.0 | 3.8.0 | 3.8.0 | 3.8.0 | blosc2 | BSD-3-Clause |
+| tqdm | 4.70.2 | 4.70.2 | 4.70.2 | 4.70.2 | huggingface-hub, policyengine-taxsim, policyengine-us | MPL-2.0 AND MIT |
+| traitlets | 5.16.1 | 5.16.1 | 5.16.1 | 5.16.1 | ipython, matplotlib-inline | BSD License |
+| truststore | 0.10.5 | 0.10.5 | 0.10.5 | 0.10.5 | httpcore2, httpx2 | MIT |
+| typing-extensions | 4.16.0 | 4.16.0 | 4.16.0 | 4.16.0 | anyio, httpx2, huggingface-hub, ipython | PSF-2.0 |
+| tzdata | 2026.6 | 2026.6 | 2026.6 | 2026.6 | python-dateutil | Apache-2.0 |
+| urllib3 | 2.8.1 | 2.8.1 | 2.8.1 | 2.8.1 | requests | MIT |
+| us | 4.0.0 | 4.0.0 | 4.0.0 | 4.0.0 | spm-calculator | BSD-style (full text in metadata) |
+| wcwidth | 0.9.6 | 0.9.6 | 0.9.6 | 0.9.6 | prompt-toolkit | MIT License |
 
-Packages, not counting policyengine-taxsim itself: 85 on Python 3.10, 89 on Python 3.11, 89 on Python 3.12, 89 on Python 3.13, 89 on Python 3.14.
+Packages, not counting policyengine-taxsim itself: 74 on Python 3.11, 74 on Python 3.12, 74 on Python 3.13, 74 on Python 3.14.
 
 Packages that differ from Linux on other platforms:
 
-- Windows (x86-64): on Python 3.10, adds colorama; leaves out pexpect, ptyprocess; on Python 3.11 to 3.14, adds colorama, tzdata; leaves out h2, hpack, httpcore, httpx, hyperframe, markdown-it-py, mdurl, pexpect, ptyprocess, rich.
-- macOS (Apple silicon): on Python 3.11 to 3.14, leaves out h2, hpack, httpcore, httpx, hyperframe, markdown-it-py, mdurl, rich.
+- Windows (x86-64): on Python 3.11 to 3.14, adds colorama; leaves out pexpect, ptyprocess.
+- macOS (Apple silicon): none.
 <!-- END GENERATED: dependency-tree -->
 
-Most of these come from policyengine-core and policyengine-us rather than from the emulator. Some exist for tasks a tax calculation never performs: pytest and IPython (developer tools), plotly, matplotlib and pyvis (charts), huggingface-hub (dataset downloads), census, openpyxl and us (spm-calculator's survey tools). They are installed because their parent packages declare them, not because a run uses them.
+Most dependencies come through policyengine-core and policyengine-us. They include pytest and IPython for development, plotly and pyvis for charts, huggingface-hub for downloads and census, openpyxl and us for survey work. The emulator also requires matplotlib directly.
 
 ### The snapshot
 
-The snapshot fixes one reviewed set of versions. Each `docs/dependencies/requirements-py3.X.txt` lists every package with its version and SHA-256 hashes, and `snapshot.json` records the platform differences and licenses. To regenerate it for a later date:
+Each `docs/dependencies/requirements-py3.X.txt` pins the packages and lists SHA-256 hashes. The `snapshot.json` file records platform differences and licenses. To refresh the snapshot, substitute a new UTC cutoff in this command.
 
 <!-- BEGIN GENERATED: snapshot-command -->
 ```bash
-python scripts/generate_docs_reference.py --refresh-dependencies 2026-10-09T19:00:00Z
+python scripts/generate_docs_reference.py --refresh-dependencies 2026-12-24T01:08:29Z
 ```
 
-The committed snapshot was resolved with uv 0.11.7 (9d177269e 2026-04-15 aarch64-apple-darwin) for `x86_64-manylinux_2_28` and packages published before 2026-10-09T19:00:00Z.
+The committed snapshot was resolved with uv 0.13.9 (x86_64-unknown-linux-gnu) for `x86_64-manylinux_2_28` and packages published before 2026-12-24T01:08:29Z.
 <!-- END GENERATED: snapshot-command -->
 
-The resolution is reproducible: re-running the command with the same timestamp gives the same versions, as long as PyPI still has them. For a platform other than Linux, run the `uv pip compile` command at the top of a snapshot file with a different `--python-platform` (for example `x86_64-pc-windows-msvc`).
+To reproduce an installation, use the pinned files and their hashes. To resolve for another platform, change `--python-platform` in the `uv pip compile` command at the top of the requirements file. For example, use `x86_64-pc-windows-msvc` for 64-bit Windows.
 
 ## Installing without internet access
 
@@ -310,7 +291,7 @@ pip download --dest wheels --only-binary=:all: \
 pip download --dest wheels --only-binary=:all: --no-deps \
     --platform manylinux_2_28_x86_64 --platform manylinux2014_x86_64 \
     --python-version 3.11 \
-    policyengine-taxsim==3.1.1
+    policyengine-taxsim==3.6.4
 ```
 
 Both `--platform` flags are needed. pip does not treat `manylinux_2_28` as covering older tags, and many packages' Linux files carry only the `manylinux2014` tag (which pip also takes to cover `manylinux2010` and `manylinux1`). For another Python version, change `--python-version` and the requirements file. On Windows and macOS a few packages differ (see the list under the dependency table), so first resolve the snapshot for that platform: run the `uv pip compile` command at the top of the requirements file with a different `--python-platform`, then download with that platform's tag (`win_amd64` for 64-bit Windows). If the connected machine has the same operating system and Python version as the target, leave out `--platform` and `--python-version`.
@@ -322,28 +303,28 @@ python3.11 -m venv taxsim-env
 taxsim-env/bin/pip install --no-index --find-links wheels \
     --require-hashes -r requirements-py3.11.txt
 taxsim-env/bin/pip install --no-index --find-links wheels --no-deps \
-    policyengine-taxsim==3.1.1
+    policyengine-taxsim==3.6.4
 ```
 
-`--require-hashes` makes pip refuse any file whose SHA-256 differs from the snapshot. To install into an internal package repository instead, upload the contents of `wheels/` and install `policyengine-taxsim==3.1.1` from it as usual.
+`--require-hashes` makes pip refuse any file whose SHA-256 differs from the snapshot. To install into an internal package repository instead, upload the contents of `wheels/` and install `policyengine-taxsim==3.6.4` from it as usual.
 
-Check the installation. With the snapshot's policyengine-us (2.38.1) this prints `fiitax` 4358 and `siitax` 2255; other versions can differ:
+The two download commands and the offline install passed on Linux x86-64 with Python 3.11 on 2026-12-24. With policyengine-us 2.247.2, the command below gives `fiitax` 4358 and `siitax` 2255.
 
 ```bash
 printf 'taxsimid,year,state,mstat,page,pwages\n1,2023,33,1,30,52000\n' | taxsim-env/bin/policyengine-taxsim
 ```
 
-The R package installs from the same folder, with no network access: `setup_policyengine(wheel_dir = "wheels")` runs pip with `--no-index --find-links` (it does not use the requirements file's hashes). Pass the Python the wheels were downloaded for as `python` if the machine has more than one.
+The R package 0.2.0 requests policyengine-taxsim 3.6.4 by default. `setup_policyengine(wheel_dir = "wheels")` installs offline with `--no-index --find-links`. It does not verify the requirements file’s hashes. If you have several Python installations, pass the matching interpreter as `python`.
 
 ## Updates and patching
 
 - The package never updates itself. Upgrades happen only when you run pip.
-- policyengine-taxsim and policyengine-us release frequently; policyengine-us released three versions on 2026-10-09 alone. For production work, pick versions, review them once, and keep the downloaded files; see [Versions and pinning](design.md#versions-and-pinning).
+- Both packages release frequently. Review and save the versions you use in production. See [Versions and pinning](design.md#versions-and-pinning).
 - To scan a snapshot for published vulnerabilities, run `pip-audit` against it (it queries the PyPI and OSV vulnerability databases):
 
   ```bash
   uvx pip-audit --disable-pip --require-hashes -r docs/dependencies/requirements-py3.11.txt
   ```
 
-  On 2026-10-09 this found no known vulnerabilities in the Python 3.11 to 3.14 snapshots. The Python 3.10 snapshot had one, in pytest 8.4.2 ([PYSEC-2026-1845](https://osv.dev/vulnerability/PYSEC-2026-1845), fixed in 9.0.3), a test tool that a run never imports.
+  The 2026-10-09 audit covered the October snapshots only. Run the command again for the current files.
 - Report security problems through [GitHub](https://github.com/PolicyEngine/policyengine-taxsim/issues) or to hello@policyengine.org.

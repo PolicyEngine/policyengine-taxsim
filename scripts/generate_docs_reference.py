@@ -71,7 +71,7 @@ SINGLE = {"year": PROBE_YEAR, "state": PROBE_STATE, "mstat": 1, "page": 40}
 
 # The Python versions the dependency snapshots cover, and the platform they
 # are resolved for (servers); other platforms are compared against it.
-SNAPSHOT_PYTHONS = ("3.10", "3.11", "3.12", "3.13", "3.14")
+SNAPSHOT_PYTHONS = ("3.11", "3.12", "3.13", "3.14")
 SNAPSHOT_PLATFORM = "x86_64-manylinux_2_28"
 OTHER_PLATFORMS = {
     "Windows (x86-64)": "x86_64-pc-windows-msvc",
