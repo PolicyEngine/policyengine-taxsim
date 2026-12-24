@@ -8,7 +8,7 @@ import tempfile
 from pathlib import Path
 from typing import Dict, Any
 from tqdm import tqdm
-from .base_runner import BaseTaxRunner
+from .base_runner import BaseTaxRunner, DEFAULT_CHUNK_SIZE
 
 # Import core functions needed for microsimulation
 from policyengine_taxsim.core.utils import (
@@ -1364,7 +1364,7 @@ class PolicyEngineRunner(BaseTaxRunner):
 
         return df
 
-    CHUNK_SIZE = 10_000
+    CHUNK_SIZE = DEFAULT_CHUNK_SIZE
 
     def _run_chunk(self, chunk_df: pd.DataFrame) -> pd.DataFrame:
         """
@@ -2312,7 +2312,8 @@ class PolicyEngineRunner(BaseTaxRunner):
                                             ) or "was not found" in str(e):
                                                 if self.logs:
                                                     print(
-                                                        f"Variable {resolved} not implemented, setting to 0"
+                                                        f"Variable {resolved} not implemented, setting to 0",
+                                                        file=sys.stderr,
                                                     )
                                             else:
                                                 raise
@@ -2336,7 +2337,8 @@ class PolicyEngineRunner(BaseTaxRunner):
                                         ) or "was not found" in str(e):
                                             if self.logs:
                                                 print(
-                                                    f"Variable {resolved} not implemented, setting to 0"
+                                                    f"Variable {resolved} not implemented, setting to 0",
+                                                    file=sys.stderr,
                                                 )
                                         else:
                                             raise
@@ -2361,7 +2363,8 @@ class PolicyEngineRunner(BaseTaxRunner):
                     if "does not exist" in err_msg or "was not found" in err_msg:
                         if self.logs:
                             print(
-                                f"Variable {pe_var} not available for {taxsim_var}, setting to 0"
+                                f"Variable {pe_var} not available for {taxsim_var}, setting to 0",
+                                file=sys.stderr,
                             )
                         columns[taxsim_var] = np.zeros(n)
                     else:
@@ -2426,7 +2429,10 @@ class PolicyEngineRunner(BaseTaxRunner):
                             columns[mtr_var] = mtr_results[mtr_var]
                 except Exception as e:
                     if self.logs:
-                        print(f"Warning: marginal rate computation failed: {e}")
+                        print(
+                            f"Warning: marginal rate computation failed: {e}",
+                            file=sys.stderr,
+                        )
                     for mtr_var in mtr_vars:
                         if mtr_var in vars_to_compute:
                             columns[mtr_var] = np.zeros(n)

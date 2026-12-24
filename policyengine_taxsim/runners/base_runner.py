@@ -12,6 +12,10 @@ except ImportError:
     from policyengine_taxsim.core.io import write_output
     from policyengine_taxsim.core.utils import NO_STATE, resolve_statefip
 
+# Default PolicyEngineRunner.CHUNK_SIZE. It is defined here because `--help`
+# shows it, and importing policyengine_runner would import policyengine-us.
+DEFAULT_CHUNK_SIZE = 10_000
+
 
 class BaseTaxRunner(ABC):
     """Abstract base class for tax calculation runners
