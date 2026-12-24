@@ -1,3 +1,14 @@
+## [3.8.0] - 2026-12-24
+
+### Added
+
+- Add an input guide (every input column, how blanks and unexpected values are treated, and a worked custom-dataset example in Python, Stata and R), a design document, and security and deployment notes under `docs/`. Their reference tables are generated from the code, and new tests fail when they drift, when a run tries to open a network connection, or when the worked example stops running.
+
+### Fixed
+
+- The R package's documentation examples now use the SOI codes for the states they name (5 for California, 33 for New York); they showed 6 (Colorado) and 36 (Ohio).
+
+
 ## [3.7.1] - 2026-12-24
 
 ### Fixed
