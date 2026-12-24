@@ -1,3 +1,10 @@
+## [3.7.1] - 2026-12-24
+
+### Fixed
+
+- Accept the alimony entry that policyengine-us 2.258.0 renamed in the Alabama and Mississippi income lists, in the test that checks them.
+
+
 ## [3.7.0] - 2026-12-24
 
 ### Added
