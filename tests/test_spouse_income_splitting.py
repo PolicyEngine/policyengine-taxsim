@@ -334,14 +334,23 @@ def test_gssi_reaches_the_reported_retirement_input():
     record = _base_mfj_record(page=65, sage=65, gssi=40000)
 
     dataset = TaxsimMicrosimDataset(pd.DataFrame([record]))
-    dataset.generate()
-    stored_inputs = dataset.load_dataset()
-    dataset.cleanup()
+    try:
+        dataset.generate()
+        stored_inputs = dataset.load_dataset()
+        calculated_retirement = (
+            Microsimulation(dataset=dataset)
+            .calculate("social_security_retirement", 2024)
+            .values
+        )
+    finally:
+        dataset.cleanup()
     assert stored_inputs.get("social_security_retirement", {}) == {}
     np.testing.assert_allclose(
         stored_inputs["social_security_retirement_reported"]["2024"],
         [20000.0, 20000.0],
     )
+    # PolicyEngine US calculates the benefit from the reported input.
+    np.testing.assert_allclose(calculated_retirement, [20000.0, 20000.0])
 
     situation = generate_household(dict(record))
     for person in situation["people"].values():
