@@ -404,8 +404,7 @@ assert taxsim["taxsimid"].is_unique, "taxsimid must identify each record"
 taxsim.to_csv("taxsim_input.csv", index=False)
 results = StitchedRunner(taxsim).run()
 
-# 6. Merge back on taxsimid. Amounts are computed in 32-bit floating point,
-#    so round them to cents. Leave taxsimid alone: it is an identifier.
+# 6. Merge back on taxsimid and round amounts to cents. Keep the ID unchanged.
 amounts = ["fiitax", "siitax", "fica", "v10"]
 taxes = results[["taxsimid", *amounts]].copy()
 taxes[amounts] = taxes[amounts].astype(float).round(2)
@@ -582,7 +581,7 @@ print(merged[c("hh_id", "tax_year", "fiitax", "siitax", "fica", "v10")])
 
 ### Result
 
-All three scripts print the same taxes. This run used policyengine-taxsim 3.1.1 with policyengine-us 2.38.0 on Python 3.11; other versions can give different amounts.
+The Python example gave these results with policyengine-taxsim 3.6.4 and policyengine-us 2.247.2 on Python 3.11. Other versions can give different amounts.
 
 | hh_id | tax_year | fiitax | siitax | fica | v10 |
 |---|---|---|---|---|---|

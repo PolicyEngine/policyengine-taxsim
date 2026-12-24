@@ -66,8 +66,7 @@ assert taxsim["taxsimid"].is_unique, "taxsimid must identify each record"
 taxsim.to_csv("taxsim_input.csv", index=False)
 results = StitchedRunner(taxsim).run()
 
-# 6. Merge back on taxsimid. Amounts are computed in 32-bit floating point,
-#    so round them to cents. Leave taxsimid alone: it is an identifier.
+# 6. Merge back on taxsimid and round amounts to cents. Keep the ID unchanged.
 amounts = ["fiitax", "siitax", "fica", "v10"]
 taxes = results[["taxsimid", *amounts]].copy()
 taxes[amounts] = taxes[amounts].astype(float).round(2)
