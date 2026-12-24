@@ -351,7 +351,10 @@ def test_gssi_reaches_the_reported_retirement_input():
         for person in situation["people"].values()
     ] == [20000.0, 20000.0]
 
-    [test_case] = PETestsYAMLGenerator().generate_yaml(household_data=situation)
+    [test_case] = PETestsYAMLGenerator().generate_yaml(
+        household_data=situation,
+        pe_outputs=[{"variable": "income_tax", "value": 0}],
+    )
     for person in test_case["input"]["people"].values():
         assert "social_security_retirement" not in person
     assert [
