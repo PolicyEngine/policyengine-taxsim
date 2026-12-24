@@ -1,3 +1,10 @@
+## [3.8.2] - 2026-12-24
+
+### Changed
+
+- Give TAXSIM's `gssi` to PolicyEngine US as the reported input `social_security_retirement_reported`, from which PolicyEngine US calculates `social_security_retirement`, in the batch runner, the single-household situation, the YAML test cases, the dashboard and the input guide. Results do not change.
+
+
 ## [3.8.1] - 2026-12-24
 
 ### Fixed
