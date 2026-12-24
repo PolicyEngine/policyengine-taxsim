@@ -72,10 +72,23 @@ class StitchedRunner(BaseTaxRunner):
 
             return TaxsimRunner(df)
 
+    def _pe_mask(self) -> pd.Series:
+        return self.input_df["year"].astype(int) >= self.pe_min_year
+
+    def engine_counts(self) -> dict:
+        """Number of result rows each engine computed in the last ``run()``.
+        They sum to the rows it returned: one per input record, except that
+        TAXSIM returns a row per state for a record whose state is -1."""
+        by_policyengine = self._pe_mask().to_numpy()[self.result_source_positions]
+        policyengine = int(by_policyengine.sum())
+        return {
+            "policyengine": policyengine,
+            "taxsim": len(by_policyengine) - policyengine,
+        }
+
     def run(self, show_progress: bool = True, on_progress=None) -> pd.DataFrame:
         self.result_source_positions = np.empty(0, dtype=np.intp)
-        years = self.input_df["year"].astype(int)
-        pe_mask = years >= self.pe_min_year
+        pe_mask = self._pe_mask()
         taxsim_mask = ~pe_mask
 
         # Warn if PE-only kwargs are set but some rows go to TAXSIM

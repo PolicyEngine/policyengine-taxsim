@@ -130,6 +130,41 @@ test_that("a folder of wheels is checked before anything is installed", {
 })
 
 
+# check_policyengine_setup() with reticulate faked ------------------------------
+
+# Python loads StitchedRunner on first use, so an install where it can't load
+# still imports. `runners` is what importing policyengine_taxsim.runners gives.
+local_installed_runners <- function(runners, env = parent.frame()) {
+  local_mocked_bindings(
+    virtualenv_list = function() "policyengine-taxsim",
+    use_virtualenv = function(...) NULL,
+    import = function(module, ...) {
+      if (module == "policyengine_taxsim.runners") runners else list()
+    },
+    .package = "reticulate",
+    .env = env
+  )
+}
+
+test_that("an install whose StitchedRunner can't load is not set up", {
+  runners <- new.env()
+  makeActiveBinding(
+    "StitchedRunner", function() stop("cannot load StitchedRunner"), runners
+  )
+  local_installed_runners(runners)
+  expect_message(ready <- check_policyengine_setup(), "cannot load StitchedRunner")
+  expect_false(ready)
+})
+
+test_that("an install with or without a StitchedRunner is set up", {
+  local_installed_runners(list(StitchedRunner = "runner"))
+  expect_true(check_policyengine_setup(quiet = TRUE))
+  # Too old to have one: .make_runner() says to update it.
+  local_installed_runners(list(PolicyEngineRunner = "runner"))
+  expect_true(check_policyengine_setup(quiet = TRUE))
+})
+
+
 # setup_policyengine() with pip and reticulate recorded -----------------------
 
 pip_sources <- c("PIP_CONFIG_FILE", "PIP_FIND_LINKS", "PIP_INDEX_URL",
