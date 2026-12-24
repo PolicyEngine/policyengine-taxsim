@@ -51,8 +51,8 @@ DEFAULT_DEST = ROOT / "resources" / "taxsimtest"
 
 
 def _load_binaries_module():
-    # Load by path: importing the policyengine_taxsim package imports
-    # policyengine-us, which this script does not need.
+    # Load by path: importing the policyengine_taxsim package imports pandas
+    # and click, which this script does not need.
     path = ROOT / "policyengine_taxsim" / "core" / "taxsim_binaries.py"
     spec = importlib.util.spec_from_file_location("_taxsim_binaries", path)
     module = importlib.util.module_from_spec(spec)
