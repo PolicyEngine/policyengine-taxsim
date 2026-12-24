@@ -1,3 +1,18 @@
+## [3.7.0] - 2026-12-24
+
+### Added
+
+- `policyengine-taxsim --version` prints the policyengine-taxsim, policyengine-us and policyengine-core versions and the bundled TAXSIM binary's build. `--provenance PATH` (on the stdin command and the `policyengine`, `taxsim` and `compare` subcommands) writes those versions, the TAXSIM binary's SHA-256, the run's options, SHA-256 hashes of its input and output, and every installed package version to a JSON file, leaving the TAXSIM-format output unchanged.
+
+### Changed
+
+- `policyengine-taxsim --help`, `--version` and each subcommand's `--help` no longer import policyengine-us, so they return in about a second or less instead of tens of seconds. Importing `policyengine_taxsim` no longer imports policyengine-us either: `export_household`, `runners.PolicyEngineRunner` and `runners.StitchedRunner` load it on first use. Until something loads it, library code doesn't get policyengine-us's process-wide filter that ignores every warning, so `TaxsimRunner` used on its own, for example, now shows its warning about output rows without a numeric taxsimid. Command runs are unchanged, except that Ctrl-C while policyengine-us is still loading now prints "Aborted!" and exits 1, as it already did later in a run.
+
+### Fixed
+
+- With `--logs`, PolicyEngine's warnings about an output variable it doesn't have or marginal rates it can't compute now go to stderr, so a stdin run writes only the TAXSIM-format output to stdout.
+
+
 ## [3.6.4] - 2026-12-23
 
 ### Fixed
