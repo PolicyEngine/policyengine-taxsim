@@ -18,6 +18,8 @@ class ComparisonStatistics:
         """Generate summary statistics dictionary"""
         return {
             "total_records": self.results.total_records,
+            "taxsim_only": len(self.results.taxsim_only_ids),
+            "policyengine_only": len(self.results.policyengine_only_ids),
             "federal_tax": {
                 "matches": self.results.federal_match_count,
                 "mismatches": len(self.results.federal_mismatches),
@@ -32,6 +34,14 @@ class ComparisonStatistics:
             },
         }
 
+    @staticmethod
+    def _not_compared_line(stats: Dict[str, Any]) -> str:
+        """Households that only one model returned, left out of the match rates"""
+        return (
+            f"Not Compared: {stats['taxsim_only']:,} only in TAXSIM, "
+            f"{stats['policyengine_only']:,} only in PolicyEngine"
+        )
+
     def detailed_report(self) -> str:
         """Generate detailed text report"""
         stats = self.summary()
@@ -41,6 +51,7 @@ class ComparisonStatistics:
         report.append("TAXSIM vs PolicyEngine Comparison Results")
         report.append("=" * 60)
         report.append(f"Total Records Processed: {stats['total_records']:,}")
+        report.append(self._not_compared_line(stats))
         report.append("")
 
         # Federal tax results
@@ -95,7 +106,11 @@ class ComparisonStatistics:
         return "\n".join(report)
 
     def state_breakdown(self) -> Dict[str, Dict[str, int]]:
-        """Breakdown of households and mismatches by state"""
+        """Breakdown of compared households and mismatches by state
+
+        Counts only the households that both models returned, so the states add
+        up to the results' total_records.
+        """
         breakdown = {}
 
         if self.input_data is None:
@@ -103,7 +118,6 @@ class ComparisonStatistics:
 
         if "state" in self.input_data.columns:
             states = self.input_data["state"].map(validate_state_number)
-            state_counts = states.value_counts()
             config = getattr(self.results, "config", None)
             id_col = getattr(config, "id_col", "taxsimid")
             input_states = {}
@@ -112,19 +126,32 @@ class ComparisonStatistics:
                 unique = ~ids.duplicated(keep=False)
                 input_states = dict(zip(ids[unique], states[unique], strict=True))
 
-            def mismatch_counts(mismatches):
-                # Use the same state as the household count when an ID identifies it.
+            def count_states(households):
+                # Households and mismatches use the input state when an ID
+                # identifies it, and otherwise the state in the results.
                 return Counter(
-                    input_states[m.taxsimid]
-                    if m.taxsimid in input_states
-                    else validate_state_number(m.state)
-                    for m in mismatches
+                    input_states[household_id]
+                    if household_id in input_states
+                    else validate_state_number(state)
+                    for household_id, state in households
                 )
 
+            def mismatch_counts(mismatches):
+                return count_states((m.taxsimid, m.state) for m in mismatches)
+
+            compared = getattr(self.results, "taxsim_results", None)
+            if compared is None:
+                # Results built without their rows: count every input row.
+                state_counts = Counter(states)
+            else:
+                compared_states = compared.get("state", [None] * len(compared))
+                state_counts = count_states(
+                    zip(compared[id_col], compared_states, strict=True)
+                )
             federal_counts = mismatch_counts(self.results.federal_mismatches)
             state_tax_counts = mismatch_counts(self.results.state_mismatches)
 
-            for state, total_households in state_counts.items():
+            for state, total_households in state_counts.most_common():
                 federal_mismatches = federal_counts[state]
                 state_mismatches = state_tax_counts[state]
                 breakdown[get_state_label(state)] = {
@@ -155,6 +182,7 @@ class ComparisonStatistics:
         stats = self.summary()
         print(f"\nComparison Results (TAXSIM vs PolicyEngine):")
         print(f"Total Records: {stats['total_records']:,}")
+        print(self._not_compared_line(stats))
         print(
             f"Federal Tax Matches: {stats['federal_tax']['matches']:,} ({stats['federal_tax']['match_percentage']:.2f}%)"
         )

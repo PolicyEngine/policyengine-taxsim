@@ -95,16 +95,26 @@ class TaxComparator:
         pe_ids = set(self.policyengine_results[self.config.id_col])
 
         common_ids = taxsim_ids.intersection(pe_ids)
-        taxsim_only = taxsim_ids - pe_ids
-        pe_only = pe_ids - taxsim_ids
+        # Keep the IDs that only one model returned, in sorted order, to report
+        # next to the match rates.
+        self.taxsim_only_ids = [
+            i
+            for i in dict.fromkeys(self.taxsim_results[self.config.id_col])
+            if i not in pe_ids
+        ]
+        self.policyengine_only_ids = [
+            i
+            for i in dict.fromkeys(self.policyengine_results[self.config.id_col])
+            if i not in taxsim_ids
+        ]
 
-        if taxsim_only:
+        if self.taxsim_only_ids:
             print(
-                f"Warning: {len(taxsim_only)} {self.config.id_col}s only in TAXSIM results"
+                f"Warning: {len(self.taxsim_only_ids)} {self.config.id_col}s only in TAXSIM results"
             )
-        if pe_only:
+        if self.policyengine_only_ids:
             print(
-                f"Warning: {len(pe_only)} {self.config.id_col}s only in PolicyEngine results"
+                f"Warning: {len(self.policyengine_only_ids)} {self.config.id_col}s only in PolicyEngine results"
             )
 
         # Filter both datasets to only include common IDs
@@ -188,12 +198,13 @@ class TaxComparator:
                     eff_tol = np.maximum(tolerance, scaled_tolerance)
 
             # Leave non-finite and sub-cent pairs to the ordinary comparison.
+            # Two missing values are not a match: neither model gave a tax.
             matches = np.isclose(
                 np.where(cent_pairs, cent_differences, taxsim_values),
                 np.where(cent_pairs, 0.0, pe_values),
                 atol=eff_tol,
                 rtol=0.0,
-                equal_nan=True,
+                equal_nan=False,
             )
 
             if max_agi is not None:
@@ -293,6 +304,8 @@ class TaxComparator:
             config=self.config,
             taxsim_results=self.taxsim_results,
             policyengine_results=self.policyengine_results,
+            taxsim_only_ids=self.taxsim_only_ids,
+            policyengine_only_ids=self.policyengine_only_ids,
         )
 
 
@@ -309,7 +322,10 @@ class ComparisonResults:
         config: ComparisonConfig,
         taxsim_results: pd.DataFrame = None,
         policyengine_results: pd.DataFrame = None,
+        taxsim_only_ids: Optional[List] = None,
+        policyengine_only_ids: Optional[List] = None,
     ):
+        # Households that both models returned; the match rates' denominator.
         self.total_records = total_records
         self.federal_matches = federal_matches
         self.federal_mismatches = federal_mismatches
@@ -318,6 +334,9 @@ class ComparisonResults:
         self.config = config
         self.taxsim_results = taxsim_results
         self.policyengine_results = policyengine_results
+        # Households that only one model returned; not in total_records.
+        self.taxsim_only_ids = taxsim_only_ids or []
+        self.policyengine_only_ids = policyengine_only_ids or []
 
     @property
     def federal_match_count(self) -> int:
