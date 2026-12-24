@@ -1,5 +1,10 @@
+import codecs
+import hashlib
 import logging
 import numbers
+import os
+import sys
+import tempfile
 
 import click
 import pandas as pd
@@ -9,12 +14,17 @@ from io import StringIO
 # Suppress benign Hugging Face Hub warnings (e.g., "unauthenticated requests"
 # rate-limit notices) — downloads still succeed under the anonymous limit,
 # and the message confuses TAXSIM users who don't have an HF account.
+# huggingface_hub sets its logger's level once, when its logging module is
+# first imported; policyengine-us imports it later, so import it here first.
+try:
+    import huggingface_hub.utils.logging  # noqa: F401
+except ImportError:  # not installed, so nothing to quiet
+    pass
 logging.getLogger("huggingface_hub").setLevel(logging.ERROR)
 
 try:
-    from .runners.policyengine_runner import PolicyEngineRunner
+    from .runners.base_runner import DEFAULT_CHUNK_SIZE
     from .runners.taxsim_runner import TaxsimRunner
-    from .runners.stitched_runner import StitchedRunner
     from .comparison.comparator import TaxComparator, ComparisonConfig
     from .comparison.statistics import ComparisonStatistics
     from .core.yaml_generator import generate_pe_tests_yaml
@@ -22,10 +32,11 @@ try:
     from .core.utils import get_calculation_state_code, convert_taxsim32_dependents
     from .core.io import read_input, write_output
     from .core.scorp import validate_scorp_treatment
+    from .core import provenance as prov
+    from .core.lazy import lazy_attributes
 except ImportError:
-    from policyengine_taxsim.runners.policyengine_runner import PolicyEngineRunner
+    from policyengine_taxsim.runners.base_runner import DEFAULT_CHUNK_SIZE
     from policyengine_taxsim.runners.taxsim_runner import TaxsimRunner
-    from policyengine_taxsim.runners.stitched_runner import StitchedRunner
     from policyengine_taxsim.comparison.comparator import (
         TaxComparator,
         ComparisonConfig,
@@ -39,6 +50,42 @@ except ImportError:
     )
     from policyengine_taxsim.core.io import read_input, write_output
     from policyengine_taxsim.core.scorp import validate_scorp_treatment
+    from policyengine_taxsim.core import provenance as prov
+    from policyengine_taxsim.core.lazy import lazy_attributes
+
+
+# PolicyEngineRunner and StitchedRunner import policyengine-us, which takes
+# tens of seconds, so this module loads them on first access or in
+# _import_runners. --help and --version don't load them, and neither does a
+# command that finds an error before it reads its input.
+# A test that fakes a runner patches it on this module, as
+# policyengine_taxsim.cli.StitchedRunner; the first access keeps whatever the
+# defining module holds at that moment.
+_RUNNERS = {
+    "PolicyEngineRunner": "policyengine_taxsim.runners.policyengine_runner",
+    "StitchedRunner": "policyengine_taxsim.runners.stitched_runner",
+}
+__getattr__, __dir__ = lazy_attributes(globals(), _RUNNERS)
+
+
+def _import_runners():
+    """Bind the runners as globals of this module, which the commands read
+    by bare name. Each command calls this right before it reads its input, so
+    only the checks it makes before that point run without the runners.
+    compare checks --provenance against its results file later: that file is
+    named after the tax year, which can come from the input.
+
+    taxsim and sample-data call this too, though they don't use the runners:
+    importing policyengine-us also changes process-wide state, such as
+    installing a filter that ignores every warning
+    (policyengine_us/model_api.py), and command runs keep that state. A
+    runner already bound, such as a test's fake, is kept."""
+    global PolicyEngineRunner, StitchedRunner
+    namespace = globals()
+    if "PolicyEngineRunner" not in namespace:
+        PolicyEngineRunner = __getattr__("PolicyEngineRunner")
+    if "StitchedRunner" not in namespace:
+        StitchedRunner = __getattr__("StitchedRunner")
 
 
 def _scorp_option(fn):
@@ -60,7 +107,7 @@ def _chunk_size_option(fn):
         default=None,
         help=(
             "Records per PolicyEngine simulation (default "
-            f"{PolicyEngineRunner.CHUNK_SIZE:,}). Smaller chunks typically "
+            f"{DEFAULT_CHUNK_SIZE:,}). Smaller chunks typically "
             "use less memory and more CPU time per record."
         ),
     )(fn)
@@ -101,6 +148,194 @@ def _resolve_chunk_size(value):
     if value is None and ctx.parent:
         return ctx.parent.params.get("chunk_size")
     return value
+
+
+def _print_versions(ctx, param, value):
+    if not value or ctx.resilient_parsing:
+        return
+    click.echo(prov.format_version_report(prov.collect_versions()))
+    ctx.exit()
+
+
+def _check_provenance_path(ctx, param, value):
+    # Fail before a long run, not after it, when the sidecar can't be written.
+    if value is None or ctx.resilient_parsing:  # not set, or shell completion
+        return value
+    if not value.strip():
+        raise click.BadParameter("give a file path for the provenance JSON")
+    try:
+        directory = Path(value).resolve().parent
+    except (OSError, RuntimeError) as e:  # e.g. a symlink loop
+        raise click.BadParameter(f"cannot resolve {value}: {e}")
+    _refuse_replacing_non_record(value)
+    try:
+        directory.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryFile(dir=directory):
+            pass
+    except OSError as e:
+        raise click.BadParameter(f"cannot write to {directory}: {e.strerror or e}")
+    return value
+
+
+def _provenance_option(fn):
+    return click.option(
+        "--provenance",
+        type=click.Path(dir_okay=False, writable=True),
+        default=None,
+        callback=_check_provenance_path,
+        help=(
+            "Also write a JSON file recording the policyengine-taxsim, "
+            "policyengine-us and policyengine-core versions, the TAXSIM "
+            "binary build, the options and SHA-256 hashes of the input and "
+            "output. The TAXSIM output itself is unchanged."
+        ),
+    )(fn)
+
+
+def _resolve_provenance(value):
+    ctx = click.get_current_context()
+    return value or (ctx.parent.params.get("provenance") if ctx.parent else None)
+
+
+def _same_file(a, b):
+    """Whether two paths name one file, through symlinks, hard links or a
+    case-insensitive filesystem when both exist."""
+    try:
+        if os.path.exists(a) and os.path.exists(b):
+            return os.path.samefile(a, b)
+    except OSError:
+        pass
+    return os.path.normcase(os.path.realpath(a)) == os.path.normcase(
+        os.path.realpath(b)
+    )
+
+
+def _stream_is_file(stream, path):
+    """Whether a standard stream reads from or writes to ``path``."""
+    try:
+        return os.path.samestat(os.fstat(stream.fileno()), os.stat(path))
+    except (AttributeError, OSError, ValueError):  # no file behind it
+        return False
+
+
+def _refuse_replacing_non_record(provenance):
+    """The sidecar may replace only an earlier provenance record. Anything
+    else at that path (data, an executable, a file a redirect is filling,
+    a device) is the run's or the user's, and is never overwritten."""
+    if os.path.lexists(provenance) and not prov.is_provenance_record(provenance):
+        raise click.BadParameter(
+            f"{provenance} exists and is not a provenance record; "
+            "choose another path or remove it",
+            param_hint="'--provenance'",
+        )
+
+
+def _refuse_data_file_as_sidecar(provenance, *paths):
+    """The sidecar must never replace the run's input or output."""
+    for path in paths:
+        if path is not None and _same_file(provenance, path):
+            raise click.BadParameter(
+                f"is the run's input or output file ({path})",
+                param_hint="'--provenance'",
+            )
+
+
+def _refuse_unhashable_output(output, param_hint="'--output'"):
+    """The record holds the hash of the output file, read back once the run
+    has written it. A pipe or device can't be read back, so refuse one before
+    the run. macOS opens /dev/fd paths (and /dev/stdout, a link to one) with
+    the descriptor's own access, write-only for a redirect, so refuse those
+    even when a regular file is behind them."""
+    if os.path.exists(output) and (
+        not os.path.isfile(output) or os.path.realpath(output).startswith("/dev/fd/")
+    ):
+        raise click.BadParameter(
+            f"{output} is not a regular file, so --provenance can't read it "
+            "back to hash it; write to a file, or leave out --provenance",
+            param_hint=param_hint,
+        )
+
+
+def _record_provenance(
+    path, input_info, output_info, engines, taxsim_path=None, data_files=()
+):
+    """Write the provenance sidecar for the current command's run, unless
+    ``path`` turns out to be one of ``data_files``, the files the run wrote
+    or read (e.g. a case-only alias of an output that did not exist before
+    the run, or a --logs YAML file)."""
+    _refuse_data_file_as_sidecar(path, *data_files)
+    _refuse_replacing_non_record(path)
+    ctx = click.get_current_context()
+    options = {k: v for k, v in ctx.params.items() if k != "provenance"}
+    # Record the values the run used: a subcommand takes these from the main
+    # command when they are given before it.
+    for name, resolve in {
+        "assume_w2_wages": _resolve_assume_w2_wages,
+        "chunk_size": _resolve_chunk_size,
+        "scorp_treatment": _resolve_scorp_treatment,
+    }.items():
+        if name in options:
+            options[name] = resolve(options[name])
+    record = prov.build_provenance(
+        ctx.command_path, options, input_info, output_info, engines, taxsim_path
+    )
+    prov.write_provenance(path, record)
+    click.echo(f"Provenance saved to {path}", err=True)
+
+
+def _file_info(path, sha256, records):
+    return {"path": str(Path(path).absolute()), "sha256": sha256, "records": records}
+
+
+def _read_input_file(path, provenance):
+    """Read the input file, and describe it for the record if there is one.
+    With --provenance the file is read once, and those bytes are both hashed
+    and parsed: a pipe can't be read twice, and a file can change."""
+    if not provenance:
+        return read_input(path), None
+    data = Path(path).read_bytes()
+    df = read_input(path, data)
+    return df, _file_info(path, prov.sha256_bytes(data), len(df))
+
+
+def _read_stdin():
+    """Return stdin as text, plus the raw bytes the provenance hash covers."""
+    stream = getattr(sys.stdin, "buffer", None)
+    if stream is None:
+        text = sys.stdin.read()
+        return text, text.encode("utf-8")
+    raw = stream.read()
+    text = raw.decode(sys.stdin.encoding or "utf-8", sys.stdin.errors or "strict")
+    return text, raw
+
+
+class _HashingStdout:
+    """Stand-in for sys.stdout that passes every write through and hashes
+    the bytes the real stream writes for it: Python's text stdout turns "\n"
+    into the platform line separator and encodes with its own encoding."""
+
+    def __init__(self, stream):
+        self.stream = stream
+        self._digest = hashlib.sha256()
+        # Incremental, like the stream's own encoder: a BOM-writing encoding
+        # (utf-8-sig, utf-16) writes one BOM, not one per write.
+        self._encoder = codecs.getincrementalencoder(stream.encoding or "utf-8")(
+            stream.errors or "strict"
+        )
+
+    def write(self, text):
+        self._digest.update(self._encoder.encode(text.replace("\n", os.linesep)))
+        return self.stream.write(text)
+
+    def writelines(self, lines):
+        for line in lines:
+            self.write(line)
+
+    def hexdigest(self):
+        return self._digest.hexdigest()
+
+    def __getattr__(self, name):
+        return getattr(self.stream, name)
 
 
 def _frame_records(df: pd.DataFrame):
@@ -183,8 +418,9 @@ def _pair_input_and_result_rows(input_df: pd.DataFrame, results_df: pd.DataFrame
 
 def _generate_yaml_files(
     input_df: pd.DataFrame, results_df: pd.DataFrame, scorp_treatment=None
-) -> int:
-    """Generate YAML tests for matched input and result rows."""
+) -> set:
+    """Generate YAML tests for matched input and result rows. Returns the
+    names of the files written."""
     from policyengine_taxsim.core.scorp import classify_scorp
 
     filenames = set()
@@ -224,7 +460,7 @@ def _generate_yaml_files(
                 err=True,
             )
 
-    return len(filenames)
+    return filenames
 
 
 def _emit_results(input_df, results_df, out_stream):
@@ -253,6 +489,17 @@ def _emit_results(input_df, results_df, out_stream):
 
 
 @click.group(invoke_without_command=True)
+@click.option(
+    "--version",
+    is_flag=True,
+    expose_value=False,
+    is_eager=True,
+    callback=_print_versions,
+    help=(
+        "Show the policyengine-taxsim, policyengine-us and policyengine-core "
+        "versions and the bundled TAXSIM binary's build, then exit."
+    ),
+)
 @click.option("--logs", is_flag=True, help="Generate PE YAML Tests Logs")
 @click.option(
     "--disable-salt", is_flag=True, default=False, help="Set SALT Deduction to 0"
@@ -261,8 +508,18 @@ def _emit_results(input_df, results_df, out_stream):
 @click.option("--sample", type=int, help="Sample N records from input")
 @_scorp_option
 @_chunk_size_option
+@_provenance_option
 @click.pass_context
-def cli(ctx, logs, disable_salt, assume_w2_wages, sample, scorp_treatment, chunk_size):
+def cli(
+    ctx,
+    logs,
+    disable_salt,
+    assume_w2_wages,
+    sample,
+    scorp_treatment,
+    chunk_size,
+    provenance,
+):
     """PolicyEngine-TAXSIM: drop-in replacement for TAXSIM-35.
 
     Reads CSV from stdin and writes results to stdout, just like taxsim35:
@@ -272,6 +529,11 @@ def cli(ctx, logs, disable_salt, assume_w2_wages, sample, scorp_treatment, chunk
     Or use subcommands for additional features (compare, taxsim, sample-data).
     """
     if ctx.invoked_subcommand is not None:
+        subcommand = ctx.command.get_command(ctx, ctx.invoked_subcommand)
+        if provenance and "provenance" not in {p.name for p in subcommand.params}:
+            raise click.UsageError(
+                f"--provenance does not apply to {ctx.invoked_subcommand}"
+            )
         # Store options for potential use by subcommands
         ctx.ensure_object(dict)
         ctx.obj["logs"] = logs
@@ -281,15 +543,31 @@ def cli(ctx, logs, disable_salt, assume_w2_wages, sample, scorp_treatment, chunk
         return
 
     # Default behavior: read stdin, write stdout (like taxsim35)
-    import sys
-
     if sys.stdin.isatty():
         click.echo(ctx.get_help())
         return
 
+    if provenance and any(
+        _stream_is_file(stream, provenance)
+        for stream in (sys.stdin, sys.stdout, sys.stderr)
+    ):
+        raise click.BadParameter(
+            "is the file stdin, stdout or stderr is redirected to",
+            param_hint="'--provenance'",
+        )
+
+    _import_runners()
+    hashing_stdout = None
     try:
-        df = pd.read_csv(sys.stdin)
+        if provenance:
+            text, raw_input = _read_stdin()
+            df = pd.read_csv(StringIO(text))
+            # Hash every byte the run writes to stdout, whatever writes it.
+            hashing_stdout = sys.stdout = _HashingStdout(sys.stdout)
+        else:
+            df = pd.read_csv(sys.stdin)
         df.columns = [c.strip() for c in df.columns]
+        input_records = len(df)
 
         # Apply sampling if requested
         if sample and sample < len(df):
@@ -313,18 +591,40 @@ def cli(ctx, logs, disable_salt, assume_w2_wages, sample, scorp_treatment, chunk
 
         source_rows = _stitched_source_rows(runner, results_df)
         # Generate YAML files if requested
+        yaml_files = set()
         if logs:
             click.echo("Generating PolicyEngine YAML test files...", err=True)
-            generated = _generate_yaml_files(
+            yaml_files = _generate_yaml_files(
                 source_rows, results_df, _resolve_scorp_treatment(scorp_treatment)
             )
-            click.echo(f"Generated {generated} YAML test files", err=True)
+            click.echo(f"Generated {len(yaml_files)} YAML test files", err=True)
 
         _emit_results(source_rows, results_df, sys.stdout)
+
+        if provenance:
+            sys.stdout.flush()
+            _record_provenance(
+                provenance,
+                {
+                    "path": "<stdin>",
+                    "sha256": prov.sha256_bytes(raw_input),
+                    "records": input_records,
+                },
+                {
+                    "path": "<stdout>",
+                    "sha256": hashing_stdout.hexdigest(),
+                    "records": len(results_df),
+                },
+                runner.engine_counts(),
+                data_files=yaml_files,
+            )
 
     except Exception as e:
         click.echo(f"Error processing input: {str(e)}", err=True)
         raise
+    finally:
+        if hashing_stdout is not None:
+            sys.stdout = hashing_stdout.stream
 
 
 @cli.command()
@@ -344,6 +644,7 @@ def cli(ctx, logs, disable_salt, assume_w2_wages, sample, scorp_treatment, chunk
 @click.option("--sample", type=int, help="Sample N records from input")
 @_scorp_option
 @_chunk_size_option
+@_provenance_option
 def policyengine(
     input_file,
     output,
@@ -353,6 +654,7 @@ def policyengine(
     sample,
     scorp_treatment,
     chunk_size,
+    provenance,
 ):
     """
     Process TAXSIM input file and generate PolicyEngine-compatible output.
@@ -360,9 +662,14 @@ def policyengine(
     This is the file-based interface. For stdin/stdout like taxsim35, omit the
     subcommand: policyengine-taxsim < input.csv > output.csv
     """
+    provenance = _resolve_provenance(provenance)
+    if provenance:
+        _refuse_data_file_as_sidecar(provenance, input_file, output)
+        _refuse_unhashable_output(output)
+    _import_runners()
     try:
         # Read input file
-        df = read_input(input_file)
+        df, input_info = _read_input_file(input_file, provenance)
 
         # Apply sampling if requested
         if sample and sample < len(df):
@@ -380,17 +687,27 @@ def policyengine(
         )
         results_df = runner.run(show_progress=True)
 
+        yaml_files = set()
         if logs:
             click.echo("Generating PolicyEngine YAML test files...", err=True)
             source_rows = _stitched_source_rows(runner, results_df)
-            generated = _generate_yaml_files(
+            yaml_files = _generate_yaml_files(
                 source_rows, results_df, _resolve_scorp_treatment(scorp_treatment)
             )
-            click.echo(f"Generated {generated} YAML test files", err=True)
+            click.echo(f"Generated {len(yaml_files)} YAML test files", err=True)
 
         # Save results to output file
         write_output(results_df, output)
         click.echo(f"Results saved to {output}", err=True)
+
+        if provenance:
+            _record_provenance(
+                provenance,
+                input_info,
+                _file_info(output, prov.sha256_file(output), len(results_df)),
+                runner.engine_counts(),
+                data_files=(input_file, output, *yaml_files),
+            )
 
     except Exception as e:
         click.echo(f"Error processing input: {str(e)}", err=True)
@@ -406,11 +723,17 @@ def policyengine(
     type=click.Path(exists=True, readable=False),
     help="Custom path to TAXSIM executable",
 )
-def taxsim(input_file, output, sample, taxsim_path):
+@_provenance_option
+def taxsim(input_file, output, sample, taxsim_path, provenance):
     """The standalone taxsim command writes parsed binary results without stitched normalization."""
+    provenance = _resolve_provenance(provenance)
+    if provenance:
+        _refuse_data_file_as_sidecar(provenance, input_file, output)
+        _refuse_unhashable_output(output)
+    _import_runners()
     try:
         # Load and optionally sample data
-        df = read_input(input_file)
+        df, input_info = _read_input_file(input_file, provenance)
 
         if sample and sample < len(df):
             click.echo(f"Sampling {sample} records from {len(df)} total records")
@@ -424,6 +747,18 @@ def taxsim(input_file, output, sample, taxsim_path):
         write_output(results, output)
         click.echo(f"TAXSIM results saved to: {output}")
 
+        if provenance:
+            _record_provenance(
+                provenance,
+                input_info,
+                _file_info(output, prov.sha256_file(output), len(results)),
+                {"policyengine": 0, "taxsim": len(results)},
+                taxsim_path=runner.taxsim_path,
+                data_files=(input_file, output, runner.taxsim_path),
+            )
+
+    except click.ClickException:
+        raise
     except Exception as e:
         click.echo(f"Error: {str(e)}", err=True)
         raise click.Abort()
@@ -486,6 +821,7 @@ def taxsim(input_file, output, sample, taxsim_path):
 )
 @_scorp_option
 @_chunk_size_option
+@_provenance_option
 def compare(
     input_file,
     sample,
@@ -499,11 +835,16 @@ def compare(
     taxsim_opt30,
     scorp_treatment,
     chunk_size,
+    provenance,
 ):
     """Compare PolicyEngine and TAXSIM results"""
+    provenance = _resolve_provenance(provenance)
+    if provenance:
+        _refuse_data_file_as_sidecar(provenance, input_file)
+    _import_runners()
     try:
         # Load and optionally sample data
-        df = read_input(input_file)
+        df, input_info = _read_input_file(input_file, provenance)
 
         # Override year column if specified
         if year is not None and "year" in df.columns:
@@ -521,6 +862,12 @@ def compare(
             year = 2021
             df["year"] = year
             click.echo(f"No year specified or found in data, defaulting to {year}")
+
+        # The consolidated results file is named after the year.
+        consolidated = Path(output_dir) / f"comparison_results_{year}.csv"
+        if provenance:
+            _refuse_data_file_as_sidecar(provenance, consolidated)
+            _refuse_unhashable_output(consolidated, param_hint="'--output-dir'")
 
         if sample and sample < len(df):
             click.echo(f"Sampling {sample} records from {len(df)} total records")
@@ -544,12 +891,13 @@ def compare(
         df_with_ids = pe_runner.input_df
 
         # Generate YAML files if requested
+        yaml_files = set()
         if logs:
             click.echo("Generating PolicyEngine YAML test files...")
-            generated = _generate_yaml_files(
+            yaml_files = _generate_yaml_files(
                 df_with_ids, pe_results, _resolve_scorp_treatment(scorp_treatment)
             )
-            click.echo(f"Generated {generated} YAML test files")
+            click.echo(f"Generated {len(yaml_files)} YAML test files")
 
         # Run TAXSIM with original input (not PE-modified df which adds
         # defaults like sage=40 for single filers that TAXSIM rejects).
@@ -602,6 +950,29 @@ def compare(
 
         click.echo(f"\nComparison results saved to: {output_path}")
 
+        if provenance:
+            # The file has two rows (TAXSIM and PolicyEngine) for each record
+            # both engines computed. TAXSIM skips records after 2025.
+            _record_provenance(
+                provenance,
+                input_info,
+                _file_info(
+                    consolidated,
+                    prov.sha256_file(consolidated),
+                    2 * comparison_results.total_records,
+                ),
+                {"policyengine": len(pe_results), "taxsim": len(taxsim_results)},
+                taxsim_path=taxsim_runner.taxsim_path,
+                data_files=(
+                    input_file,
+                    consolidated,
+                    taxsim_runner.taxsim_path,
+                    *yaml_files,
+                ),
+            )
+
+    except click.ClickException:
+        raise
     except Exception as e:
         click.echo(f"Error: {str(e)}", err=True)
         raise click.Abort()
@@ -617,6 +988,7 @@ def compare(
 )
 def sample_data(input_file, sample, output):
     """Sample records from a large dataset"""
+    _import_runners()
     try:
         df = read_input(input_file)
 

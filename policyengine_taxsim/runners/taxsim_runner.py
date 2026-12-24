@@ -1056,6 +1056,13 @@ class TaxsimRunner(BaseTaxRunner):
         print(f"TAXSIM results saved to: {output_path}")
 
 
+def default_taxsim_executable() -> Path:
+    """Path of the bundled TAXSIM executable a run uses on this operating
+    system (the first search location when no copy is found)."""
+    # The search reads nothing from an instance.
+    return TaxsimRunner._detect_taxsim_executable(None)
+
+
 class TaxsimExecutionError(Exception):
     """Custom exception for TAXSIM execution errors"""
 

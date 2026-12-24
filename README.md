@@ -4,6 +4,7 @@ A comprehensive TAXSIM emulator using the PolicyEngine US federal and state tax 
 
 ## Table of Contents
 - [Overview](#overview)
+- [Documentation](#documentation)
 - [Future plans and maintenance](#future-plans-and-maintenance)
 - [Quick Start](#quick-start)
 - [Installation](#installation)
@@ -14,6 +15,7 @@ A comprehensive TAXSIM emulator using the PolicyEngine US federal and state tax 
   - [TAXSIM Calculations](#taxsim-calculations)
   - [Comparison Analysis](#comparison-analysis)
   - [Data Sampling](#data-sampling)
+  - [Recording versions](#recording-versions)
 - [Dashboard](#dashboard)
   - [Setup](#dashboard-setup)
   - [Features](#dashboard-features)
@@ -40,6 +42,14 @@ This project provides a high-fidelity emulator for TAXSIM-35, leveraging PolicyE
 - **Interactive dashboard**: React-based dashboard for exploring results across years, states, and household characteristics
 - **Flexible output options**: Standard, full, and text description output formats matching TAXSIM specifications
 - **YAML test generation**: Generate PolicyEngine test cases for reproducibility and validation
+
+## Documentation
+
+- [Input guide](docs/input-guide.md): every input column with its valid values, how blanks and unexpected values are treated, and a worked example that takes a survey file to taxes in Python, Stata and R.
+- [Design](docs/design.md): which engine computes each year, how inputs map to PolicyEngine variables, how outputs are assembled, versions and pinning, and known differences from TAXSIM.
+- [Security and deployment notes](docs/security-and-deployment.md): what uses the network and what doesn't, the full dependency list, the bundled TAXSIM executables, Python versions, and installing without internet access.
+
+The reference tables in these guides are generated from the code, and `tests/test_docs_reference.py` fails when they fall out of date.
 
 ## Future plans and maintenance
 
@@ -119,6 +129,7 @@ policyengine-taxsim policyengine your_input_file.csv
 | `--assume-w2-wages` | Assume large W-2 wages so the QBI deduction's W-2 wage limit never binds (see [W-2 wages and the QBI deduction](#w-2-wages-and-the-qbi-deduction)) |
 | `--sample N` | Sample N records from input for testing |
 | `--chunk-size N` | Records per PolicyEngine simulation (default 10,000); see [Chunk size and memory](#chunk-size-and-memory) |
+| `--provenance PATH` | Also write a JSON record of the versions and inputs behind this run (see [Recording versions](#recording-versions)) |
 
 **Example:**
 ```bash
@@ -139,6 +150,7 @@ policyengine-taxsim taxsim your_input_file.csv
 | `--output`, `-o` | Output file path (default: taxsim_output.csv) |
 | `--sample N` | Sample N records from input |
 | `--taxsim-path` | Custom path to TAXSIM executable |
+| `--provenance PATH` | Also write a JSON record of the versions and inputs behind this run |
 
 On Linux and macOS, executable scripts passed to `--taxsim-path` must start
 with a shebang such as `#!/bin/sh`.
@@ -149,8 +161,10 @@ policyengine-taxsim taxsim input.csv --output taxsim_results.csv
 ```
 
 The package bundles a `taxsimtest` executable for Linux, macOS and Windows.
-Today they are NBER's builds. They can also come from the
-[PolicyEngine/taxsim](https://github.com/PolicyEngine/taxsim) Fortran source.
+The current ones come from the
+[PolicyEngine/taxsim](https://github.com/PolicyEngine/taxsim) release `v2026.12.08`,
+which builds NBER's `cd2026120313` source with later fixes. The package can also
+bundle NBER's own builds.
 [`resources/taxsimtest/README.md`](resources/taxsimtest/README.md) describes
 both sources, the `scripts/update_taxsim_binaries.py` update script, and the
 checks to run after an update.
@@ -173,6 +187,7 @@ policyengine-taxsim compare your_input_file.csv
 | `--logs` | Generate PolicyEngine YAML test logs |
 | `--assume-w2-wages` | Assume large W-2 wages so the QBI deduction's W-2 wage limit never binds |
 | `--chunk-size N` | Records per PolicyEngine simulation (default 10,000) |
+| `--provenance PATH` | Also write a JSON record of the versions and inputs behind this run |
 
 The comparison uses a $15 tolerance for both federal and state tax comparisons, which accounts for reasonable rounding differences.
 
@@ -213,6 +228,57 @@ policyengine-taxsim sample-data input.csv --sample 1000
 |--------|-------------|
 | `--sample N` | Number of records to sample |
 | `--output`, `-o` | Output file (auto-generated if not specified) |
+
+### Recording versions
+
+Results depend on the policyengine-taxsim and policyengine-us versions and on
+the build of the bundled TAXSIM binary, which computes tax years before 2021
+in the stdin command and the `policyengine` subcommand, and every tax year
+through 2025 in the `taxsim` and `compare` subcommands. To see which ones are
+installed:
+
+```bash
+policyengine-taxsim --version
+```
+
+```
+policyengine-taxsim: 3.6.3
+policyengine-us:     2.247.2
+policyengine-core:   3.49.46
+TAXSIM binary:       cd2026120313 (taxsimtest-linux.exe)
+Python:              3.11.18
+```
+
+To record them with a run, add `--provenance PATH` to the stdin command or to
+the `policyengine`, `taxsim` or `compare` subcommands. The TAXSIM-format
+output is unchanged. The JSON file records the versions above, the TAXSIM
+binary's path and SHA-256, the options used, the SHA-256 and row count of the
+input and output, the number of rows each engine returned, and the version of
+every installed package. A record can give more than one output row: a `state`
+of -1 gives a row per state, and `compare` writes a row per engine.
+
+```bash
+policyengine-taxsim --provenance run.json < input.csv > output.csv
+policyengine-taxsim policyengine input.csv -o output.csv --provenance run.json
+```
+
+The JSON file also records absolute paths (of the input, output and TAXSIM
+binary) and, for packages installed from a URL, git or a local folder, where
+they came from. Login details (`user:password@`), query strings and fragments
+are left out of those URLs, but folder paths stay and can show your user name.
+Check the paths and sources before you share the file.
+
+With `--provenance`, the `-o` file must be a regular file, not a pipe or a
+device such as `/dev/stdout`, because it is read back to hash it. The same
+goes for the results file that `compare` writes. The input can be a pipe, and
+the stdin command can still write its output to one.
+
+The JSON file is never written over anything but an earlier provenance file:
+a path that already holds other data (the run's input or output, the TAXSIM
+binary, a file a shell redirect is writing) is refused before the run starts.
+
+PyPI does not keep every policyengine-us release, so record versions when
+you run and keep the JSON file with your output.
 
 ## Dashboard
 
@@ -276,7 +342,7 @@ The dashboard provides an intuitive interface for researchers and analysts to ex
 
 ## Input Variables
 
-The emulator accepts CSV files with the following variables:
+The [input guide](docs/input-guide.md) is the complete reference, generated from the code. In brief, the emulator accepts CSV files with the following variables:
 
 ### Demographics
 
