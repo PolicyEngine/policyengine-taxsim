@@ -1762,12 +1762,8 @@ class PolicyEngineRunner(BaseTaxRunner):
                     ),
                 )
 
-    # Columns whose semantics belong to the state-side of PE-US. When
-    # --disable-salt is set, we run PE twice: a full-SALT pass for the
-    # federal side, and a SALT-disabled pass for these state columns.
-    # That preserves the original intent of --disable-salt (matching
-    # TAXSIM's missing state↔federal SALT iteration) without polluting
-    # federal Schedule A on PE's side.
+    # Columns whose semantics belong to the state-side of PE-US. Nothing reads
+    # this set: --disable-salt runs a single pass (see ``run``).
     _STATE_OUTPUT_COLUMNS = frozenset(
         {
             "siitax",
@@ -1869,16 +1865,10 @@ class PolicyEngineRunner(BaseTaxRunner):
         ``state_and_local_sales_or_income_tax`` is zeroed for both the state
         and federal computation, so PE's federal Schedule A excludes state
         income/sales tax (property tax via ``real_estate_taxes`` still flows
-        through). This matches TAXSIM-35, which deducts mortgage interest and
-        property tax federally but NOT state income tax — verified against the
-        ``taxsimtest`` binary across states/years (e.g. NY single $84K + $37K
-        mortgage → federal itemized $37K, state tax not deducted).
-
-        A previous three-pass re-introduced the computed state tax as fixed
-        federal SALT, which overshot TAXSIM by the full state-tax amount on
-        every itemizing record (see taxsim #971; ~$1,185 mean federal mismatch
-        on a 60-record itemizing sample, 0/60 within $15). Excluding the state
-        income tax brings PE back onto TAXSIM.
+        through). This does not match the bundled TAXSIM-35 build
+        (cd2026120313), which deducts state income tax federally: for NY
+        single 2023 with $84K wages + $37K mortgage it itemizes $39,420, the
+        mortgage plus $2,420 of state income tax.
 
         Without ``disable_salt``, runs a single PE pass with PE-US's native
         (iterative, statutorily-correct) SALT handling, except that state-0

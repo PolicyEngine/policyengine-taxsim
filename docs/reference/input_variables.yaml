@@ -86,12 +86,12 @@ dep6:
   group: Dependents
   meaning: Number of dependents under 6.
   type: Count
-  valid: Both engines use age 1 for these children when the record has no positive dependent age. See `dep13`.
+  valid: Both engines use age 1 for these children when the record has no positive dependent age. If `dep13`, `dep17` and `dep18` are all blank or left out, the remaining dependents get age 10. See `dep13`.
 dep13:
   group: Dependents
   meaning: TAXSIM-32 style count of dependents under 13. An alternative to the dependent ages.
   type: Count
-  valid: Both engines use cumulative counts when the record has no positive dependent age. Each count includes all younger groups. The ages are 1 for `dep6`, 10 for the rest under 13, 15 for ages 13 to 16, 17 for age 17 and 21 for any remaining dependents.
+  valid: Both engines use cumulative counts when the record has no positive dependent age. Each count includes all younger groups. The ages are 1 for `dep6`, 10 for the rest under 13, 15 for ages 13 to 16, 17 for age 17 and 21 for any remaining dependents. A count larger than `depx` raises `depx`.
 dep17:
   group: Dependents
   meaning: TAXSIM-32 style count of dependents under 17, including those under 13.
@@ -124,7 +124,7 @@ ssemp:
   valid: Any amount.
 pbusinc:
   group: Business income (QBI)
-  meaning: Primary taxpayer's active business income eligible for the qualified business income deduction without the specified-service phase-out. The emulator also applies self-employment tax to it; the bundled TAXSIM-35 build does not (see the design document's known differences).
+  meaning: Primary taxpayer's active business income eligible for the qualified business income deduction without the specified-service phase-out. The emulator and the bundled TAXSIM-35 build both apply self-employment tax to it.
   type: Dollars per year
   valid: Any amount.
 sbusinc:

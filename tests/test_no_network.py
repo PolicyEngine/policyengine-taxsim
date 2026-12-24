@@ -15,9 +15,9 @@ The run also gets a private temporary directory, and the test checks that no
 file is left in it afterward (reported as an expected failure on Windows).
 
 The hook sees Python's own network calls. It does not see inside the
-TAXSIM-35 executable, a separate process whose imports contain no networking
-functions (docs/security-and-deployment.md), or inside compiled extensions
-that open sockets without Python's socket module.
+TAXSIM-35 executable, a separate process (docs/security-and-deployment.md
+says which network functions each build contains), or inside compiled
+extensions that open sockets without Python's socket module.
 """
 
 import os

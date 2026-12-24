@@ -21,7 +21,7 @@ Contents:
 - **The hosted web runner is different.** The upload page at policyengine.org/us/taxsim/run sends your CSV to PolicyEngine's server. Do not use it for confidential data.
 - **Installing needs the network** (PyPI, or your internal mirror), unless you install from downloaded files as described below.
 - **It runs a bundled executable** for tax years before 2021. TAXSIM-35 runs on x86-64 Linux and Windows and on Apple silicon Macs.
-- **It writes your input records to temporary files** while it runs. It tries to delete them, but that is not guaranteed.
+- **It writes your input records to temporary files** while it runs. **On Windows, the files for PolicyEngine records stay behind after a normal run**, so clear the temporary directory yourself. On Linux and macOS a normal run deletes its files, but deletion is not guaranteed. See [Files and processes](#files-and-processes).
 - **It installs 74 dependencies on Linux.** The [full list](#dependencies) includes versions and licenses. `policyengine-us` and `policyengine-core` declare the GNU Affero General Public License v3. `policyengine-taxsim` uses the MIT license.
 - **Use Python 3.11 through 3.14.** The emulator requires at least 3.11 and policyengine-us 2.247.2 requires a version below 3.15.
 
@@ -36,11 +36,11 @@ A standard run means any of the following, installed from PyPI or a mirror:
 - `PolicyEngineRunner` or `StitchedRunner` from Python
 - `policyengine_calculate_taxes()` from the R package, once installed
 
-None of these opens a network connection, sends data anywhere, or downloads data, tax rules or executables. Specifically:
+None of these opens a network connection, sends data anywhere, or downloads data, tax rules or executables. The statements below about code inside policyengine-us, policyengine-core and spm-calculator come from reading the October 2026 versions (see [How this was checked](#how-this-was-checked)). Specifically:
 
 - **Tax rules** are Python and YAML files inside the policyengine-us package, read from disk.
 - **No survey data is downloaded.** PolicyEngine US downloads its default dataset (from Hugging Face) only when a simulation is created without a dataset (`policyengine_us/system.py`, `Microsimulation.__init__`). The emulator always passes its own dataset built from your input file, so that download never happens.
-- **The TAXSIM-35 executables** ship inside the package; nothing is fetched for years before 2021. They import no networking functions (see [Bundled TAXSIM-35 executables](#bundled-taxsim-35-executables)).
+- **The TAXSIM-35 executables** ship inside the package; nothing is fetched for years before 2021. None contains a function that opens an internet connection or looks up a host name. The Linux file does contain other socket functions from the C library (see [Bundled TAXSIM-35 executables](#bundled-taxsim-35-executables)).
 - **Supplemental Poverty Measure data** that policyengine-us 2.x loads comes from a file bundled in the spm-calculator package. The spm-calculator functions that download Consumer Expenditure Survey files are research tools that a tax calculation does not call.
 - **No update checks, telemetry or license checks** are made.
 
@@ -62,21 +62,31 @@ The hosted service's code (`policyengine_taxsim/api.py`) computes results in mem
 
 ### How this was checked
 
-On 2026-10-09, with policyengine-taxsim at this commit, policyengine-us 2.38.0 (Python 3.11) and 1.783.0 (Python 3.10), on macOS:
+The full set of checks ran once, on versions older than the ones this guide describes. Later checks repeated part of it.
+
+**On 2026-10-09**, on macOS, with policyengine-taxsim 3.1.1 (commit 4371b0d), its TAXSIM-35 build `cd2026081819`, and policyengine-us 2.38.0 (Python 3.11) and 1.783.0 (Python 3.10):
 
 1. **Code review** of every network call in policyengine-taxsim, and of the download paths in policyengine-us, policyengine-core and spm-calculator listed above.
 2. **Recording every network call.** A Python audit hook logged socket, DNS and HTTP events during a command-line run of records from 2019 (computed by TAXSIM-35) and 2023 to 2025 (PolicyEngine), with empty download caches. It recorded no connection, DNS lookup or HTTP request; the only socket event was urllib3's loopback test.
 3. **Blocking the network.** The same run under macOS's `sandbox-exec` with all inbound and outbound network access denied completed and produced the same output.
-4. **Inspecting the executables'** imported libraries and symbols (below).
-5. **Installing offline.** The install step of the [offline installation](#installing-without-internet-access) was carried out on macOS with Python 3.11 inside the same no-network sandbox, using uv's equivalents of the pip commands (`uv pip install --no-index --find-links ... --require-hashes`), and the check command printed the expected result. The `pip download` commands themselves were not run. Their `--platform` flags were checked by computing the tags pip accepts with the `packaging` library: in each of the five snapshots, every package has a file with a listed hash that those flags accept.
+4. **Inspecting the executables'** imported libraries and symbols. The package has replaced those executables since.
+5. **Installing offline.** The install step of the [offline installation](#installing-without-internet-access) was carried out on macOS with Python 3.11 inside the same no-network sandbox, using uv's equivalents of the pip commands (`uv pip install --no-index --find-links ... --require-hashes`), and the check command printed the expected result. The `pip download` commands themselves were not run. Their `--platform` flags were checked by computing the tags pip accepts with the `packaging` library: in each of the five October snapshots, every package had a file with a listed hash that those flags accept.
 
-On 2026-12-24, `tests/test_no_network.py` passed on Linux with Python 3.11.18, policyengine-taxsim 3.6.4 and policyengine-us 2.247.2. The audit hook saw no outbound connection, DNS lookup or HTTP request. The temporary directory was empty after the run.
+**On 2026-12-24**, with policyengine-taxsim 3.6.4 and its TAXSIM-35 build `cd2026120313`:
 
-CI runs this test on Linux, macOS and Windows with Python 3.11. It runs the `policyengine` subcommand on four records, including a 2019 return and a return without a state. The test covers `idtl` 0 and 2. The audit hook blocks outbound Python connections, DNS lookups and HTTP requests. The following cases fall outside the test.
+- **Audit hook.** `tests/test_no_network.py` passed on Linux with Python 3.11.18 and policyengine-us 2.247.2. The hook saw no outbound connection, DNS lookup or HTTP request. The temporary directory was empty after the run.
+- **Blocking the network, on Linux.** CI's `r-package-install` job computed a 2019 record (TAXSIM-35) and a 2023 record (PolicyEngine) through the R package in a network namespace with no network access. It used Python 3.11 and policyengine-us 2.247.2.
+- **Code review of policyengine-taxsim only.** Its network calls are in `api.py` and `runners/remote_taxsim_runner.py`, which the table above covers.
+- **Inspecting the executables** the emulator runs. [Bundled TAXSIM-35 executables](#bundled-taxsim-35-executables) gives the results.
+- **Installing offline** on Linux, as described under [Installing without internet access](#installing-without-internet-access).
 
-- Other paths: the stdin command, `compare`, `--logs`, `idtl` 5, the R package, and states and inputs outside those four records. Steps 1 to 3 above covered the stdin command.
+**Not repeated since October:** the review of policyengine-us, policyengine-core and spm-calculator, and steps 2 and 3 for the stdin command.
+
+CI runs `tests/test_no_network.py` on Linux, macOS and Windows with Python 3.11. It runs the `policyengine` subcommand on four records, including a 2019 return and a return without a state. The test covers `idtl` 0 and 2. The audit hook blocks outbound Python connections, DNS lookups and HTTP requests. The following cases fall outside the test.
+
+- Other paths: the stdin command, `compare`, `--logs`, `idtl` 5, the R package, and states and inputs outside those four records. Steps 2 and 3 above covered the stdin command, on the October versions only.
 - Connections to the loopback address, which stay on the machine and are allowed.
-- Anything Python's audit hooks cannot see: the TAXSIM-35 executable, a separate process (step 4 inspects its imports instead), and compiled extensions that open sockets without Python's `socket` module.
+- Anything Python's audit hooks cannot see: the TAXSIM-35 executable, a separate process (its symbols were inspected instead), and compiled extensions that open sockets without Python's `socket` module.
 
 To check an installation yourself, run your own input with your firewall blocking the Python process, as in step 3; the [worked example](input-guide.md#worked-example-from-a-survey-file-to-taxes) is a suitable input.
 
@@ -86,7 +96,7 @@ What a run writes:
 
 | What | Where | When | Removed |
 |---|---|---|---|
-| Your input records, as PolicyEngine variables, in an HDF5 file | Python's temporary directory (`TMPDIR` on macOS and Linux, `TEMP` on Windows) | Each PolicyEngine chunk (up to 10,000 records by default) | Deletion is attempted when the chunk finishes |
+| Your input records, as PolicyEngine variables, in an HDF5 file | Python's temporary directory (`TMPDIR` on macOS and Linux, `TEMP` on Windows) | Each PolicyEngine chunk (up to 10,000 records by default) | On Linux and macOS, deletion is attempted when the chunk finishes. **On Windows the file stays** |
 | TAXSIM-35 input CSV and output | The same temporary directory | Each local TAXSIM-35 batch | Deletion is attempted when TAXSIM-35 finishes |
 | Results | The output file you name, stdout or the comparison file | Every calculation | No |
 | JSON run record | The path you give to `--provenance` | Only with that option | No |
@@ -97,14 +107,17 @@ With [`--provenance PATH`](../README.md#recording-versions), the stdin command a
 
 Protect both copies. Absolute file paths and package sources can reveal a user name. The hashes let someone check whether a file matches your input or output. Review the record before sharing it. The command creates any missing parent directories and checks access with an empty temporary file before it runs. It replaces only an earlier provenance record.
 
-Treat the temporary directory as holding your data. The emulator tries to delete its temporary files when each chunk or batch ends, including after an error, but deletion is not guaranteed:
+Treat the temporary directory as holding your data.
+
+**On Windows, a run with records from 2021 on leaves files behind.** The emulator tries to delete each chunk's HDF5 file while it still holds it open, Windows refuses, and the emulator ignores the failure. In the Windows CI job on 2026-12-24 (policyengine-taxsim 3.6.4, policyengine-us 2.247.2), a normal run with two PolicyEngine chunks left two `.h5` files in the temporary directory. Delete them after each run.
+
+On every system, the emulator tries to delete its temporary files when each chunk or batch ends, including after an error, but deletion is not guaranteed:
 
 - A failed deletion is ignored without a message (`TaxsimMicrosimDataset.cleanup`, `TaxsimRunner.run`).
 - If writing the TAXSIM-35 input file fails partway, for example on a full disk, the partial file is left behind.
 - A process killed outright, for example by `kill -9` or a power loss, leaves whatever it had written.
-- On Windows the emulator tries to delete the HDF5 file while it still holds it open, which Windows normally refuses. This has not been checked on a Windows machine.
 
-`tests/test_no_network.py` gives its run a private temporary directory and checks that nothing is left in it after a normal run. On Linux and macOS a leftover file fails the test; on Windows it is reported as an expected failure until the behavior there is confirmed. If your input is confidential, point `TMPDIR` or `TEMP` at an approved location before running, and clear it afterward.
+`tests/test_no_network.py` gives its run a private temporary directory and checks that nothing is left in it after a normal run. On Linux and macOS a leftover file fails the test; on Windows the test reports the leftover files as an expected failure. If your input is confidential, point `TMPDIR` or `TEMP` at an approved location before running, and clear it afterward.
 
 Processes started:
 
@@ -135,7 +148,8 @@ The package installs TAXSIM-35 in `share/policyengine_taxsim/` inside the Python
 - **Signatures.** The macOS executable has an ad hoc signature. The Windows file has no Authenticode certificate. Check the SHA-256 values above with `shasum -a 256 <file>` on macOS and Linux or `Get-FileHash <file>` in PowerShell.
 - **Platforms.** The macOS build requires Apple silicon and macOS 11 or later. Linux and Windows require x86-64.
 - **Linux requirements.** The executable links statically. It needs no separate GNU Fortran runtime.
-- **Libraries.** The macOS build links to `libSystem`. The Windows build imports `KERNEL32.dll` and Windows C runtime libraries. None of the three imports a socket, DNS or HTTP function.
+- **Libraries.** The macOS build links to `libSystem`. The Windows build imports `KERNEL32.dll` and Windows C runtime libraries. Neither imports a socket, DNS or HTTP function.
+- **Network functions in the Linux build.** A statically linked file has no imports to list, so its symbols and disassembly were read on 2026-12-24 (SHA-256 beginning `7e9b52f0`). It contains `socket`, `bind`, `sendto` and `recvmsg` from the C library, but no `connect`, `getaddrinfo` or `gethostbyname`. The only code that refers to those four functions is C library code that lists the machine's own network interfaces or handles resolver settings, and no TAXSIM code was found that calls it. This was a reading of the file, not a trace of a run. `nm taxsimtest-linux.exe` lists the symbols.
 
 ## Python versions
 

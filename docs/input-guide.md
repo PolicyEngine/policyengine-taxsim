@@ -87,8 +87,8 @@ The table lists the meaning and valid values of each column. See also [NBER’s 
 |---|---|---|---|
 | `depx` | Number of dependents. | Count | 0 to 11 on PolicyEngine rows. Pre-2021 TAXSIM rows receive ages for at most 10 dependents. |
 | `age1` to `age11` | Age of dependent 1 on December 31 of the tax year. `age2` to `age11` hold the ages of dependents 2 to 11. | Years | A whole number of years. Ages are read only for the first `depx` dependents. Code an infant as 1, as TAXSIM-35 instructs. `age11` reaches PolicyEngine rows only; the TAXSIM-35 executable rejects it, so pre-2021 rows drop it. |
-| `dep6` | Number of dependents under 6. | Count | Both engines use age 1 for these children when the record has no positive dependent age. See `dep13`. |
-| `dep13` | TAXSIM-32 style count of dependents under 13. An alternative to the dependent ages. | Count | Both engines use cumulative counts when the record has no positive dependent age. Each count includes all younger groups. The ages are 1 for `dep6`, 10 for the rest under 13, 15 for ages 13 to 16, 17 for age 17 and 21 for any remaining dependents. |
+| `dep6` | Number of dependents under 6. | Count | Both engines use age 1 for these children when the record has no positive dependent age. If `dep13`, `dep17` and `dep18` are all blank or left out, the remaining dependents get age 10. See `dep13`. |
+| `dep13` | TAXSIM-32 style count of dependents under 13. An alternative to the dependent ages. | Count | Both engines use cumulative counts when the record has no positive dependent age. Each count includes all younger groups. The ages are 1 for `dep6`, 10 for the rest under 13, 15 for ages 13 to 16, 17 for age 17 and 21 for any remaining dependents. A count larger than `depx` raises `depx`. |
 | `dep17` | TAXSIM-32 style count of dependents under 17, including those under 13. | Count | See `dep13`. |
 | `dep18` | TAXSIM-32 style count of dependents under 18, including those under 17. | Count | See `dep13`. |
 
@@ -105,7 +105,7 @@ The table lists the meaning and valid values of each column. See also [NBER’s 
 
 | Column | Meaning | Type | Valid values |
 |---|---|---|---|
-| `pbusinc` | Primary taxpayer's active business income eligible for the qualified business income deduction without the specified-service phase-out. The emulator also applies self-employment tax to it; the bundled TAXSIM-35 build does not (see the design document's known differences). | Dollars per year | Any amount. |
+| `pbusinc` | Primary taxpayer's active business income eligible for the qualified business income deduction without the specified-service phase-out. The emulator and the bundled TAXSIM-35 build both apply self-employment tax to it. | Dollars per year | Any amount. |
 | `sbusinc` | Spouse's active business income; see `pbusinc`. Read only on joint returns. | Dollars per year | Any amount. |
 | `pprofinc` | Primary taxpayer's income from a specified service trade or business (SSTB), eligible for the qualified business income deduction subject to its phase-out. | Dollars per year | Any amount. |
 | `sprofinc` | Spouse's SSTB income; see `pprofinc`. Read only on joint returns. | Dollars per year | Any amount. |
@@ -278,7 +278,7 @@ The emulator computes these without complaint. Check for them yourself.
 - Set `depx` to the number of dependents and give their ages in `age1`, `age2`, and so on. PolicyEngine rows read up to 11; pre-2021 rows pass ages for up to 10 to TAXSIM-35.
 - A dependent age of 0, or a blank one, is read as 10. **Code infants as 1**, as TAXSIM-35 instructs. Otherwise a newborn misses credits for young children, such as the 2021 child tax credit of $3,600 for children under 6 instead of $3,000.
 - There is no input for full-time students. On PolicyEngine rows a dependent aged 19 or older is not a qualifying child for the earned income tax credit, so TAXSIM-35's advice to code students aged 20 to 23 as 19 does not carry over: a student counts for the EITC only if coded as 18 or younger.
-- You can give cumulative counts instead of ages. Both engines use them when the record has no positive dependent age. They assign age 1 to children under 6 (`dep6`), 10 to the rest under 13 (`dep13`), 15 to the rest under 17 (`dep17`), 17 to the rest under 18 (`dep18`) and 21 to any remaining dependents.
+- You can give cumulative counts instead of ages. Both engines use them when the record has no positive dependent age. They assign age 1 to children under 6 (`dep6`), 10 to the rest under 13 (`dep13`), 15 to the rest under 17 (`dep17`), 17 to the rest under 18 (`dep18`) and 21 to any remaining dependents. If you give only `dep6`, the remaining dependents get age 10. A count larger than `depx` raises `depx`.
 
 ## Married couples
 
@@ -581,6 +581,8 @@ write.csv(merged, "survey_with_taxes.csv", row.names = FALSE)
 print(merged[c("hh_id", "tax_year", "fiitax", "siitax", "fica", "v10")])
 ```
 <!-- END GENERATED: example-r -->
+
+CI runs this script with a stand-in for the `policyengine-taxsim` command that returns the Python example's taxes. `tests/test_worked_example.py` checks that the script builds the same TAXSIM input as the Python example and merges the results the same way.
 
 ### Result
 

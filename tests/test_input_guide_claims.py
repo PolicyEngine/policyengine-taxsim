@@ -22,6 +22,7 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from policyengine_taxsim.runners import PolicyEngineRunner, StitchedRunner
+from policyengine_taxsim.runners.taxsim_runner import TaxsimRunner
 
 REPO = Path(__file__).resolve().parents[1]
 GUIDE = (REPO / "docs" / "input-guide.md").read_text(encoding="utf-8")
@@ -208,6 +209,49 @@ def test_fractions_in_codes_and_counts_are_cut():
 def test_ages_beyond_depx_are_ignored():
     inputs = _inputs(mstat=1, depx=1, age1=3, age2=4)
     assert inputs["age"][inputs["is_tax_unit_dependent"]].tolist() == [3]
+
+
+@pytest.mark.parametrize(
+    "counts, ages",
+    [
+        ({"depx": 2, "dep6": 1}, [1, 10]),
+        ({"depx": 2, "dep13": 1}, [10, 21]),
+        ({"depx": 1, "dep6": 2}, [1, 1]),
+        ({"depx": 1, "dep13": 2}, [10, 10]),
+    ],
+)
+def test_dependent_counts_become_the_documented_ages(counts, ages):
+    """Remaining dependents get age 10 when dep6 is the only count and 21
+    otherwise, and a count above depx raises depx, for both engines."""
+    assert "If you give only `dep6`, the remaining dependents get age 10" in GUIDE
+    assert "A count larger than `depx` raises `depx`" in GUIDE
+    inputs = _inputs(mstat=1, **counts)
+    assert inputs["age"][inputs["is_tax_unit_dependent"]].tolist() == ages
+    written = generator.read_taxsim_file(
+        {"taxsimid": 1, "year": 2019, "state": 5, "mstat": 1, **counts}
+    )
+    assert written["depx"] == len(ages)
+    assert [written[f"age{slot + 1}"] for slot in range(len(ages))] == ages
+
+
+def test_bundled_taxsim_claims():
+    """The guides say the bundled TAXSIM-35 build deducts state income tax
+    federally and applies self-employment tax to pbusinc. The design document
+    gives the itemized deductions for the first record."""
+    design = (REPO / "docs" / "design.md").read_text(encoding="utf-8")
+    assert "$39,420" in design and "$2,420" in design
+    assert "both apply self-employment tax to it" in GUIDE
+    results = TaxsimRunner(
+        _frame(
+            "taxsimid,year,state,mstat,page,pwages,mortgage,psemp,pbusinc,idtl\n"
+            "1,2023,33,1,40,84000,37000,0,0,2\n"
+            "2,2023,0,1,40,0,0,100000,0,2\n"
+            "3,2023,0,1,40,0,0,0,100000,2\n"
+        )
+    ).run(show_progress=False)
+    itemizer, psemp, pbusinc = (row for _, row in results.iterrows())
+    assert (itemizer["v17"], itemizer["siitax"]) == (39420, 2420)
+    assert pbusinc["fica"] == psemp["fica"] > 0
 
 
 def test_unknown_and_misspelled_columns_are_ignored():
