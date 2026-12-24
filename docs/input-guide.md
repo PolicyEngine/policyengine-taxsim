@@ -46,7 +46,7 @@ For CSV output, the stdin command writes the header first, even when your file i
 
 ## Which engine computes each record
 
-The emulator has two engines. PolicyEngine US computes 2021 and later. A TAXSIM-35 executable from NBER, bundled with the package, computes earlier years. Not every interface switches between them:
+The emulator has two engines. PolicyEngine US computes 2021 and later. The bundled TAXSIM-35 executable computes earlier years from 1960. Not every interface switches between them:
 
 | Interface | 2021 and later | Before 2021 |
 |---|---|---|
@@ -56,7 +56,7 @@ The emulator has two engines. PolicyEngine US computes 2021 and later. A TAXSIM-
 | Python `PolicyEngineRunner(df).run()` | PolicyEngine | PolicyEngine |
 | R `policyengine_calculate_taxes()` | PolicyEngine | Bundled TAXSIM-35 |
 | R `policyengine_calculate_taxes(engine = "policyengine")` | PolicyEngine | PolicyEngine |
-| `policyengine-taxsim taxsim in.csv` | Bundled TAXSIM-35 | Bundled TAXSIM-35 |
+| `policyengine-taxsim taxsim in.csv` | Bundled TAXSIM-35 through 2025, skips later years | Bundled TAXSIM-35 |
 | Web runner at policyengine.org/us/taxsim/run | PolicyEngine | TAXSIM-35, both on PolicyEngine's server |
 
 `PolicyEngineRunner` computes years before 2021 with PolicyEngine, which this project validates against TAXSIM only from 2021 on, and so does the R package when asked to with `engine = "policyengine"`. Use the command line, `StitchedRunner` or the R package's default when your data include earlier years. The R package switched engines by year from version 0.2.0; earlier versions computed every year with PolicyEngine.

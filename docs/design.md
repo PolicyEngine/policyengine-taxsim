@@ -34,7 +34,7 @@ flowchart LR
 | Command line | `policyengine_taxsim/cli.py` | The `policyengine-taxsim` command: stdin to stdout like `taxsim35`, plus the `policyengine`, `taxsim`, `compare` and `sample-data` subcommands |
 | Runners | `policyengine_taxsim/runners/` | `BaseTaxRunner` (shared checks), `StitchedRunner` (routing), `PolicyEngineRunner`, `TaxsimRunner` (bundled executable), `RemoteTaxsimRunner` (NBER's web service, opt-in) |
 | Input and output mapping | `policyengine_taxsim/config/variable_mappings.yaml`, `policyengine_taxsim/core/` | Which PolicyEngine variable each TAXSIM column feeds and each output comes from; state-specific outputs (`state_output_resolver.py`); the text report (`text_formatter.py`) |
-| Bundled TAXSIM-35 | `resources/taxsimtest/`, `resources/taxsim35/` | NBER executables, installed with the package |
+| Bundled TAXSIM-35 | `resources/taxsimtest/`, `resources/taxsim35/` | TAXSIM-35 runtime and test executables |
 | Comparison | `policyengine_taxsim/comparison/`, `dashboard/` | Record-by-record comparison of the two engines, and the validation dashboard at policyengine.org/us/taxsim |
 | Hosted API | `policyengine_taxsim/api.py` | The service behind the web runner, deployed on Modal; not used by a local install |
 | R package | `r-package/policyenginetaxsim/` | Calls `StitchedRunner` through reticulate |
@@ -50,7 +50,7 @@ The tax rules themselves live in [policyengine-us](https://github.com/PolicyEngi
 
 Each engine gets its records in one batch. The results are concatenated and put back in input order by original position, so repeated `taxsimid` values (panels, multi-state runs) keep their order. Options that only PolicyEngine understands (`--disable-salt`, `--assume-w2-wages`, `--logs`, an active S-corporation treatment) are applied to PolicyEngine rows only, with a warning when some records go to TAXSIM-35.
 
-The stdin command, the `policyengine` subcommand and the R package's `policyengine_calculate_taxes()` use `StitchedRunner`, as does the hosted web runner. The R function's `engine = "policyengine"` passes `pe_min_year=0`, which sends every record to PolicyEngine. `PolicyEngineRunner` used directly (the documented Python entry point) does not route: it computes every year with PolicyEngine. The `taxsim` subcommand computes every year with TAXSIM-35. The [input guide](input-guide.md#which-engine-computes-each-record) has the full table.
+The stdin command, the `policyengine` subcommand and the R package's `policyengine_calculate_taxes()` use `StitchedRunner`, as does the hosted web runner. The R function's `engine = "policyengine"` passes `pe_min_year=0`, which sends every record to PolicyEngine. `PolicyEngineRunner` used directly (the documented Python entry point) does not route: it computes every year with PolicyEngine. The `taxsim` subcommand uses TAXSIM-35 through 2025 and skips later years. The [input guide](input-guide.md#which-engine-computes-each-record) has the full table.
 
 NBER's `taxsim35` Stata command is not part of this package. It sends every record to TAXSIM-35, and the copy NBER served on 2026-10-09 makes no reference to PolicyEngine. No interface switches engines except the ones built on `StitchedRunner`.
 
@@ -190,14 +190,14 @@ Every output (generated from `variable_mappings.yaml`):
 
 `TaxsimRunner` (`policyengine_taxsim/runners/taxsim_runner.py`) handles records before 2021:
 
-1. Picks the bundled executable for the operating system: `taxsimtest-osx.exe`, `taxsimtest-linux.exe` or `taxsimtest-windows.exe`. It looks in `resources/taxsimtest/` under the working directory, then in `share/policyengine_taxsim/taxsimtest/` under the Python environment, where the wheel installs it.
+1. Picks the TAXSIM executable for the operating system. It checks the source tree and installed package locations before the working directory.
 2. Writes the records to a temporary CSV file, converting TAXSIM-32 dependent counts to ages, writing blanks as 0, writing a dependent age of 0 as 10, and keeping only the columns TAXSIM-35 accepts (ages up to `age10`).
-3. Runs the executable through the shell (`cat input | executable > output` on macOS and Linux, `type` under `cmd.exe` on Windows) and reads its CSV output. It records the build stamp from the output header (for example `cd2026081819`) and prints it with the progress messages.
-4. Deletes both temporary files.
+3. Runs the bundled executable directly with the input and output files as stdin and stdout. It reads the build stamp from the CSV header and reports it on stderr with the progress messages.
+4. Tries to delete both temporary files.
 
-The executables are NBER's `taxsimtest` builds of TAXSIM-35. `resources/taxsimtest/README.md` describes how they are updated and checked; the [security notes](security-and-deployment.md#bundled-taxsim-35-executables) list their hashes and platforms.
+The runtime executables come from the `PolicyEngine/taxsim` release `v2026.12.08`. `resources/taxsimtest/README.md` describes the builds. The [security notes](security-and-deployment.md#bundled-taxsim-35-executables) list their hashes and platforms.
 
-Limits of this path, each checked against the bundled macOS build on 2026-10-09:
+The bundled build `cd2026120313` covers 1960 through 2025. Keep these limits in mind.
 
 - **No state check.** `PolicyEngineRunner` validates `state`; `TaxsimRunner` passes it through. An unknown code stops the run. `state` -1 makes TAXSIM-35 return a row for every state, and `StitchedRunner` keeps only as many rows as it sent: the -1 record comes back as Alabama, and the pre-2021 records after it are replaced by its rows for other states.
 - **`idtl` 5 does not work.** TAXSIM-35 answers `idtl` 5 with a text report. The fallback parser (`_parse_verbose_taxsim_output`) reads only the standard columns from it and returns one record however many were sent, so `StitchedRunner` returns the standard columns for one record and fails with an index error for two or more. Use `idtl` 2.
@@ -243,13 +243,13 @@ Inputs:
 
 Calculations:
 
-- **Additional Medicare Tax.** `fiitax` excludes it and `tfica`, `fica` and `addmed` include it, following TAXSIM's author on [#416](https://github.com/PolicyEngine/policyengine-taxsim/issues/416) and [#1225](https://github.com/PolicyEngine/policyengine-taxsim/issues/1225). The bundled TAXSIM-35 build (cd2026081819) still adds it to `fiitax` for 2013 to 2023, so pre-2021 rows owing it carry it in `fiitax`. See the README.
+- **Additional Medicare Tax.** PolicyEngine and the bundled TAXSIM-35 exclude this tax from `fiitax` and include it in `fica`, `tfica` and `addmed`.
 - **State income tax as a federal deduction.** By default PolicyEngine deducts the state income tax it computes, as the law allows. The `PolicyEngineRunner.run` docstring records that the bundled TAXSIM-35 build deducted mortgage interest and property tax but not state income tax in the states and years checked; `--disable-salt` removes the state income tax deduction to match.
 - **One-time state rebates.** PolicyEngine counts them in the tax year they are based on. TAXSIM-35 by default counts them in the year they are paid; its option 30 (`--taxsim-opt30` in `compare`) uses PolicyEngine's convention. `srebate` reports the amount either way.
-- **Maryland.** The emulator's `siitax` excludes county income tax. TAXSIM-35 builds differ: the comments in `_build_configured_sim` record builds that return state-only tax, but the bundled August 2026 builds add a flat 3.2% county tax. For a single filer with $100,000 of wages in 2024, the bundled macOS build returns `siitax` 7,428.45 against a tax before credits (`staxbc`) of 4,417.25. `tests/test_md_local_tax_parity.py` pins the state-only values and marks the affected builds.
+- **Maryland.** Both engines exclude county tax from `siitax`. PolicyEngine US 2.247.2 charges no income tax below the filing threshold and still pays refundable credits. For the couple in case 8 of `tests/test_md_local_tax_parity.py`, it gives a $189.73 refund. The bundled TAXSIM-35 gives zero.
 - **New York.** `siitax` excludes the payments made outside Form IT-201.
 - **Itemized deductions.** `mortgage` and `otheritem` are treated alike; in some states and years TAXSIM-35 leaves `otheritem` out of the state itemized deduction. See the README.
-- **Active business income (`pbusinc`, `sbusinc`).** The emulator treats it like `psemp`: subject to self-employment tax and eligible for the QBI deduction, as NBER's input documentation describes. The bundled TAXSIM-35 build (cd2026081819) applies no self-employment tax to it. For a single filer with $100,000 of `pbusinc` in 2023, the emulator reports `fiitax` 9,226.50 and `fica` 14,129.55; the build reports 10,469.90 and 0 (checked 2026-10-09). `tests/test_passthrough_qbid.py` pins the emulator's treatment, which its docstring traces to a June 2026 comparison by TAXSIM's author.
+- **Active business income (`pbusinc`, `sbusinc`).** Both engines apply self-employment tax. PolicyEngine treats this income like `psemp` for the QBI deduction.
 - **S corporation income and the net investment income tax.** Passive by default; see `--scorp-treatment` in the README.
 - **Married filing separately.** `tests/test_married_filing_separately.py` documents the separate-return cases where the bundled TAXSIM-35 build and the emulator differ and the emulator deliberately does not copy TAXSIM-35.
 - **Marginal rates.** PolicyEngine rows use a $100 wage change instead of one cent; see above. The bundled TAXSIM-35 build returns `frate` and `srate` of 0 on the records checked, so pre-2021 rows carry no usable marginal rates.
