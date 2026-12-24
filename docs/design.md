@@ -46,11 +46,11 @@ The tax rules themselves live in [policyengine-us](https://github.com/PolicyEngi
 `StitchedRunner` (`policyengine_taxsim/runners/stitched_runner.py`) sends each record by its `year`:
 
 - `year` of 2021 or later: `PolicyEngineRunner`. The cutoff is the class constant `PE_MIN_YEAR = 2021`, which callers can change with the `pe_min_year` argument.
-- Earlier years: `TaxsimRunner`, which runs the bundled TAXSIM-35 executable on this machine. With `use_remote_taxsim=True` (Python only; no command-line flag sets it), they go instead to `RemoteTaxsimRunner`, which posts them to NBER's TAXSIM-35 web service.
+- Earlier years: `TaxsimRunner`, which runs the bundled TAXSIM-35 executable on this machine. With `use_remote_taxsim=True` (Python only; no command-line flag sets it), they go instead to `RemoteTaxsimRunner`, which posts them to NBER's TAXSIM-35 web service. It leaves out `pbusinc`, `sbusinc`, `pprofinc` and `sprofinc` without a warning, so tax on that income is missing ([#1592](https://github.com/PolicyEngine/policyengine-taxsim/issues/1592)).
 
 Each engine gets its records in one batch. The results are concatenated and put back in input order by original position, so repeated `taxsimid` values (panels, multi-state runs) keep their order. Options that only PolicyEngine understands (`--disable-salt`, `--assume-w2-wages`, `--logs`, an active S-corporation treatment) are applied to PolicyEngine rows only, with a warning when some records go to TAXSIM-35.
 
-The stdin command, the `policyengine` subcommand and the R package's `policyengine_calculate_taxes()` use `StitchedRunner`, as does the hosted web runner. The R function's `engine = "policyengine"` passes `pe_min_year=0`, which sends every record to PolicyEngine. `PolicyEngineRunner` used directly (the documented Python entry point) does not route: it computes every year with PolicyEngine. The `taxsim` subcommand uses TAXSIM-35 through 2025 and skips later years. The [input guide](input-guide.md#which-engine-computes-each-record) has the full table.
+The stdin command, the `policyengine` subcommand and the R package's `policyengine_calculate_taxes()` use `StitchedRunner`, as does the hosted web runner. The web page sends `disable_salt: true` with every file, and the other interfaces leave that option off unless you set it. The R function's `engine = "policyengine"` passes `pe_min_year=0`, which sends every record to PolicyEngine. `PolicyEngineRunner` used directly (the documented Python entry point) does not route: it computes every year with PolicyEngine. The `taxsim` subcommand uses TAXSIM-35 through 2025 and skips later years. The [input guide](input-guide.md#which-engine-computes-each-record) has the full table.
 
 NBER's `taxsim35` Stata command is not part of this package. It sends every record to TAXSIM-35, and the copy NBER served on 2026-10-09 makes no reference to PolicyEngine. No interface switches engines except the ones built on `StitchedRunner`.
 
@@ -210,11 +210,11 @@ Results depend on the emulator’s input and output mappings, the tax rules in p
 
 **policyengine-taxsim.** Versioned in `pyproject.toml`. Each pull request adds a changelog fragment in `changelog.d/`; on merge to `main`, CI raises the version (major, minor or patch, from the fragment type), writes `CHANGELOG.md`, and publishes the release to PyPI.
 
-**policyengine-us.** Version 3.6.4 of the emulator requires policyengine-us 2.247.2 or later. A fresh install takes the newest compatible release. The [security notes](security-and-deployment.md#python-versions) list versions by Python release.
+**policyengine-us.** Version 3.7.0 of the emulator requires policyengine-us 2.247.2 or later. A fresh install takes the newest compatible release. The [security notes](security-and-deployment.md#python-versions) list versions by Python release.
 
 A new policyengine-us release can change results for any year, including past years, because fixes apply to every year a rule covers. To reproduce results:
 
-1. **Pin both packages**, for example `pip install policyengine-taxsim==3.6.4 policyengine-us==2.247.2`.
+1. **Pin both packages**, for example `pip install policyengine-taxsim==3.7.0 policyengine-us==2.247.2`.
 2. **Record the versions.** You can inspect package versions in Python.
    ```python
    from importlib.metadata import version
@@ -224,7 +224,7 @@ A new policyengine-us release can change results for any year, including past ye
    ```
    In R, use `policyengine_versions()`.
 
-   `policyengine-taxsim --version` shows the package and Python versions and the TAXSIM build. The easiest way to record a run is `policyengine-taxsim --provenance run.json < input.csv > output.csv`. The [JSON record](../README.md#recording-versions) includes versions, options, hashes and row counts.
+   From version 3.7.0, `policyengine-taxsim --version` shows the package and Python versions and the TAXSIM build. The easiest way to record a run is `policyengine-taxsim --provenance run.json < input.csv > output.csv`. The [JSON record](../README.md#recording-versions) includes versions, options, hashes and row counts.
 3. **Keep a copy of the packages.** PyPI can remove older releases. Save the files with `pip download` as shown in the [security notes](security-and-deployment.md#installing-without-internet-access).
 
 **TAXSIM-35 build.** The executables ship inside the policyengine-taxsim package, so pinning policyengine-taxsim pins them too.
@@ -245,7 +245,7 @@ Inputs:
 Calculations:
 
 - **Additional Medicare Tax.** PolicyEngine and the bundled TAXSIM-35 exclude this tax from `fiitax` and include it in `fica`, `tfica` and `addmed`.
-- **State income tax as a federal deduction.** By default each engine deducts the state income tax it computes, up to the federal limit on state and local taxes. For a single New York filer in 2023 with $84,000 of wages and $37,000 of mortgage interest, the bundled TAXSIM-35 build `cd2026120313` returns itemized deductions (`v17`) of $39,420: the mortgage interest plus $2,420 of state income tax. `--disable-salt` removes the deduction from PolicyEngine rows only, so it moves their federal results away from this build.
+- **State income tax as a federal deduction.** By default each engine deducts the state income tax it computes, up to the federal limit on state and local taxes. For a single New York filer in 2023 with $84,000 of wages and $37,000 of mortgage interest, the bundled TAXSIM-35 build `cd2026120313` returns itemized deductions (`v17`) of $39,420: the mortgage interest plus $2,420 of state income tax. `--disable-salt` removes the deduction from PolicyEngine rows only, so it moves their federal results away from this build. The [web runner](input-guide.md#the-web-runner-leaves-out-a-deduction) always sets this option.
 - **One-time state rebates.** PolicyEngine counts them in the tax year they are based on. TAXSIM-35 by default counts them in the year they are paid; its option 30 (`--taxsim-opt30` in `compare`) uses PolicyEngine's convention. `srebate` reports the amount either way.
 - **Maryland.** Both engines exclude county tax from `siitax`. PolicyEngine US 2.247.2 charges no income tax below the filing threshold and still pays refundable credits. For the couple in case 8 of `tests/test_md_local_tax_parity.py`, it gives a $189.73 refund. The bundled TAXSIM-35 gives zero.
 - **New York.** `siitax` excludes the payments made outside Form IT-201.

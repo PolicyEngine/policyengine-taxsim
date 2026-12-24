@@ -57,11 +57,24 @@ The emulator has two engines. PolicyEngine US computes 2021 and later. The bundl
 | R `policyengine_calculate_taxes()` | PolicyEngine | Bundled TAXSIM-35 |
 | R `policyengine_calculate_taxes(engine = "policyengine")` | PolicyEngine | PolicyEngine |
 | `policyengine-taxsim taxsim in.csv` | Bundled TAXSIM-35 through 2025, skips later years | Bundled TAXSIM-35 |
-| Web runner at policyengine.org/us/taxsim/run | PolicyEngine | TAXSIM-35, both on PolicyEngine's server |
+| Web runner at policyengine.org/us/taxsim/run | PolicyEngine, with `disable_salt` on (see below) | TAXSIM-35, both on PolicyEngine's server |
 
 `PolicyEngineRunner` computes years before 2021 with PolicyEngine, which this project validates against TAXSIM only from 2021 on, and so does the R package when asked to with `engine = "policyengine"`. Use the command line, `StitchedRunner` or the R package's default when your data include earlier years. The R package switched engines by year from version 0.2.0; earlier versions computed every year with PolicyEngine.
 
 NBER's own `taxsim35` command for Stata is separate software. It sends every record to TAXSIM-35, either a local `taxsim35.exe` or NBER's servers. The copy NBER served on 2026-10-09 contains no reference to PolicyEngine, so it does not switch engines by year. The year switch exists only in this package, in the interfaces marked above. See the [design document](design.md#routing-by-year) for how the switch works.
+
+### The web runner leaves out a deduction
+
+The web page sends `disable_salt: true` with every file and has no control to change it. The command line, Python and R leave that option off by default. With it on, records from 2021 on get no federal itemized deduction for state and local income or sales tax. The property tax deduction stays.
+
+What this means for your results:
+
+- **The same file can give different taxes on the web page than on your computer.** This mainly affects filers who itemize. Their federal tax can be higher on the web page, and `siitax` can differ too, because the option applies to the whole PolicyEngine calculation.
+- **Records before 2021 are not affected.** TAXSIM-35 computes them and does not receive the option.
+- **To include the deduction, run the file locally** with the command line, Python or R.
+- **To reproduce the web page's setting locally**, add `--disable-salt` on the command line or pass `disable_salt=True` to `StitchedRunner` or `PolicyEngineRunner`. The R package has no such option.
+
+The bundled TAXSIM-35 build takes this deduction, so the web page's setting moves federal results away from it. The [design document](design.md#known-differences-from-taxsim-35) gives an example.
 
 ## Input columns
 

@@ -13,6 +13,7 @@ columns are conserved on their way into PolicyEngine.
 
 import importlib.util
 import io
+import re
 from pathlib import Path
 
 import numpy as np
@@ -22,6 +23,7 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from policyengine_taxsim.runners import PolicyEngineRunner, StitchedRunner
+from policyengine_taxsim.runners.remote_taxsim_runner import RemoteTaxsimRunner
 from policyengine_taxsim.runners.taxsim_runner import TaxsimRunner
 
 REPO = Path(__file__).resolve().parents[1]
@@ -252,6 +254,30 @@ def test_bundled_taxsim_claims():
     itemizer, psemp, pbusinc = (row for _, row in results.iterrows())
     assert (itemizer["v17"], itemizer["siitax"]) == (39420, 2420)
     assert pbusinc["fica"] == psemp["fica"] > 0
+
+
+def test_web_page_disables_the_salt_deduction():
+    """The guide says the web page sends disable_salt: true with every file
+    and that the runners leave it off."""
+    assert "sends `disable_salt: true` with every file" in GUIDE
+    page = (REPO / "dashboard" / "src" / "components" / "CsvRunner.jsx").read_text(
+        encoding="utf-8"
+    )
+    # The browser run and the email run.
+    assert re.findall(r"disable_salt: *(\w+)", page) == ["true", "true"]
+    record = _frame(HEADER + "1,2023,5,1,50000\n")
+    assert PolicyEngineRunner(record).disable_salt is False
+    assert "disable_salt" not in StitchedRunner(record)._pe_kwargs
+
+
+def test_columns_the_remote_runner_leaves_out():
+    """The guides name the columns RemoteTaxsimRunner does not send to NBER
+    (#1592). Update them when it sends more."""
+    missing = set(TaxsimRunner.INCOME_COLUMNS) - set(RemoteTaxsimRunner.INCOME_COLUMNS)
+    assert missing == {"pbusinc", "sbusinc", "pprofinc", "sprofinc"}
+    for name in ("design.md", "security-and-deployment.md"):
+        text = (REPO / "docs" / name).read_text(encoding="utf-8")
+        assert "`pbusinc`, `sbusinc`, `pprofinc` and `sprofinc`" in text, name
 
 
 def test_unknown_and_misspelled_columns_are_ignored():

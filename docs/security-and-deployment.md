@@ -52,7 +52,7 @@ Several installed packages can make network requests (requests, urllib3, httpx2,
 |---|---|---|---|
 | Installing with pip or uv | Install and upgrade | PyPI (or your configured mirror); GitHub for `git+https://` installs | Package requests |
 | R package setup, `setup_policyengine()` | Run once by you, or automatically by the first `policyengine_calculate_taxes()` when no environment exists | PyPI (or your configured mirror), to install the policyengine-taxsim release that matches the R package; also downloads Miniconda through reticulate when no compatible Python is installed. With `wheel_dir`, nothing: it installs from that folder (`--no-index --find-links`) and stops instead of downloading Miniconda | Package requests |
-| `StitchedRunner(..., use_remote_taxsim=True)` or `RemoteTaxsimRunner` | Only when Python code asks for it; no command-line flag sets it | NBER, `https://taxsim.nber.org/taxsim35/redirect.cgi` | Records before 2021, all TAXSIM input columns |
+| `StitchedRunner(..., use_remote_taxsim=True)` or `RemoteTaxsimRunner` | Only when Python code asks for it; no command-line flag sets it | NBER, `https://taxsim.nber.org/taxsim35/redirect.cgi` | `StitchedRunner`: records before 2021. `RemoteTaxsimRunner` used directly: every record. Both send all TAXSIM input columns except `pbusinc`, `sbusinc`, `pprofinc` and `sprofinc`, which they leave out without a warning, so tax on that income is missing ([#1592](https://github.com/PolicyEngine/policyengine-taxsim/issues/1592)) |
 | Local API server, `uvicorn policyengine_taxsim.api:local_app` | Only if you start it; needs the `api` extra and the `modal` package | NBER for records before 2021; Mailchimp and Resend if its email endpoint is used | As above, plus the email address and the results |
 | Web runner at policyengine.org/us/taxsim/run | When you upload a file in a browser | PolicyEngine's API on Modal (`policyengine--policyengine-taxsim-taxsimapi-serve.modal.run`) | The whole uploaded CSV |
 | Web runner, "email results" option | When you ask for results by email | The same API, which sends results through Resend and, if "Keep me updated" is checked (it is by default), adds the address to PolicyEngine's Mailchimp list | The CSV, the email address, and the results as an attachment |
@@ -72,13 +72,13 @@ The full set of checks ran once, on versions older than the ones this guide desc
 4. **Inspecting the executables'** imported libraries and symbols. The package has replaced those executables since.
 5. **Installing offline.** The install step of the [offline installation](#installing-without-internet-access) was carried out on macOS with Python 3.11 inside the same no-network sandbox, using uv's equivalents of the pip commands (`uv pip install --no-index --find-links ... --require-hashes`), and the check command printed the expected result. The `pip download` commands themselves were not run. Their `--platform` flags were checked by computing the tags pip accepts with the `packaging` library: in each of the five October snapshots, every package had a file with a listed hash that those flags accept.
 
-**On 2026-12-24**, with policyengine-taxsim 3.6.4 and its TAXSIM-35 build `cd2026120313`:
+**On 2026-12-24**, with TAXSIM-35 build `cd2026120313` and, except where noted, the code of policyengine-taxsim 3.6.4 plus the changes in [#1590](https://github.com/PolicyEngine/policyengine-taxsim/pull/1590), which were released as 3.7.0 that day:
 
 - **Audit hook.** `tests/test_no_network.py` passed on Linux with Python 3.11.18 and policyengine-us 2.247.2. The hook saw no outbound connection, DNS lookup or HTTP request. The temporary directory was empty after the run.
-- **Blocking the network, on Linux.** CI's `r-package-install` job computed a 2019 record (TAXSIM-35) and a 2023 record (PolicyEngine) through the R package in a network namespace with no network access. It used Python 3.11 and policyengine-us 2.247.2.
+- **Blocking the network, on Linux.** CI's `r-package-install` job computed a 2019 record (TAXSIM-35) and a 2023 record (PolicyEngine) through the R package in a network namespace with no network access. It used Python 3.11, the released policyengine-taxsim 3.6.4 and policyengine-us 2.247.2. The same job passed later that day with the released policyengine-taxsim 3.7.0 and policyengine-us 2.273.0.
 - **Code review of policyengine-taxsim only.** Its network calls are in `api.py` and `runners/remote_taxsim_runner.py`, which the table above covers.
 - **Inspecting the executables** the emulator runs. [Bundled TAXSIM-35 executables](#bundled-taxsim-35-executables) gives the results.
-- **Installing offline** on Linux, as described under [Installing without internet access](#installing-without-internet-access).
+- **Installing offline** on Linux with the released policyengine-taxsim 3.6.4, as described under [Installing without internet access](#installing-without-internet-access).
 
 **Not repeated since October:** the review of policyengine-us, policyengine-core and spm-calculator, and steps 2 and 3 for the stdin command.
 
@@ -109,7 +109,7 @@ Protect both copies. Absolute file paths and package sources can reveal a user n
 
 Treat the temporary directory as holding your data.
 
-**On Windows, a run with records from 2021 on leaves files behind.** The emulator tries to delete each chunk's HDF5 file while it still holds it open, Windows refuses, and the emulator ignores the failure. In the Windows CI job on 2026-12-24 (policyengine-taxsim 3.6.4, policyengine-us 2.247.2), a normal run with two PolicyEngine chunks left two `.h5` files in the temporary directory. Delete them after each run.
+**On Windows, a run with records from 2021 on leaves files behind.** The emulator tries to delete each chunk's HDF5 file while it still holds it open, Windows refuses, and the emulator ignores the failure. In the Windows CI job on 2026-12-24 (policyengine-taxsim 3.6.4, policyengine-us 2.247.2), a normal run with two PolicyEngine chunks left two `.h5` files in the temporary directory. The job did the same later that day with policyengine-taxsim 3.7.0 and policyengine-us 2.273.0. Delete them after each run.
 
 On every system, the emulator tries to delete its temporary files when each chunk or batch ends, including after an error, but deletion is not guaranteed:
 
@@ -168,7 +168,7 @@ The package installs TAXSIM-35 in `share/policyengine_taxsim/` inside the Python
 
 What this means in practice:
 
-- Python 3.10 and earlier cannot install policyengine-taxsim 3.6.4.
+- Python 3.10 and earlier cannot install policyengine-taxsim 3.7.0.
 - You can install a newer Python alongside the system Python and give the emulator its own environment.
 - CI tests Python 3.11. Python 3.12 through 3.14 resolve the same packages with newer versions of contourpy, networkx and NumPy.
 
@@ -311,7 +311,7 @@ pip download --dest wheels --only-binary=:all: \
 pip download --dest wheels --only-binary=:all: --no-deps \
     --platform manylinux_2_28_x86_64 --platform manylinux2014_x86_64 \
     --python-version 3.11 \
-    policyengine-taxsim==3.6.4
+    policyengine-taxsim==3.7.0
 ```
 
 Both `--platform` flags are needed. pip does not treat `manylinux_2_28` as covering older tags, and many packages' Linux files carry only the `manylinux2014` tag (which pip also takes to cover `manylinux2010` and `manylinux1`). For another Python version, change `--python-version` and the requirements file. On Windows and macOS a few packages differ (see the list under the dependency table), so first resolve the snapshot for that platform: run the `uv pip compile` command at the top of the requirements file with a different `--python-platform`, then download with that platform's tag (`win_amd64` for 64-bit Windows). If the connected machine has the same operating system and Python version as the target, leave out `--platform` and `--python-version`.
@@ -323,18 +323,18 @@ python3.11 -m venv taxsim-env
 taxsim-env/bin/pip install --no-index --find-links wheels \
     --require-hashes -r requirements-py3.11.txt
 taxsim-env/bin/pip install --no-index --find-links wheels --no-deps \
-    policyengine-taxsim==3.6.4
+    policyengine-taxsim==3.7.0
 ```
 
-`--require-hashes` makes pip refuse any file whose SHA-256 differs from the snapshot. To install into an internal package repository instead, upload the contents of `wheels/` and install `policyengine-taxsim==3.6.4` from it as usual.
+`--require-hashes` makes pip refuse any file whose SHA-256 differs from the snapshot. To install into an internal package repository instead, upload the contents of `wheels/` and install `policyengine-taxsim==3.7.0` from it as usual.
 
-The two download commands and the offline install passed on Linux x86-64 with Python 3.11 on 2026-12-24. With policyengine-us 2.247.2, the command below gives `fiitax` 4358 and `siitax` 2255.
+These download and install commands passed on Linux x86-64 with Python 3.11 on 2026-12-24 with `policyengine-taxsim==3.6.4`. They have not been repeated with 3.7.0, which requires the same dependencies. With policyengine-us 2.247.2, the command below gives `fiitax` 4358 and `siitax` 2255.
 
 ```bash
 printf 'taxsimid,year,state,mstat,page,pwages\n1,2023,33,1,30,52000\n' | taxsim-env/bin/policyengine-taxsim
 ```
 
-The R package 0.2.0 requests policyengine-taxsim 3.6.4 by default. `setup_policyengine(wheel_dir = "wheels")` installs offline with `--no-index --find-links`. It does not verify the requirements file’s hashes. If you have several Python installations, pass the matching interpreter as `python`.
+The R package 0.2.0 requests policyengine-taxsim 3.7.0 by default. `setup_policyengine(wheel_dir = "wheels")` installs offline with `--no-index --find-links`. It does not verify the requirements file’s hashes. If you have several Python installations, pass the matching interpreter as `python`.
 
 ## Updates and patching
 
