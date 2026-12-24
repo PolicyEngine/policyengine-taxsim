@@ -59,11 +59,11 @@ NBER's `taxsim35` Stata command is not part of this package. It sends every reco
 `PolicyEngineRunner` (`policyengine_taxsim/runners/policyengine_runner.py`) computes records with a PolicyEngine US `Microsimulation`. Rather than build one household at a time, it turns a batch of records into a dataset and simulates them together:
 
 1. **Checks.** `BaseTaxRunner` requires a `year` column, numbers the records 1, 2, 3, ... when there is no `taxsimid` column, and converts `statefip` to an SOI `state`. `PolicyEngineRunner` then rejects state codes outside 0 to 51. The [input guide](input-guide.md#what-the-emulator-rejects) lists every check.
-2. **Chunks.** Records are grouped by year and split into chunks of at most 10,000 (`CHUNK_SIZE`). Each chunk is simulated separately.
+2. **Chunks.** PolicyEngine groups records by year and simulates up to 10,000 at a time by default. Set `--chunk-size` to change the limit.
 3. **Defaults.** `TaxsimMicrosimDataset._apply_defaults_vectorized` fills missing columns and blank cells (ages 40 for adults and 10 for dependents, `mstat` 1, and so on) and converts TAXSIM-32 dependent counts to ages.
 4. **People and units.** Each record becomes one household containing one tax unit, family, SPM unit and marital unit. The household has a primary taxpayer, a spouse when `mstat` is 2, and `depx` dependents. `mstat` 6 sets `is_separated` on the primary taxpayer and `cohabitating_spouses` on the unit, and PolicyEngine US then derives the filing status (separate, or head of household when a qualifying child allows it).
 5. **Amounts.** Each TAXSIM column sets one PolicyEngine variable for a particular person. Per-person columns (`pwages`, `swages`, ...) go to that person. Household columns (interest, dividends, capital gains, S corporation income) are split evenly on joint returns. Pensions and Social Security follow an age rule that keeps state retirement exclusions from being lost on a younger spouse. The [input guide](input-guide.md#how-the-emulator-reads-each-column) has the generated table for every column; the mapping itself is `taxsim_to_policyengine` in `variable_mappings.yaml`, with the per-person rules in `TaxsimMicrosimDataset`.
-6. **Fixed inputs.** TAXSIM-35 has no inputs for public benefits, use taxes and some state payments, so the dataset sets these on every record regardless of the input file (generated from the dataset built for a minimal record):
+6. **Fixed inputs.** The dataset uses these values for every record. TAXSIM-35 has no inputs for these benefits, use taxes and state payments.
 
 <!-- BEGIN GENERATED: fixed-inputs -->
 - `ak_energy_relief` = 0
@@ -77,7 +77,6 @@ NBER's `taxsim35` Stata command is not part of this package. It sends every reco
 - `id_grocery_credit_qualified_months` = 12
 - `il_use_tax` = 0
 - `ma_covid_19_essential_employee_premium_pay_program` = 0
-- `me_affordability_payment` = 0
 - `medical_expense_health_insurance_premiums` = 0
 - `nc_use_tax` = 0
 - `ok_use_tax` = 0
@@ -89,8 +88,8 @@ NBER's `taxsim35` Stata command is not part of this package. It sends every reco
 - `wic` = 0
 <!-- END GENERATED: fixed-inputs -->
 
-   The comments in `TaxsimMicrosimDataset._initialize_dataset_structure` and `generate` give each one's reason. For example, `medical_expense_health_insurance_premiums` is zeroed so that PolicyEngine's imputed Medicare premiums don't reach state medical deductions TAXSIM-35 never sees.
-7. **Temporary file.** The dataset is written to a temporary HDF5 file, read by the `Microsimulation`, and deleted when the chunk finishes.
+   For example, setting `medical_expense_health_insurance_premiums` to zero keeps imputed Medicare premiums out of state medical deductions.
+7. **Temporary file.** The dataset builder writes an HDF5 file for the simulation and tries to delete it after the chunk finishes.
 
 States: PolicyEngine always simulates a household in some state. A record with `state` 0 (no state tax) is simulated in Texas, which has no income tax, and reported as state 0. Because TAXSIM-35 files no state return for state 0, it also deducts no state or local income or sales tax, so the emulator zeroes that deduction for state-0 records. A chunk that mixes state-0 and other records is simulated twice, with and without the deduction, and each record takes the matching result.
 
@@ -102,12 +101,14 @@ After building the `Microsimulation`, `PolicyEngineRunner._build_configured_sim`
 |---|---|---|
 | `passive_partnership_s_corp_income` | Always | Classifies `scorp` income for the net investment income tax: passive by default (TAXSIM-35's convention), active with `--scorp-treatment active` |
 | `state_and_local_sales_or_income_tax` | `state` 0, or `--disable-salt` | TAXSIM-35 deducts no state income or sales tax without a state return. `--disable-salt` removes it for every record, to match TAXSIM-35's federal treatment of state tax |
-| `w2_wages_from_qualified_business` | `--assume-w2-wages` | Assumes enough W-2 wages that the QBI deduction's wage limit never binds, as TAXSIM-35 does for `pbusinc` |
+| `takes_up_aca_if_eligible` | Always | TAXSIM has no marketplace coverage input. The emulator turns off automatic enrollment. |
+| `is_full_time_student` | Always | TAXSIM has no student status input. The emulator sets it to false. |
+| `eitc_demographic_eligible`, `rrc_adult_count_with_valid_ssn`, `rrc_arpa_dependents_with_valid_ssn` | `mstat` 8 | Exclude dependent filers from the EITC and recovery rebate. |
+| `w2_wages_from_qualified_business`, `sstb_w2_wages_from_qualified_business` | `--assume-w2-wages` | Assumes enough W-2 wages that the QBI deduction's wage limit never binds, as TAXSIM-35 does for `pbusinc` |
 | `rental_income_would_be_qualified` | Any `otherprop` | TAXSIM-35 gives no QBI deduction on `otherprop`; PolicyEngine would otherwise treat rental income as qualified |
 | `mn_renters_credit_qualifying_crp` | Minnesota renters | Assumes the Certificate of Rent Paid that Minnesota's renter's credit requires and TAXSIM-35 inputs can't record |
 | `ssi`, `snap`, `tanf`, `wic`, and the state SSI supplements `ca_state_supplement`, `co_state_supplement`, `ma_state_supplement`, `nm_ssi_state_supplement`, `sc_ssi_state_supplement` and `tx_ssi_state_supplement` | Always | Benefits PolicyEngine would otherwise compute; TAXSIM-35 has none, and some count as income in state credits |
-| `md_local_income_tax_before_refundable_credits` | Maryland | Makes Maryland `siitax` state-only, with no county income tax. TAXSIM-35 builds differ on this: see Known differences |
-| `utilities_included_in_rent` | Maine renters | Maine's property tax fairness credit excludes utilities from rent; TAXSIM-35's `rentpaid` is gross rent |
+| `md_local_income_tax_before_refundable_credits` | Maryland | Excludes Maryland county income tax from `siitax` |
 | `ny_additional_ctc`, `ny_inflation_refund_credit`, `ny_supplemental_eitc` | New York | Payments made outside Form IT-201, which TAXSIM-35's `siitax` excludes |
 
 ## Where each output comes from
@@ -119,71 +120,71 @@ After building the `Microsimulation`, `PolicyEngineRunner._build_configured_sim`
 - `srebate` is the state tax with one-time state rebates set to 0, minus the actual state tax, computed on a second simulation with those rebates forced to 0. The rebates:
 
 <!-- BEGIN GENERATED: one-time-rebates -->
-`az_families_tax_rebate`, `co_tabor_cash_back`, `ct_child_tax_rebate`, `de_relief_rebate`, `ga_surplus_tax_rebate`, `hi_act_115_rebate`, `id_2022_rebate`, `id_special_season_rebate`, `il_income_tax_rebate`, `il_property_tax_rebate`, `in_automatic_refund_rebate`, `ma_taxpayer_refund_rebate`, `me_relief_rebate`, `mt_income_tax_rebate`, `nm_2021_income_rebate`, `nm_additional_2021_income_rebate`, `nm_supplemental_2021_income_rebate`, `or_kicker`, `ri_child_tax_rebate`, `sc_2022_rebate`, `va_rebate`
+`az_families_tax_rebate`, `co_tabor_cash_back`, `ct_child_tax_rebate`, `de_relief_rebate`, `ga_surplus_tax_rebate`, `hi_act_115_rebate`, `id_2022_rebate`, `id_special_season_rebate`, `il_income_tax_rebate`, `il_property_tax_rebate`, `in_automatic_refund_rebate`, `ma_taxpayer_refund_rebate`, `me_affordability_payment`, `me_relief_rebate`, `mt_income_tax_rebate`, `nm_2021_income_rebate`, `nm_additional_2021_income_rebate`, `nm_supplemental_2021_income_rebate`, `or_kicker`, `ri_child_tax_rebate`, `sc_2022_rebate`, `va_rebate`
 <!-- END GENERATED: one-time-rebates -->
 
 - `frate` and `srate` raise wages by $100, split between spouses in proportion to their wages, and report the change in federal or state income tax as a percentage. TAXSIM-35 uses a one-cent change in batch mode; PolicyEngine computes in 32-bit floating point, where one cent is too small.
-- Amounts are rounded to cents but stored as 32-bit floats, so they can print with extra digits (4009.199951171875 for 4009.20).
-- With `idtl` 5, the stdin command writes the full text report (`policyengine_taxsim/core/text_formatter.py`) instead of CSV.
+- PolicyEngine returns 64-bit floats. It rounds amounts to cents and marginal rates to four decimal places. `StitchedRunner` preserves the precision of parsed TAXSIM amounts.
+- The stdin command prints labeled reports for `idtl` 5 before the CSV for any other records.
 
 Every output (generated from `variable_mappings.yaml`):
 
 <!-- BEGIN GENERATED: output-sources -->
 | Output | TAXSIM-35 description | Computed from | idtl |
 |---|---|---|---|
-| `taxsimid` | Record ID | The input value | 0, 2, 5 |
-| `year` | Year | The input value | 0, 2, 5 |
-| `state` | State (SOI code) | The input value | 0, 2, 5 |
-| `fiitax` | Federal IIT Liability | `income_tax`. Includes the net investment income tax but not the Additional Medicare Tax, which is in `fica`, `tfica` and `addmed` | 0, 2, 5 |
-| `siitax` | State IIT Liability | `state_income_tax` | 0, 2, 5 |
-| `fica` | FICA (OADSI and HI, sum of employee AND employer including Additional Medicare Tax) | `taxsim_fica` | 0, 2, 5 |
-| `frate` | Federal Marginal Rate | Change in `income_tax` when wages rise by $100, as a percentage | 0, 2, 5 |
-| `srate` | State Marginal Rate | Change in `state_income_tax` when wages rise by $100, as a percentage | 0, 2, 5 |
-| `ficar` | FICA rate | Not produced on PolicyEngine rows | 0, 2 |
-| `tfica` | Taxpayer liability for FICA | `taxsim_tfica` | 0, 2, 5 |
-| `v10` | Federal AGI | `adjusted_gross_income` | 2, 5 |
-| `v11` | UI in AGI | `tax_unit_taxable_unemployment_compensation` | 2, 5 |
-| `v12` | Social Security in AGI | `tax_unit_taxable_social_security` | 2, 5 |
-| `v13` | Zero Bracket Amount / Standard Deduction | `standard_deduction` | 2, 5 |
-| `v14` | Personal Exemptions | `exemptions` | 2, 5 |
-| `v15` | Exemption Phaseout | Not produced on PolicyEngine rows | 2, 5 |
-| `v16` | Deduction Phaseout | Not produced on PolicyEngine rows | 2, 5 |
-| `v17` | Itemized Deductions in taxable income | `itemized_taxable_income_deductions` | 2, 5 |
+| `taxsimid` | 1. Record ID: | The input value | 0, 2, 5 |
+| `year` | 2. Year: | The input value | 0, 2, 5 |
+| `state` | 3. State (SOI code): | The input value | 0, 2, 5 |
+| `fiitax` | 4. Federal IIT Liability: | `income_tax`. Includes the net investment income tax but not the Additional Medicare Tax, which is in `fica`, `tfica` and `addmed` | 0, 2, 5 |
+| `siitax` | 5. State IIT Liability: | `state_income_tax` | 0, 2, 5 |
+| `fica` | 6. SS Payroll Tax Liability: | `taxsim_fica` | 0, 2, 5 |
+| `frate` | 7. Federal Marginal Rate: | Change in `income_tax` when wages rise by $100, as a percentage | 0, 2, 5 |
+| `srate` | 8. State Marginal Rate: | Change in `state_income_tax` when wages rise by $100, as a percentage | 0, 2, 5 |
+| `ficar` | 9. Taxpayer SS Rate: | Not produced on PolicyEngine rows | 0, 2, 5 |
+| `tfica` | Taxpayer share of FICA | `taxsim_tfica` | 0, 2, 5 |
+| `v10` | 10. Federal AGI | `adjusted_gross_income` | 2, 5 |
+| `v11` | 11. UI in AGI 1979+ | `tax_unit_taxable_unemployment_compensation` | 2, 5 |
+| `v12` | 12. Social Security in AGI 84 | `tax_unit_taxable_social_security` | 2, 5 |
+| `v13` | 13. Zero Bracket Amount | `standard_deduction` | 2, 5 |
+| `v14` | 14. Personal Exemptions | `exemptions` | 2, 5 |
+| `v15` | 15. Exemption Phaseout 1991+ | Not produced on PolicyEngine rows | 2, 5 |
+| `v16` | 16. Deduction Phaseout 1991+ | Not produced on PolicyEngine rows | 2, 5 |
+| `v17` | 17. Itemized Deductions | `itemized_taxable_income_deductions` | 2, 5 |
 | `qbid` | QBI deduction | `qualified_business_income_deduction` | 2, 5 |
 | `niit` | Net Investment Income Tax | `net_investment_income_tax` | 2, 5 |
-| `addmed` |  | `additional_medicare_tax` | 2 |
-| `v18` | Federal Taxable Income | `taxable_income` | 2, 5 |
-| `v19` | Federal Regular Tax | `income_tax_main_rates` | 2, 5 |
-| `v20` | Exemption Surtax | Not produced on PolicyEngine rows | 2, 5 |
-| `v21` | General Tax Credit | Not produced on PolicyEngine rows | 2, 5 |
-| `v22` | Child Tax Credit | `ctc_value`. In years when the credit is not fully refundable, capped at `ctc_limiting_tax_liability`, so it reports the non-refundable part | 2, 5 |
-| `v23` | Reserved | Not produced on PolicyEngine rows | 2, 5 |
-| `v24` | Child Care Credit | `cdcc` | 2, 5 |
-| `v25` | Earned Income Credit | `eitc` | 2, 5 |
-| `v26` | Income for the Alternative Minimum Tax | `amt_income` | 2, 5 |
-| `v27` | AMT Liability after credit for regular tax and other allowed credits | `alternative_minimum_tax` | 2, 5 |
-| `v28` | Federal Income Tax Before Credits | `income_tax_main_rates` + `capital_gains_tax` | 2, 5 |
-| `v29` | FICA | `taxsim_tfica` | 2, 5 |
-| `v30` | State Household Income | Not produced on PolicyEngine rows | 2, 5 |
-| `v31` | State Rent Expense (imputation for property tax credit) | Not produced on PolicyEngine rows | 2, 5 |
+| `addmed` | 44. Medicare Tax on Earnings | `additional_medicare_tax` | 2, 5 |
+| `v18` | 18. Federal Taxable Income | `taxable_income` | 2, 5 |
+| `v19` | 19. Federal Regular Tax | `tax_on_taxable_income_at_main_rates` | 2, 5 |
+| `v20` | 20. Exemption Surtax 1988-96 | Not produced on PolicyEngine rows | 2, 5 |
+| `v21` | 21. General Tax Credit 1975-8 | Not produced on PolicyEngine rows | 2, 5 |
+| `v22` | 22. Child Tax Credit 1998+ | `ctc_value`. In years when the credit is not fully refundable, capped at `ctc_limiting_tax_liability`, so it reports the non-refundable part | 2, 5 |
+| `v23` | 23  Refundable Part | Not produced on PolicyEngine rows | 2, 5 |
+| `v24` | 24. Child Care Credit 1976+ | `cdcc` | 2, 5 |
+| `v25` | 25. Earned Income Credit 1975 | `eitc` | 2, 5 |
+| `v26` | 26. Alternative Min Income: | `amt_income` | 2, 5 |
+| `v27` | 27. AMT | `alternative_minimum_tax` | 2, 5 |
+| `v28` | 28. Income Tax Before Credits | `income_tax_main_rates` + `capital_gains_tax` | 2, 5 |
+| `v29` | 29. FICA | `taxsim_fica` | 2, 5 |
+| `v30` | 30. Household Income | Not produced on PolicyEngine rows | 2, 5 |
+| `v31` | 31. Rent | Not produced on PolicyEngine rows | 2, 5 |
 | `v32` | 32. AGI | A state-specific variable (41 states mapped) | 2, 5 |
 | `v33` | 33. Exemptions | Not produced on PolicyEngine rows | 2, 5 |
 | `v34` | 34. Standard Deduction | `state_standard_deduction` | 2, 5 |
 | `v35` | 35. Itemized Deductions | `state_itemized_deductions` | 2, 5 |
-| `v36` | 36. Taxable Income | A state-specific variable (42 states mapped) | 2, 5 |
-| `staxbc` | Tax before credits | A state-specific variable (44 states mapped). For Delaware couples who elect to file separately on a combined return, the sum of the two separate taxes | 5 |
-| `srebate` | State One-Time Rebate | `state_income_tax` with one-time state rebates set to 0, minus `state_income_tax` | 2, 5 |
-| `v41` | State Bracket Rate | Not produced on PolicyEngine rows | 5 |
+| `v36` | 36. Taxable Income | A state-specific variable (43 states mapped) | 2, 5 |
+| `staxbc` | Tax before credits | A state-specific variable (44 states mapped). For Delaware couples who elect to file separately on a combined return, the sum of the two separate taxes | 2, 5 |
+| `srebate` | Rebate | `state_income_tax` with one-time state rebates set to 0, minus `state_income_tax` | 2, 5 |
+| `v41` | Bracket Rate | Not produced on PolicyEngine rows | 2, 5 |
 | `v37` | 37. Property Tax Credit | A state-specific variable (15 states mapped) | 2, 5 |
 | `v38` | 38. Child Care Credit | A state-specific variable (27 states mapped) | 2, 5 |
 | `v39` | 39. EIC | A state-specific variable (31 states mapped) | 2, 5 |
-| `sctc` | Child Tax Credit | `taxsim_sctc` adapter (state-specific rules) | 5 |
+| `sctc` | Child Tax Credit | `taxsim_sctc` adapter (state-specific rules) | 2, 5 |
 | `v40` | 40. Total Credits | `state_non_refundable_credits` + `state_refundable_credits`. Summed with one-time state rebates set to 0; they are reported in `srebate` instead | 2, 5 |
-| `v42` | 42. Earned Self-Employment Income for FICA | Always 0 on PolicyEngine rows | 2, 5 |
-| `v43` | Medicare Tax on Unearned Income | Always 0 on PolicyEngine rows | 2, 5 |
-| `v44` | 44. Medicare Tax on Earnings | `employee_medicare_tax` + `additional_medicare_tax` | 2 |
-| `actc` | Refundable Part of CTC | `refundable_ctc` | 2, 5 |
-| `cares` | Cares Recovery Rebates | `recovery_rebate_credit` | 2, 5 |
+| `actc` | Additional CTC | `refundable_ctc` | 2, 5 |
+| `cares` | 45. CARES Recovery Rebates | `recovery_rebate_credit` | 2, 5 |
+| `senergy` | Energy/Fuel credit | Not produced on PolicyEngine rows | 2, 5 |
+| `sptcr` | General/Food/Low Inc crd | Not produced on PolicyEngine rows | 2, 5 |
+| `samt` | AMT | Not produced on PolicyEngine rows | 2, 5 |
 <!-- END GENERATED: output-sources -->
 
 ## Records computed by TAXSIM-35
@@ -199,8 +200,8 @@ The runtime executables come from the `PolicyEngine/taxsim` release `v2026.12.08
 
 The bundled build `cd2026120313` covers 1960 through 2025. Keep these limits in mind.
 
-- **No state check.** `PolicyEngineRunner` validates `state`; `TaxsimRunner` passes it through. An unknown code stops the run. `state` -1 makes TAXSIM-35 return a row for every state, and `StitchedRunner` keeps only as many rows as it sent: the -1 record comes back as Alabama, and the pre-2021 records after it are replaced by its rows for other states.
-- **`idtl` 5 does not work.** TAXSIM-35 answers `idtl` 5 with a text report. The fallback parser (`_parse_verbose_taxsim_output`) reads only the standard columns from it and returns one record however many were sent, so `StitchedRunner` returns the standard columns for one record and fails with an index error for two or more. Use `idtl` 2.
+- **State codes.** TAXSIM-35 rejects unknown codes. For `state` -1, `StitchedRunner` keeps all 51 results and preserves the order of later records.
+- **`idtl` 5 does not work.** TAXSIM-35 answers `idtl` 5 with a text report. The fallback parser (`_parse_verbose_taxsim_output`) reads only the standard columns from it and returns one record however many were sent, so `StitchedRunner` returns the standard columns for one record and reports a row count error for two or more. Use `idtl` 2.
 - **Marginal rates are 0.** The build returns `frate` and `srate` of 0.
 
 ## Versions and pinning
@@ -234,12 +235,12 @@ Where the emulator knowingly differs from TAXSIM-35, as documented in this repos
 
 Inputs:
 
-- `nonprop` is split by sign: a positive amount becomes miscellaneous income (alimony income in Alabama, Arkansas and Mississippi), and a negative amount becomes an above-the-line deduction (`alimony_expense`). The bundled TAXSIM-35 build counts `nonprop` as earned income for the EITC; the emulator does not (`tests/test_nonprop_mapping.py`).
-- `mstat` 8, a dependent filing their own return, is computed as an ordinary unmarried filer ([#1218](https://github.com/PolicyEngine/policyengine-taxsim/pull/1218) proposes support).
+- Positive `nonprop` becomes `miscellaneous_income` in every state. Negative `nonprop` becomes `alimony_expense`.
+- With `mstat` 8, PolicyEngine sets `claimed_as_dependent_on_another_return` for the filer and applies the dependent standard deduction.
 - Spouse columns on a non-joint return are ignored; TAXSIM-35 rejects them.
-- `state` -1 (compute every state) is not supported.
+- PolicyEngine rejects `state` -1. TAXSIM-35 expands it to all states and DC.
 - PolicyEngine rows accept an 11th dependent age (`age11`); TAXSIM-35 accepts 10.
-- Benefits, use taxes and the other fixed inputs above are zero, as TAXSIM-35 has no inputs for them.
+- The emulator sets benefits and use taxes to zero. It assumes 12 qualifying months for the Idaho grocery credit.
 
 Calculations:
 
@@ -253,8 +254,8 @@ Calculations:
 - **S corporation income and the net investment income tax.** Passive by default; see `--scorp-treatment` in the README.
 - **Married filing separately.** `tests/test_married_filing_separately.py` documents the separate-return cases where the bundled TAXSIM-35 build and the emulator differ and the emulator deliberately does not copy TAXSIM-35.
 - **Marginal rates.** PolicyEngine rows use a $100 wage change instead of one cent; see above. The bundled TAXSIM-35 build returns `frate` and `srate` of 0 on the records checked, so pre-2021 rows carry no usable marginal rates.
-- **Payroll taxes.** On PolicyEngine rows `tfica` includes employee state payroll taxes and contributions (policyengine-us's `employee_state_payroll_tax`, which covers 14 states in policyengine-us 2.38); `fica` does not, and the bundled TAXSIM-35 build's `tfica` had none on the California record checked. In New York in 2023, $52,000 of wages gives `fica` 7,956.00 and `tfica` 4,009.20: half of `fica` (3,978.00) plus 31.20.
-- **Outputs not produced.** Outputs marked "Not produced" in the table above are absent on PolicyEngine rows, and `v42` and `v43` are always 0.
+- **Payroll taxes.** `tfica` excludes employee state payroll contributions. For $52,000 of New York wages in 2023, PolicyEngine returns $7,956 in `fica` and $3,978 in `tfica`.
+- **Missing outputs.** PolicyEngine omits `senergy`, `sptcr`, `samt` and the other columns marked “Not produced” in the table.
 
 ## Testing
 

@@ -2,7 +2,7 @@
 
 This guide is for analysts who want to compute taxes for their own records, such as a survey extract, with policyengine-taxsim. It covers every input column the emulator reads, what it does with blanks and unexpected values, and a complete example that goes from a survey file to taxes merged back onto it, in Python, Stata and R.
 
-The tables marked as generated are produced by `scripts/generate_docs_reference.py`, which runs the emulator's input code on test records and reads its mapping files. `tests/test_docs_reference.py` regenerates them and fails when the committed tables differ, so they show what the code in this commit does for the cases the generator tries.
+Use the [input columns](#input-columns) to prepare a file and [check how the emulator handles blanks](#how-the-emulator-reads-each-column) before running it.
 
 Contents:
 
@@ -65,7 +65,7 @@ NBER's own `taxsim35` command for Stata is separate software. It sends every rec
 
 ## Input columns
 
-What each column means. The descriptions come from [`docs/reference/input_variables.yaml`](reference/input_variables.yaml), which the tests check against the columns the code reads. Where a note cites TAXSIM-35, it follows [NBER's input documentation](https://taxsim.nber.org/taxsimtest/).
+The table lists the meaning and valid values of each column. See also [NBER’s input documentation](https://taxsim.nber.org/taxsimtest/).
 
 <!-- BEGIN GENERATED: input-columns -->
 #### Record and filing unit
@@ -74,9 +74,9 @@ What each column means. The descriptions come from [`docs/reference/input_variab
 |---|---|---|---|
 | `taxsimid` | Record identifier, returned unchanged in the output so you can merge results back onto your data. | Number | Any non-negative number. Give every record its own value; if the column is left out, records are numbered 1, 2, 3, ... in file order. In Stata, store it as `double`. |
 | `year` | Tax year. Required. | Four-digit year | A whole number. 2021 and later are computed by PolicyEngine; earlier years by the bundled TAXSIM-35 executable, which covers 1960 onward (state must be 0 before 1977, per TAXSIM-35). |
-| `state` | State of residence, as a TAXSIM SOI code. | Code | 1 (Alabama) to 51 (Wyoming), in alphabetical order with DC as 9; 0 for no state tax. Never -1 (TAXSIM's every-state option), which records from 2021 on reject and earlier records answer wrongly. Use `state` or `statefip`, not both. |
+| `state` | State of residence, as a TAXSIM SOI code. | Code | 1 (Alabama) to 51 (Wyoming), in alphabetical order with DC as 9; 0 for no state tax. For years before 2021, -1 returns one row per state and DC. PolicyEngine rejects -1. Use `state` or `statefip`, not both. |
 | `statefip` | State of residence, as a FIPS code. An alternative to `state`. | Code | 1 (Alabama) to 56 (Wyoming), including 11 for DC; 0 or blank to use `state` instead. Codes that are not a state or DC (3, 7, 14, 43, 52) are rejected, as is a record with both `state` and `statefip` nonzero. |
-| `mstat` | Filing status. | Code | 1 unmarried (filed as head of household when a dependent qualifies), 2 married filing jointly, 6 married filing separately. TAXSIM-35 also defines 8 (dependent taxpayer); see "Values the emulator does not check". |
+| `mstat` | Filing status. | Code | 1 unmarried (filed as head of household when a dependent qualifies), 2 married filing jointly, 6 married filing separately, 8 a dependent filing their own return. |
 | `page` | Age of the primary taxpayer on December 31 of the tax year. | Years | A whole number of years. |
 | `sage` | Age of the spouse on December 31 of the tax year. Read only on joint returns (`mstat` 2). | Years | A whole number of years. TAXSIM-35 treats a nonzero `sage` on an unmarried return as an error. |
 | `dependent_exemption` | Listed in the emulator's TAXSIM input definition, but neither engine reads it. Use `depx` and the dependent ages. | Number | Ignored. |
@@ -87,7 +87,8 @@ What each column means. The descriptions come from [`docs/reference/input_variab
 |---|---|---|---|
 | `depx` | Number of dependents. | Count | 0 to 11 on PolicyEngine rows. Pre-2021 TAXSIM rows receive ages for at most 10 dependents. |
 | `age1` to `age11` | Age of dependent 1 on December 31 of the tax year. `age2` to `age11` hold the ages of dependents 2 to 11. | Years | A whole number of years. Ages are read only for the first `depx` dependents. Code an infant as 1, as TAXSIM-35 instructs. `age11` reaches PolicyEngine rows only; the TAXSIM-35 executable rejects it, so pre-2021 rows drop it. |
-| `dep13` | TAXSIM-32 style count of dependents under 13. An alternative to the dependent ages. | Count | Counts are cumulative, so dep13 is at most dep17, which is at most dep18. Converted to ages 10 (under 13), 15 (13 to 16), 17 (17) and 21 (any of `depx` beyond `dep18`). PolicyEngine rows use the counts when the record gives no positive dependent age; pre-2021 rows use them only when the file has no age columns at all. |
+| `dep6` | Number of dependents under 6. | Count | Both engines use age 1 for these children when the record has no positive dependent age. See `dep13`. |
+| `dep13` | TAXSIM-32 style count of dependents under 13. An alternative to the dependent ages. | Count | Both engines use cumulative counts when the record has no positive dependent age. Each count includes all younger groups. The ages are 1 for `dep6`, 10 for the rest under 13, 15 for ages 13 to 16, 17 for age 17 and 21 for any remaining dependents. |
 | `dep17` | TAXSIM-32 style count of dependents under 17, including those under 13. | Count | See `dep13`. |
 | `dep18` | TAXSIM-32 style count of dependents under 18, including those under 17. | Count | See `dep13`. |
 
@@ -166,7 +167,7 @@ Generated by running the emulator's input code on test records, so it shows what
 | `year` | The run stops with an error | The run stops with an error | The period every variable is computed for | Passed |
 | `state` | 0 | 0 | `state_fips`, converted from the SOI code. State 0 is computed as Texas, which has no income tax, and reported as 0 | Passed |
 | `statefip` | `state` is used | `state` is used | `state_fips` (converted to `state` first) | Converted to `state` first |
-| `mstat` | 1; 0 also becomes 1 | 1 | 2: a spouse is added to the tax unit. 6: one adult, with `is_separated` and `cohabitating_spouses` set. 1, 3, 4, 5, 7, 8 and 9: one adult, treated as unmarried | Passed |
+| `mstat` | 1; 0 also becomes 1 | 1 | 2: a spouse is added to the tax unit. 6: one adult, with `is_separated` and `cohabitating_spouses` set. 8: a filer another taxpayer claims as a dependent. 1, 3, 4, 5, 7 and 9: one adult, treated as unmarried | Passed |
 | `page` | 40; 0 also becomes 40 | 40 | `age` of the primary taxpayer | Passed |
 | `sage` | 40; 0 also becomes 40 | 40 | `age` of the spouse (joint returns only) | Passed |
 | `dependent_exemption` | Not used | Not used | Not used: no effect on PolicyEngine rows | Not passed |
@@ -181,7 +182,8 @@ Generated by running the emulator's input code on test records, so it shows what
 | `age8` | 10; 0 also becomes 10 | 10 | `age` of dependent 8 | Passed |
 | `age9` | 10; 0 also becomes 10 | 10 | `age` of dependent 9 | Passed |
 | `age10` | 10; 0 also becomes 10 | 10 | `age` of dependent 10 | Passed |
-| `age11` | 10; 0 also becomes 10 | 0 | `age` of dependent 11 | Not passed |
+| `age11` | 10; 0 also becomes 10 | 10 | `age` of dependent 11 | Not passed |
+| `dep6` | 0 | 0 | Dependent `age` of 1 | Converted to ages first |
 | `dep13` | 0 | 0 | Dependent `age`s 10, 15, 17 and 21 (see `dep13`) | Converted to ages first |
 | `dep17` | 0 | 0 | Dependent `age`s 10, 15, 17 and 21 (see `dep13`) | Converted to ages first |
 | `dep18` | 0 | 0 | Dependent `age`s 10, 15, 17 and 21 (see `dep13`) | Converted to ages first |
@@ -199,7 +201,7 @@ Generated by running the emulator's input code on test records, so it shows what
 | `stcg` | 0 | 0 | `short_term_capital_gains`, split evenly between spouses on joint returns | Passed |
 | `ltcg` | 0 | 0 | `long_term_capital_gains`, split evenly between spouses on joint returns | Passed |
 | `otherprop` | 0 | 0 | `rental_income` of the primary taxpayer | Passed |
-| `nonprop` | 0 | 0 | Positive amounts: `miscellaneous_income`, split evenly between spouses on joint returns. In AL, AR and MS: `alimony_income`, split evenly between spouses on joint returns. Negative amounts: `alimony_expense` (as a positive amount), split evenly between spouses on joint returns | Passed |
+| `nonprop` | 0 | 0 | Positive amounts: `miscellaneous_income`, split evenly between spouses on joint returns. Negative amounts: `alimony_expense` (as a positive amount), split evenly between spouses on joint returns | Passed |
 | `pensions` | 0 | 0 | `taxable_private_pension_income`, split evenly between spouses on joint returns, or all to the older spouse when only one has reached the age threshold (see below) | Passed |
 | `gssi` | 0 | 0 | `social_security_retirement`, split evenly between spouses on joint returns, or all to the older spouse when only one has reached the age threshold (see below) | Passed |
 | `pui` | 0 | 0 | `unemployment_compensation` of the primary taxpayer | Passed |
@@ -221,9 +223,10 @@ On joint returns, pensions and Social Security are split evenly between spouses 
 - Default threshold: 55, for `gssi` in every state and for `pensions` in states not listed below.
 - `pensions` in GA: 62.
 - `pensions` in KY: always split evenly.
+- `pensions` in MT: always split evenly.
 <!-- END GENERATED: pension-split-ages -->
 
-A few columns also switch on assumptions at run time, after the inputs above are built. The [design document](design.md#adjustments-at-run-time) lists them. The ones that depend on an input value: any `otherprop` turns off the QBI deduction on rental income; `rentpaid` in Minnesota assumes a Certificate of Rent Paid; and `rentpaid` in Maine is treated as including utilities.
+The [design document](design.md#adjustments-at-run-time) explains how inputs affect the calculation. For example, nonzero `otherprop` turns off the QBI deduction on rental income. For Minnesota renters, the emulator assumes a Certificate of Rent Paid.
 
 ## Blank cells, text and unknown columns
 
@@ -231,7 +234,7 @@ TAXSIM-35 accepts no missing values: "missing data can be represented by zeroes"
 
 - **Blank cells** take the values in the table above: 0 for amounts, 40 for adult ages, 10 for dependent ages, 1 for `mstat`, 0 for `state`.
 - **Missing-value words** that pandas recognizes, such as `NA`, `N/A`, `NaN`, `null` and `#N/A`, are read as blank cells.
-- **Any other text** stops the run, including Stata's `.` for missing and numbers with thousands separators (`"50,000"`). The error names the value: `could not convert string to float: '.'`.
+- **Text in dollar amounts** can stop a run. Replace Stata’s `.` and remove thousands separators such as the comma in `"50,000"`. For a period, the error reads `could not convert string to float: '.'`.
 - **Unknown or misspelled column names are ignored without a warning.** A column named `PWAGES` or `wages` is dropped, and the record is computed as if it had no wages. Column names are case-sensitive. The web runner warns about unrecognized columns; the command line and Python do not.
 
 Recode missing values yourself before running, so every 0 is a choice. The [worked example](#worked-example-from-a-survey-file-to-taxes) does this.
@@ -256,13 +259,13 @@ The R package is the exception for state codes: it converts two-letter abbreviat
 Records before 2021 go to TAXSIM-35 without the `state` checks:
 
 - A code TAXSIM-35 does not know, such as 52, stops the run with an error from TAXSIM-35.
-- **`state` -1 is not rejected and gives wrong answers.** TAXSIM-35 returns a row for every state, and the emulator keeps only as many rows as it sent. The -1 record comes back with Alabama's tax and `state` 1, and the pre-2021 records after it in the same run are replaced by its rows for other states. Never use -1.
+- **`state` -1 returns 51 rows** for each pre-2021 record, one per state and DC. Each row keeps the original `taxsimid`. Use both `taxsimid` and `state` to identify a result.
 
 ## Values the emulator does not check
 
 The emulator computes these without complaint. Check for them yourself.
 
-- **Filing status codes other than 1, 2 and 6.** On PolicyEngine rows they are computed as an unmarried filer; the table above shows which codes were tested. TAXSIM-35's code 8, a dependent filing their own return, therefore gets a full standard deduction instead of a dependent's. [#1218](https://github.com/PolicyEngine/policyengine-taxsim/pull/1218) proposes support for code 8.
+- **Filing status codes 3, 4, 5, 7 and 9.** PolicyEngine treats these filers as unmarried. Use `mstat` 8 when another taxpayer claims the filer as a dependent.
 - **Spouse columns on non-joint returns.** `sage`, `swages`, `ssemp`, `sbusinc`, `sprofinc` and `sui` are ignored unless `mstat` is 2. TAXSIM-35 treats a nonzero value as an error. Survey data that pair this year's marital status with last year's income can hit this.
 - **`idtl` values other than 0, 2 and 5.** The record is computed but its output cells are blank.
 - **Negative amounts.** They are accepted without a check. Most reach the engines as given; a negative `nonprop` becomes a positive `alimony_expense`, as the table above shows.
@@ -275,7 +278,7 @@ The emulator computes these without complaint. Check for them yourself.
 - Set `depx` to the number of dependents and give their ages in `age1`, `age2`, and so on. PolicyEngine rows read up to 11; pre-2021 rows pass ages for up to 10 to TAXSIM-35.
 - A dependent age of 0, or a blank one, is read as 10. **Code infants as 1**, as TAXSIM-35 instructs. Otherwise a newborn misses credits for young children, such as the 2021 child tax credit of $3,600 for children under 6 instead of $3,000.
 - There is no input for full-time students. On PolicyEngine rows a dependent aged 19 or older is not a qualifying child for the earned income tax credit, so TAXSIM-35's advice to code students aged 20 to 23 as 19 does not carry over: a student counts for the EITC only if coded as 18 or younger.
-- Files written for TAXSIM-32 can give counts instead of ages: `dep13`, `dep17` and `dep18` (cumulative). The emulator converts them to ages 10, 15, 17 and 21. On PolicyEngine rows the counts are used when the record has no positive age; on pre-2021 rows only when the file has no age columns.
+- You can give cumulative counts instead of ages. Both engines use them when the record has no positive dependent age. They assign age 1 to children under 6 (`dep6`), 10 to the rest under 13 (`dep13`), 15 to the rest under 17 (`dep17`), 17 to the rest under 18 (`dep18`) and 21 to any remaining dependents.
 
 ## Married couples
 
@@ -285,7 +288,7 @@ The emulator computes these without complaint. Check for them yourself.
 
 ## Reading the output
 
-Choose the output with `idtl`: 0 for the standard columns, 2 for full detail, 5 for a text report. Use 2 when you want a table. `idtl` 5 gives the text report only from the stdin command and only for records from 2021 on; other interfaces return those records as a table. For records before 2021, `idtl` 5 does not work: one such record returns only the standard columns, and two or more stop the run with `positional indexers are out-of-bounds`. Don't send `idtl` 5 with any pre-2021 record. The [design document](design.md#where-each-output-comes-from) lists every output column and how it is computed. The main ones:
+Use `idtl` 0 for standard columns or 2 for full detail. For PolicyEngine records, `idtl` 5 gives a text report on stdin and a table through the file and Python interfaces. The stdin command prints these reports before any CSV output. For records before 2021, `idtl` 5 does not work reliably. One such record returns only basic fields and two or more can trigger a row count error. Use 2 instead. The [design document](design.md#where-each-output-comes-from) lists every output column.
 
 | Column | Meaning |
 |---|---|
@@ -293,15 +296,15 @@ Choose the output with `idtl`: 0 for the standard columns, 2 for full detail, 5 
 | `fiitax` | Federal income tax, after credits; refundable credits make it negative |
 | `siitax` | State income tax, after credits |
 | `fica` | Social Security and Medicare taxes, employee and employer shares |
-| `tfica` | The taxpayer's own payroll taxes: the employee share of Social Security and Medicare, and self-employment tax. On PolicyEngine rows it also includes employee state payroll taxes and contributions, which TAXSIM-35 leaves out |
+| `tfica` | Employee Social Security and Medicare taxes, Additional Medicare Tax and self-employment tax. This excludes state payroll taxes. |
 | `frate`, `srate` | Federal and state marginal rates on wages, in percent. The bundled TAXSIM-35 build returns 0 for both, so ignore them on records before 2021 |
 | `v10` | Federal adjusted gross income (with `idtl` 2 or 5) |
 
 Things to know when you use the results:
 
-- **Merge on `taxsimid`, not row order.** The command line, `StitchedRunner` and the R package return records in input order. `PolicyEngineRunner` currently returns them grouped by year.
-- **Round to cents.** PolicyEngine computes in 32-bit floating point. A value can come back as `4009.199951171875`; it means 4009.20.
-- **A file mixing years before and after 2021 has both engines' columns.** Cells an engine doesn't produce are blank, and TAXSIM-35 adds a column named for its build stamp, such as `cd2026081819`.
+- **Merge on `taxsimid`.** Both Python runners, the command line and the R package preserve input order. Include `state` for all-state results.
+- **Precision.** PolicyEngine rounds amounts to cents and marginal rates to four decimal places. The emulator keeps the precision TAXSIM-35 returns.
+- **A file mixing years before and after 2021 has both engines' columns.** Cells an engine doesn't produce are blank, and TAXSIM-35 adds a column named for its build stamp, such as `cd2026120313`.
 - **Results depend on the versions installed.** Record the policyengine-taxsim and policyengine-us versions with your results. The [design document](design.md#versions-and-pinning) explains how to pin them.
 
 ## Worked example: from a survey file to taxes

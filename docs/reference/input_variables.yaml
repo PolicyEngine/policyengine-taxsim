@@ -32,7 +32,7 @@ state:
   group: Record and filing unit
   meaning: State of residence, as a TAXSIM SOI code.
   type: Code
-  valid: 1 (Alabama) to 51 (Wyoming), in alphabetical order with DC as 9; 0 for no state tax. Never -1 (TAXSIM's every-state option), which records from 2021 on reject and earlier records answer wrongly. Use `state` or `statefip`, not both.
+  valid: 1 (Alabama) to 51 (Wyoming), in alphabetical order with DC as 9; 0 for no state tax. For years before 2021, -1 returns one row per state and DC. PolicyEngine rejects -1. Use `state` or `statefip`, not both.
 statefip:
   group: Record and filing unit
   meaning: State of residence, as a FIPS code. An alternative to `state`.
@@ -42,7 +42,7 @@ mstat:
   group: Record and filing unit
   meaning: Filing status.
   type: Code
-  valid: 1 unmarried (filed as head of household when a dependent qualifies), 2 married filing jointly, 6 married filing separately. TAXSIM-35 also defines 8 (dependent taxpayer); see "Values the emulator does not check".
+  valid: 1 unmarried (filed as head of household when a dependent qualifies), 2 married filing jointly, 6 married filing separately, 8 a dependent filing their own return.
 page:
   group: Record and filing unit
   meaning: Age of the primary taxpayer on December 31 of the tax year.
@@ -82,11 +82,16 @@ age8: *dependent_age
 age9: *dependent_age
 age10: *dependent_age
 age11: *dependent_age
+dep6:
+  group: Dependents
+  meaning: Number of dependents under 6.
+  type: Count
+  valid: Both engines use age 1 for these children when the record has no positive dependent age. See `dep13`.
 dep13:
   group: Dependents
   meaning: TAXSIM-32 style count of dependents under 13. An alternative to the dependent ages.
   type: Count
-  valid: Counts are cumulative, so dep13 is at most dep17, which is at most dep18. Converted to ages 10 (under 13), 15 (13 to 16), 17 (17) and 21 (any of `depx` beyond `dep18`). PolicyEngine rows use the counts when the record gives no positive dependent age; pre-2021 rows use them only when the file has no age columns at all.
+  valid: Both engines use cumulative counts when the record has no positive dependent age. Each count includes all younger groups. The ages are 1 for `dep6`, 10 for the rest under 13, 15 for ages 13 to 16, 17 for age 17 and 21 for any remaining dependents.
 dep17:
   group: Dependents
   meaning: TAXSIM-32 style count of dependents under 17, including those under 13.

@@ -106,26 +106,17 @@ PRE_2021 = "taxsimid,year,state,mstat,page,pwages,idtl\n"
 
 
 def test_records_before_2021_skip_the_state_checks():
-    """The guide warns that pre-2021 records reach TAXSIM-35 unchecked: an
-    unknown state stops the run there, and state -1 comes back as a single
-    record for the first state. A fix that rejects -1 for these records should
-    fail here, as a prompt to update the guide."""
-    assert "**`state` -1 is not rejected and gives wrong answers.**" in GUIDE
+    """TAXSIM expands -1 without displacing the next record."""
+    assert "51 rows" in GUIDE
     with pytest.raises(Exception):
         StitchedRunner(_frame(PRE_2021 + "1,2019,52,1,40,50000,0\n")).run(
             show_progress=False
         )
-    results = StitchedRunner(_frame(PRE_2021 + "7,2019,-1,1,40,50000,0\n")).run(
-        show_progress=False
-    )
-    assert len(results) == 1
-    assert results["state"].iloc[0] == 1
-    # A record after it is replaced by the -1 record's row for the next state.
     results = StitchedRunner(
         _frame(PRE_2021 + "7,2019,-1,1,40,50000,0\n8,2019,5,1,40,60000,0\n")
     ).run(show_progress=False)
-    assert results["taxsimid"].tolist() == [7, 7]
-    assert results["state"].tolist() == [1, 2]
+    assert results["taxsimid"].tolist() == [7] * 51 + [8]
+    assert results["state"].tolist() == [*range(1, 52), 5]
 
 
 def test_idtl_5_does_not_work_before_2021():
@@ -136,7 +127,7 @@ def test_idtl_5_does_not_work_before_2021():
         show_progress=False
     )
     assert len(one) == 1 and "v10" not in one.columns
-    with pytest.raises(IndexError):
+    with pytest.raises(ValueError, match="TaxsimRunner returned 1 rows for 2 inputs"):
         StitchedRunner(
             _frame(PRE_2021 + "1,2019,5,1,40,50000,5\n2,2019,33,1,40,80000,5\n")
         ).run(show_progress=False)
@@ -154,7 +145,12 @@ def _same(first: dict, second: dict) -> bool:
     )
 
 
-@pytest.mark.parametrize("code", [3, 8])
+def test_dependent_filer():
+    inputs = _inputs(mstat=8, pwages=50000)
+    assert inputs["claimed_as_dependent_on_another_return"].tolist() == [True]
+
+
+@pytest.mark.parametrize("code", [3, 4, 5, 7, 9])
 def test_other_filing_status_codes_build_an_unmarried_return(code):
     assert _same(_inputs(mstat=code, pwages=50000), _inputs(mstat=1, pwages=50000))
 
@@ -175,13 +171,13 @@ def _head(inputs: dict, name: str) -> list:
 
 def test_nonprop_is_split_by_sign():
     """The generated table says positive nonprop is miscellaneous income
-    (alimony income in AL, AR and MS) and negative nonprop a deduction."""
+    in every state and negative nonprop a deduction."""
     assert _head(_inputs(mstat=1, nonprop=10000), "miscellaneous_income") == [10000]
     assert _head(_inputs(mstat=1, nonprop=-10000), "alimony_expense") == [10000]
     alabama = generator.read_inputs(
         {"year": 2023, "state": 1, "mstat": 1, "nonprop": 10000}
     )["inputs"]
-    assert _head(alabama, "alimony_income") == [10000]
+    assert _head(alabama, "miscellaneous_income") == [10000]
 
 
 def test_negative_amounts_are_passed_through():

@@ -127,7 +127,7 @@ def read_inputs(record: dict) -> dict:
             for name, by_year in data.items()
             if year in by_year
         }
-        return pd.DataFrame()
+        return pd.DataFrame(index=chunk_df.index)
 
     key = json.dumps(record, sort_keys=True, default=str)
     if key in _PROBES:
@@ -542,6 +542,9 @@ def _structural_target(column: str) -> str | None:
         ages = _ages({**JOINT, "depx": DEPENDENT_SLOTS, column: 7})
         check(ages[slot - 1] == 7, f"{column} -> dependent {slot}")
         return f"`age` of dependent {slot}"
+    if column == "dep6":
+        check(_ages({**SINGLE, "depx": 1, "dep6": 1}) == [1], "dep6 -> age 1")
+        return "Dependent `age` of 1"
     if column in ("dep13", "dep17", "dep18"):
         ages = _ages({**SINGLE, "depx": 4, "dep13": 1, "dep17": 2, "dep18": 3})
         check(ages == [10, 15, 17, 21], "dependent counts -> ages 10, 15, 17, 21")
@@ -561,6 +564,7 @@ def _mstat_structure(code: int) -> tuple:
         len(roles(inputs)["spouse"]) > 0,
         bool(np.any(inputs["is_separated"])),
         bool(np.any(inputs["cohabitating_spouses"])),
+        bool(np.any(inputs["claimed_as_dependent_on_another_return"])),
     )
 
 
@@ -571,7 +575,7 @@ def mstat_handling() -> str:
     for code in MSTAT_PROBES:
         groups[_mstat_structure(code)].append(code)
     sentences = []
-    for (spouse, separated, cohabiting), codes in sorted(
+    for (spouse, separated, cohabiting, dependent), codes in sorted(
         groups.items(), key=lambda item: len(item[1])
     ):
         if spouse:
@@ -580,6 +584,10 @@ def mstat_handling() -> str:
             sentences.append(
                 f"{_codes(codes)}: one adult, with `is_separated` and "
                 "`cohabitating_spouses` set"
+            )
+        elif dependent:
+            sentences.append(
+                f"{_codes(codes)}: a filer another taxpayer claims as a dependent"
             )
         elif not separated and not cohabiting:
             sentences.append(f"{_codes(codes)}: one adult, treated as unmarried")
@@ -595,6 +603,11 @@ def _codes(codes) -> str:
 
 def taxsim_handling(column: str) -> str:
     """What pre-2021 rows pass to the TAXSIM-35 executable for a column."""
+    if column == "dep6":
+        written = read_taxsim_file({**SINGLE, "year": 2019, "depx": 1, "dep6": 1})
+        if written.get("age1") != 1 or column in written:
+            raise ValueError("TAXSIM no longer converts dep6 to age 1")
+        return "Converted to ages first"
     if column == "taxsimid":
         return "Passed"
     if column in ("dep13", "dep17", "dep18"):
@@ -715,7 +728,7 @@ def block_example(name: str):
 # policy input; left out of the fixed-inputs list.
 STRUCTURE = re.compile(
     r"^(person_\w*id|\w+_id|\w+_weight|is_tax_unit_\w+|age|state_fips|"
-    r"is_separated|cohabitating_spouses)$"
+    r"is_separated|cohabitating_spouses|claimed_as_dependent_on_another_return)$"
 )
 
 
@@ -758,7 +771,7 @@ def run_time_pins() -> list:
             {**SINGLE, "taxsimid": 2, "state": 24, "rentpaid": 9000},
             {**SINGLE, "taxsimid": 3, "state": 20, "rentpaid": 9000},
             {**SINGLE, "taxsimid": 4, "state": 21, "pwages": 50000},
-            {**SINGLE, "taxsimid": 5, "state": 33, "pwages": 50000},
+            {**SINGLE, "taxsimid": 5, "mstat": 8, "state": 33, "pwages": 50000},
         ]
     )
     pinned = []
