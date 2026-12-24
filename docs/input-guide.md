@@ -42,8 +42,7 @@ policyengine-taxsim < input.csv > output.csv                  # like taxsim35: s
 policyengine-taxsim policyengine input.csv -o output.csv      # file to file; also reads and writes .dta
 ```
 
-The file-to-file form is the safer choice for now. Until [#1412](https://github.com/PolicyEngine/policyengine-taxsim/pull/1412) is merged, a stdin run whose input has any record before 2021 prints three TAXSIM progress lines to stdout ahead of the CSV header, so the output file does not parse as CSV.
-<!-- Remove the sentence above when #1412 merges. -->
+For CSV output, the stdin command writes the header first, even when your file includes years before 2021. Both engines send progress messages to stderr.
 
 ## Which engine computes each record
 

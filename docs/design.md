@@ -205,24 +205,26 @@ Limits of this path, each checked against the bundled macOS build on 2026-10-09:
 
 ## Versions and pinning
 
-Three things determine a result: the policyengine-taxsim version (input and output mapping), the policyengine-us version (tax rules), and, for years before 2021, the bundled TAXSIM-35 build.
+Results depend on the emulator’s input and output mappings, the tax rules in policyengine-us and the TAXSIM-35 build for records it computes.
 
 **policyengine-taxsim.** Versioned in `pyproject.toml`. Each pull request adds a changelog fragment in `changelog.d/`; on merge to `main`, CI raises the version (major, minor or patch, from the fragment type), writes `CHANGELOG.md`, and publishes the release to PyPI.
 
-**policyengine-us.** `pyproject.toml` sets a minimum (`policyengine-us>=1.711.0`) and no maximum, so an install takes the newest release that fits the Python version. policyengine-us releases often (three times on 2026-10-09) and policyengine-us 2.x requires Python 3.11 or later; on Python 3.10 an install stops at 1.783.0, the last release that supports it (July 2026). The [security notes](security-and-deployment.md#python-versions) show which release each Python version gets.
+**policyengine-us.** Version 3.6.4 of the emulator requires policyengine-us 2.247.2 or later. A fresh install takes the newest compatible release. The [security notes](security-and-deployment.md#python-versions) list versions by Python release.
 
 A new policyengine-us release can change results for any year, including past years, because fixes apply to every year a rule covers. To reproduce results:
 
-1. **Pin both packages**, for example `pip install policyengine-taxsim==3.1.1 policyengine-us==2.38.0`.
-2. **Record the versions** with every set of results:
+1. **Pin both packages**, for example `pip install policyengine-taxsim==3.6.4 policyengine-us==2.247.2`.
+2. **Record the versions.** You can inspect package versions in Python.
    ```python
    from importlib.metadata import version
 
    for package in ("policyengine-taxsim", "policyengine-us", "policyengine-core"):
        print(package, version(package))
    ```
-   In R, `policyengine_versions()` prints the same. For pre-2021 records, the progress message names the TAXSIM-35 build. [#1412](https://github.com/PolicyEngine/policyengine-taxsim/pull/1412) proposes a `--version` flag and a provenance file written with each run.
-3. **Keep a copy of the packages.** PyPI's index does not keep every release. On 2026-10-09 the oldest policyengine-us release listed there was 1.691.1, uploaded 2026-05-12, and the oldest policyengine-taxsim release was 2.10.0, uploaded 2026-02-26. Earlier releases can no longer be installed by version number, and policyengine-us has no git tags for most releases either. Download the exact files you run (`pip download`) and keep them with your results; the [security notes](security-and-deployment.md#installing-without-internet-access) show how.
+   In R, use `policyengine_versions()`.
+
+   `policyengine-taxsim --version` shows the package and Python versions and the TAXSIM build. The easiest way to record a run is `policyengine-taxsim --provenance run.json < input.csv > output.csv`. The [JSON record](../README.md#recording-versions) includes versions, options, hashes and row counts.
+3. **Keep a copy of the packages.** PyPI can remove older releases. Save the files with `pip download` as shown in the [security notes](security-and-deployment.md#installing-without-internet-access).
 
 **TAXSIM-35 build.** The executables ship inside the policyengine-taxsim package, so pinning policyengine-taxsim pins them too.
 
