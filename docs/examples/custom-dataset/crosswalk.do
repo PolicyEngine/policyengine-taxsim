@@ -60,6 +60,8 @@ isid taxsimid
 preserve
 keep `taxsimvars'
 save "taxsim_input.dta", replace
+* Delete any earlier results, so the merge stops if the command fails.
+capture erase "taxsim_results.dta"
 ! policyengine-taxsim policyengine taxsim_input.dta -o taxsim_results.dta
 restore
 

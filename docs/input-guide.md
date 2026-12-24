@@ -76,6 +76,11 @@ What this means for your results:
 
 The bundled TAXSIM-35 build takes this deduction, so the web page's setting moves federal results away from it. The [design document](design.md#known-differences-from-taxsim-35) gives an example.
 
+The web runner differs from a local run in two more ways:
+
+- **The page sets `idtl` for every record.** Its "Output detail" choice, Standard (0) or Full (2), replaces the `idtl` column in your file. Standard is the default, so choose Full if you need columns such as `v10`.
+- **It rejects `state` -1 for every year.** A local run accepts -1 for records that TAXSIM-35 computes.
+
 ## Input columns
 
 The table lists the meaning and valid values of each column. See also [NBER’s input documentation](https://taxsim.nber.org/taxsimtest/).
@@ -272,7 +277,7 @@ The R package is the exception for state codes: it converts two-letter abbreviat
 Records before 2021 go to TAXSIM-35 without the `state` checks:
 
 - A code TAXSIM-35 does not know, such as 52, stops the run with an error from TAXSIM-35.
-- **`state` -1 returns 51 rows** for each pre-2021 record, one per state and DC. Each row keeps the original `taxsimid`. Use both `taxsimid` and `state` to identify a result.
+- **`state` -1 returns 51 rows** for each pre-2021 record in a local run, one per state and DC. The web runner rejects it. Each row keeps the original `taxsimid`. Use both `taxsimid` and `state` to identify a result.
 
 ## Values the emulator does not check
 
@@ -498,6 +503,8 @@ isid taxsimid
 preserve
 keep `taxsimvars'
 save "taxsim_input.dta", replace
+* Delete any earlier results, so the merge stops if the command fails.
+capture erase "taxsim_results.dta"
 ! policyengine-taxsim policyengine taxsim_input.dta -o taxsim_results.dta
 restore
 

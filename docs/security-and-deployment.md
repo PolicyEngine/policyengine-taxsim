@@ -334,7 +334,7 @@ These download and install commands passed on Linux x86-64 with Python 3.11 on 2
 printf 'taxsimid,year,state,mstat,page,pwages\n1,2023,33,1,30,52000\n' | taxsim-env/bin/policyengine-taxsim
 ```
 
-The R package 0.2.0 requests policyengine-taxsim 3.7.0 by default. `setup_policyengine(wheel_dir = "wheels")` installs offline with `--no-index --find-links`. It does not verify the requirements file’s hashes. If you have several Python installations, pass the matching interpreter as `python`.
+By default, the R package requests the policyengine-taxsim release that matches it. `setup_policyengine(wheel_dir = "wheels")` installs offline with `--no-index --find-links`. It does not verify the requirements file’s hashes. If you have several Python installations, pass the matching interpreter as `python`.
 
 ## Updates and patching
 
