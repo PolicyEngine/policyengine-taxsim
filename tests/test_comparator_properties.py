@@ -240,7 +240,7 @@ def test_nan_and_missing_tax_columns_are_accounted_for(
     nan = _frame(**{column: missing_value})
     missing = present.drop(columns=column)
     for left, right, count in (
-        (nan, nan, 1),
+        (nan, nan, 0),
         (nan, present, 0),
         (present, nan, 0),
         (missing, present, 0),
@@ -367,3 +367,99 @@ def test_state_breakdown_uses_input_state_for_identified_households(
     assert breakdown["AL"]["state_mismatches"] == 0
     assert breakdown["TX"]["federal_mismatches"] == 0
     assert breakdown["TX"]["state_mismatches"] == 1
+
+
+@pytest.mark.parametrize("extra_engine", ["TAXSIM", "PolicyEngine"])
+def test_households_only_one_model_returned_are_reported(extra_engine, capsys):
+    inputs = _frame((1, 2, 3), state=[1, 44, 44])
+    both = inputs.iloc[:2]
+    frames = (inputs, both) if extra_engine == "TAXSIM" else (both, inputs)
+    result = _compare(*frames)
+    only_ids = (result.taxsim_only_ids, result.policyengine_only_ids)
+    assert only_ids == (([3], []) if extra_engine == "TAXSIM" else ([], [3]))
+
+    # The extra household stays out of the match rate.
+    assert result.total_records == 2
+    assert _counts(result) == (2, 2)
+    assert result.federal_match_percentage == result.state_match_percentage == 100.0
+
+    stats = ComparisonStatistics(result, inputs)
+    capsys.readouterr()
+    stats.print_summary()
+    for text in (capsys.readouterr().out, stats.detailed_report()):
+        for engine in ("TAXSIM", "PolicyEngine"):
+            assert f"{int(engine == extra_engine)} only in {engine}" in text
+
+    # The state table adds up to the compared total.
+    breakdown = stats.state_breakdown()
+    assert {code: row["total_households"] for code, row in breakdown.items()} == {
+        "AL": 1,
+        "TX": 1,
+    }
+
+
+def test_state_breakdown_rate_excludes_households_only_one_model_returned():
+    inputs = _frame((1, 2, 3), state=44)
+    pe = _frame((1, 2), state=44, fiitax=[100, 0], siitax=[100, 0])
+    stats = ComparisonStatistics(_compare(inputs, pe), inputs)
+    (row,) = stats.state_breakdown().values()
+    assert row["total_households"] == 2
+    for tax in TAX_TYPES:
+        assert row[f"{tax}_mismatches"] == 1
+        assert row[f"{tax}_match_rate"] == 50.0
+
+
+def test_state_breakdown_counts_compared_households_without_input_ids():
+    results = _frame((1, 2, 3), state=[1, 44, 44])
+    inputs = results.drop(columns="taxsimid")
+    breakdown = ComparisonStatistics(
+        _compare(results, results.iloc[:2]), inputs
+    ).state_breakdown()
+    assert {code: row["total_households"] for code, row in breakdown.items()} == {
+        "AL": 1,
+        "TX": 1,
+    }
+
+
+def test_no_shared_ids_give_zero_rates(capsys):
+    left, right = _frame((1, 2)), _frame((3,))
+    result = _compare(left, right)
+    assert (result.taxsim_only_ids, result.policyengine_only_ids) == ([1, 2], [3])
+    assert result.total_records == 0
+    assert result.federal_match_percentage == result.state_match_percentage == 0.0
+
+    stats = ComparisonStatistics(result, pd.concat([left, right]))
+    capsys.readouterr()
+    stats.print_summary()
+    for text in (capsys.readouterr().out, stats.detailed_report()):
+        assert "2 only in TAXSIM, 1 only in PolicyEngine" in text
+    assert stats.state_breakdown() == {}
+
+
+def test_same_ids_without_missing_values_keep_their_counts_and_rates():
+    ids = (1, 2, 3, 4)
+    left = _frame(ids, state=[1, 1, 44, 0])
+    right = left.assign(fiitax=[0, 20, 0, 0], siitax=[0, 20, 20, 0])
+    result = _compare(left, right)
+    assert (result.taxsim_only_ids, result.policyengine_only_ids) == ([], [])
+    stats = ComparisonStatistics(result, left)
+
+    summary = stats.summary()
+    assert summary["total_records"] == 4
+    for tax, matches, rate in (("federal", 3, 75.0), ("state", 2, 50.0)):
+        assert summary[f"{tax}_tax"]["matches"] == matches
+        assert summary[f"{tax}_tax"]["mismatches"] == 4 - matches
+        assert summary[f"{tax}_tax"]["match_percentage"] == rate
+
+    assert {
+        code: (
+            row["total_households"],
+            row["federal_match_rate"],
+            row["state_match_rate"],
+        )
+        for code, row in stats.state_breakdown().items()
+    } == {
+        "AL": (2, 50.0, 50.0),
+        "TX": (1, 100.0, 0.0),
+        get_state_label(0): (1, 100.0, 100.0),
+    }
