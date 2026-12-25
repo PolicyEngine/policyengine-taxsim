@@ -1,3 +1,13 @@
+# What the hosted web runner installs (policyengine_taxsim/api.py). To move it to
+# a newer release, change the versions here, set --exclude-newer to a time after
+# that release, and run this from the repository's root:
+#
+#   uv pip compile deploy/hosted-app.in --python-version 3.11 \
+#     --python-platform x86_64-manylinux_2_28 --only-binary :all: \
+#     --generate-hashes --exclude-newer 2026-12-25T15:20:00Z \
+#     -o deploy/hosted-app-requirements.txt
+#
+# Then compare results with the running app before anyone deploys it.
 policyengine-taxsim[api]==3.8.3
 policyengine-us==2.276.19
 fastapi[standard]

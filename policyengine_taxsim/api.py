@@ -16,9 +16,9 @@ from typing import Literal
 
 import modal
 
-# Every package of the hosted app, with its version and hashes. To move the app
-# to a newer release, change hosted-app.in and run the command at the top of the
-# requirements file. Inside the container the file isn't there and isn't read.
+# The packages that the hosted app installs, each with its version and hashes.
+# deploy/hosted-app.in says how to move it to a newer release. Inside the
+# container the file isn't there and isn't read.
 REQUIREMENTS = (
     Path(__file__).resolve().parents[1] / "deploy" / "hosted-app-requirements.txt"
 )

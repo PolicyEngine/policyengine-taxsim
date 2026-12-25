@@ -60,7 +60,7 @@ Several installed packages can make network requests (requests, urllib3, httpx2,
 
 The hosted service's code (`policyengine_taxsim/api.py`) writes nothing to permanent storage. It runs the same engines, so your records do go to temporary files in its container while it computes. The code tries to delete them when each chunk or batch ends, as described under [Files and processes](#files-and-processes). What Modal, the hosting platform, logs is outside this repository.
 
-The hosted service installs one fixed set of packages. `deploy/hosted-app-requirements.txt` lists each with its version and SHA-256 hashes, `policyengine-taxsim` and `policyengine-us` included. A new release changes the web runner's results only after that file changes and the service is deployed again.
+The hosted service installs `policyengine-taxsim`, `policyengine-us` and everything they need from `deploy/hosted-app-requirements.txt`, which gives each package's version and SHA-256 hashes. A new release of a package reaches the web runner only after that file changes and the service is deployed again.
 
 ### How this was checked
 
