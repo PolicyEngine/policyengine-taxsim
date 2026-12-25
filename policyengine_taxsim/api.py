@@ -95,17 +95,39 @@ MAILCHIMP_URL = (
 )
 
 
+def _to_number(text):
+    """The cell's number, NaN for a blank or NA, None if it is no finite number."""
+    import math
+    import re
+
+    text = text.strip()
+    if text in ("", "NA"):
+        return math.nan
+    if not re.fullmatch(r"[+-]?([0-9]+\.?[0-9]*|\.[0-9]+)([eE][+-]?[0-9]+)?", text):
+        return None
+    number = float(text)
+    if not math.isfinite(number):
+        return None
+    if re.fullmatch(r"[+-]?[0-9]+", text) and abs(number) < 2**53:
+        return int(number)
+    return number
+
+
 def _validate_csv(csv_text):
     """Parse and validate CSV text, return a DataFrame."""
-    import numpy as np
     import pandas as pd
     from io import StringIO
 
     if not csv_text or not csv_text.strip():
         raise ValueError("No CSV data provided. Upload a file or paste CSV text.")
 
+    # pandas would cut a cell off at a NUL character.
+    if "\x00" in csv_text:
+        raise ValueError("The CSV contains a NUL character. Save it as plain text.")
+
+    # Read every cell as text, so that the check below sees what the file holds.
     try:
-        df = pd.read_csv(StringIO(csv_text))
+        df = pd.read_csv(StringIO(csv_text), dtype=str, keep_default_na=False)
     except Exception:
         raise ValueError(
             "Could not parse CSV. Make sure the file is comma-separated "
@@ -123,24 +145,19 @@ def _validate_csv(csv_text):
             "See the documentation for the full list of input variables."
         )
 
-    # Every column that is used must hold finite numbers. Read the text again,
-    # because pandas turns "nan" into a blank. A blank or NA counts as missing.
-    # Check in input order, not set order, so the error names the same column
-    # every run.
-    known = [c for c in df.columns if c in KNOWN_COLUMNS]
-    text = pd.read_csv(
-        StringIO(csv_text), usecols=known, dtype=str, keep_default_na=False
-    )
-    for col in known:
-        values = text[col].fillna("").str.strip()
-        numbers = pd.to_numeric(values, errors="coerce")
-        bad = ~values.isin(["", "NA"]) & ~np.isfinite(numbers)
-        if bad.any():
+    # Every column that is used must hold finite numbers. A blank or NA counts
+    # as missing. Check in input order, not set order, so the error names the
+    # same column every run.
+    for col in [c for c in df.columns if c in KNOWN_COLUMNS]:
+        values = df[col].fillna("")
+        numbers = [_to_number(value) for value in values]
+        bad = [value for value, number in zip(values, numbers) if number is None]
+        if bad:
             raise ValueError(
-                f"Column '{col}' contains non-numeric values: "
-                f"{values[bad].head(3).tolist()}. "
+                f"Column '{col}' contains non-numeric values: {bad[:3]}. "
                 "All input variables must be numbers."
             )
+        df[col] = pd.Series(numbers, index=df.index)
 
     # State must be a TAXSIM SOI code from 0 to 51. TAXSIM stops at an invalid
     # code, and the emulator does not support -1 (TAXSIM's every-state option).
