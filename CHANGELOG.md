@@ -1,3 +1,14 @@
+## [3.8.5] - 2026-12-25
+
+### Changed
+
+- The hosted web runner installs a fixed, hashed set of packages instead of whatever is on the main branch when it is deployed.
+
+### Fixed
+
+- Leave email addresses out of the app's log.
+
+
 ## [3.8.4] - 2026-12-25
 
 ### Fixed
