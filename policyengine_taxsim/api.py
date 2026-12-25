@@ -110,8 +110,9 @@ def _to_number(text):
         return None
     if number == 0 and re.match(r"[+-]?[0.]*[1-9]", text):
         return None  # too small to store, such as 1e-999
-    if re.fullmatch(r"[+-]?[0-9]+", text) and abs(number) < 2**63:
-        return int(text)
+    whole = re.fullmatch(r"([+-]?)0*([0-9]{1,19})", text)
+    if whole and int(whole[2]) < 2**63:
+        return int(whole[1] + whole[2])
     return number
 
 

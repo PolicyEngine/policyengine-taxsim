@@ -118,6 +118,12 @@ def test_missing_next_to_a_very_large_number(api):
 
 def test_long_record_numbers_stay_apart(api):
     df, _ = api._validate_csv(
-        "taxsimid,year\n9007199254740992,2024\n9007199254740993,2024\n"
+        "taxsimid,year\n9007199254740993,2024\n9223372036854775806,2024\n"
+        "9223372036854775807,2024\n0007,2024\n"
     )
-    assert df["taxsimid"].tolist() == [9007199254740992, 9007199254740993]
+    assert df["taxsimid"].tolist() == [
+        9007199254740993,
+        9223372036854775806,
+        9223372036854775807,
+        7,
+    ]
