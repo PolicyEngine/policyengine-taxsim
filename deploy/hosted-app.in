@@ -7,7 +7,10 @@
 #     --generate-hashes --exclude-newer 2026-12-25T15:20:00Z \
 #     -o deploy/hosted-app-requirements.txt
 #
-# Then compare results with the running app before anyone deploys it.
+# Then compare results with the running app before anyone deploys it. The deploy
+# has to name the TAXSIM build that the new policyengine-taxsim bundles:
+#
+#   TAXSIM_BUILD=cdYYYYMMDDHH modal deploy policyengine_taxsim/api.py
 policyengine-taxsim[api]==3.8.3
 policyengine-us==2.276.19
 fastapi[standard]

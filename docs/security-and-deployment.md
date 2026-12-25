@@ -62,6 +62,14 @@ The hosted service's code (`policyengine_taxsim/api.py`) writes nothing to perma
 
 The hosted service installs `policyengine-taxsim`, `policyengine-us` and everything they need from `deploy/hosted-app-requirements.txt`, which gives each package's version and SHA-256 hashes. A new release of a package reaches the web runner only after that file changes and the service is deployed again.
 
+`policyengine-taxsim` brings its own TAXSIM build, so whoever deploys the service names that build:
+
+```bash
+TAXSIM_BUILD=cdYYYYMMDDHH modal deploy policyengine_taxsim/api.py
+```
+
+If `TAXSIM_BUILD` is missing or names another build, the deploy stops, prints the build that it found, and leaves the running service as it is. `modal app rollback` returns to an earlier version without this step.
+
 ### How this was checked
 
 The full set of checks ran once, on versions older than the ones this guide describes. Later checks repeated part of it.
