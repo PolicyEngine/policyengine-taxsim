@@ -6,7 +6,7 @@ from .cli import cli
 
 __all__ = ["generate_household", "export_household", "cli"]
 
-__version__ = "3.8.3"
+__version__ = "3.8.4"
 
 # export_household imports policyengine-us, so it loads on first access.
 __getattr__, __dir__ = lazy_attributes(

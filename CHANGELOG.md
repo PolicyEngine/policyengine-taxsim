@@ -1,3 +1,10 @@
+## [3.8.4] - 2026-12-25
+
+### Fixed
+
+- The security guide now says that the hosted service writes your records to temporary files while it computes. It said that the service worked in memory.
+
+
 ## [3.8.3] - 2026-12-25
 
 ### Changed
