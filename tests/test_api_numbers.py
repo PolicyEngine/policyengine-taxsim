@@ -31,6 +31,7 @@ def api(monkeypatch):
         "-inf",
         "1e999",
         "1e4294967296",
+        "1e-999",
         "True",
         "0x10",
         "1_000",
@@ -45,7 +46,24 @@ def test_a_value_that_is_no_number_is_refused(api, column, value):
         api._validate_csv(f"year,{column}\n2024,{value}\n")
 
 
-@pytest.mark.parametrize("value", ["0", "-3000", "+7", " 12000.50 ", ".5", "5.", "1e5", "", "   ", "NA", " NA "])
+@pytest.mark.parametrize(
+    "value",
+    [
+        "0",
+        "0.0",
+        "0e5",
+        "-3000",
+        "+7",
+        " 12000.50 ",
+        ".5",
+        "5.",
+        "1e5",
+        "",
+        "   ",
+        "NA",
+        " NA ",
+    ],
+)
 def test_numbers_and_missing_values_are_read_as_before(api, value):
     df, warnings = api._validate_csv(f"year,pwages,psemp\n2024,5,{value}\n2024,7,1\n")
     assert warnings == []
@@ -96,3 +114,10 @@ def test_missing_next_to_a_very_large_number(api):
     df, _ = api._validate_csv("year,pwages\n2024,9223372036854775808\n2024,NA\n")
     assert df["pwages"].dtype.kind == "f"
     assert df["pwages"].isna().tolist() == [False, True]
+
+
+def test_long_record_numbers_stay_apart(api):
+    df, _ = api._validate_csv(
+        "taxsimid,year\n9007199254740992,2024\n9007199254740993,2024\n"
+    )
+    assert df["taxsimid"].tolist() == [9007199254740992, 9007199254740993]

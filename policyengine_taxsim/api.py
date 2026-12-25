@@ -108,8 +108,10 @@ def _to_number(text):
     number = float(text)
     if not math.isfinite(number):
         return None
-    if re.fullmatch(r"[+-]?[0-9]+", text) and abs(number) < 2**53:
-        return int(number)
+    if number == 0 and re.match(r"[+-]?[0.]*[1-9]", text):
+        return None  # too small to store, such as 1e-999
+    if re.fullmatch(r"[+-]?[0-9]+", text) and abs(number) < 2**63:
+        return int(text)
     return number
 
 
