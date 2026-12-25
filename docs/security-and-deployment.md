@@ -62,13 +62,23 @@ The hosted service's code (`policyengine_taxsim/api.py`) writes nothing to perma
 
 The hosted service installs `policyengine-taxsim`, `policyengine-us` and everything they need from `deploy/hosted-app-requirements.txt`, which gives each package's version and SHA-256 hashes. A new release of a package reaches the web runner only after that file changes and the service is deployed again.
 
-`policyengine-taxsim` brings its own TAXSIM build, so whoever deploys the service names that build:
+`policyengine-taxsim` brings its own TAXSIM program, so whoever deploys the service names that program in `TAXSIM_BUILD`. For the pinned policyengine-taxsim 3.8.3, whose TAXSIM build is `cd2026120313`, this is the whole command in bash or zsh, run from the repository's root:
 
 ```bash
-TAXSIM_BUILD=cdYYYYMMDDHH modal deploy policyengine_taxsim/api.py
+TAXSIM_BUILD=9465d26410e1adc4cb0aebf2d70de0ee8c435fa3 modal deploy policyengine_taxsim/api.py
 ```
 
-If `TAXSIM_BUILD` is missing or names another build, the deploy stops, prints the build that it found, and leaves the running service as it is. `modal app rollback` returns to an earlier version without this step.
+The value is the [PolicyEngine/taxsim](https://github.com/PolicyEngine/taxsim) commit that the program was built from, because different programs can carry the same build name. When the pin changes, find the new value before you deploy. These commands put the pinned package in a temporary folder and print its records:
+
+```bash
+folder=$(mktemp -d)
+uv pip install --python 3.11 --no-deps --target "$folder" "$(grep -o '^policyengine-taxsim==[^ ]*' deploy/hosted-app-requirements.txt)"
+cat "$folder"/share/policyengine_taxsim/taxsimtest/*.json
+```
+
+Take `commit` under `taxsimtest-linux.exe`, the program that the service runs. A package that bundles NBER's own program records no commit; take `sha256` there instead. If the value differs from the one above, the service would run a different TAXSIM: compare its results with the running service's before you deploy. Then put the new version, build name and value in this section and deploy with the new value.
+
+If `TAXSIM_BUILD` is missing or isn't exactly that value, the deploy stops, prints the build name and the value that it found, and leaves the running service as it is. It also stops if the program doesn't hold exactly one build name or isn't the one that its record describes. `modal serve` needs `TAXSIM_BUILD` too. `modal app rollback`, which Modal offers on its Team and Enterprise plans, doesn't need this step.
 
 ### How this was checked
 

@@ -1,12 +1,12 @@
 """
 PolicyEngine TAXSIM API — runs on Modal.
 
-Deploy (what it installs is fixed in deploy/hosted-app-requirements.txt;
-TAXSIM_BUILD names the TAXSIM build that comes with it):
-    TAXSIM_BUILD=cdYYYYMMDDHH modal deploy policyengine_taxsim/api.py
+Deploy (what it installs is fixed in deploy/hosted-app-requirements.txt). Set
+TAXSIM_BUILD as docs/security-and-deployment.md shows, or the build stops:
+    modal deploy policyengine_taxsim/api.py
 
-Dev (hot-reload):
-    TAXSIM_BUILD=cdYYYYMMDDHH modal serve policyengine_taxsim/api.py
+Dev (hot-reload; also needs TAXSIM_BUILD):
+    modal serve policyengine_taxsim/api.py
 
 Local (no Modal):
     uvicorn policyengine_taxsim.api:local_app --port 8440
@@ -22,26 +22,15 @@ import modal
 # The packages that the hosted app installs, each with its version and hashes.
 # deploy/hosted-app.in says how to move it to a newer release. Inside the
 # container the file isn't there and isn't read.
-REQUIREMENTS = (
-    Path(__file__).resolve().parents[1] / "deploy" / "hosted-app-requirements.txt"
-)
+REPO = Path(__file__).resolve().parents[1]
+REQUIREMENTS = REPO / "deploy" / "hosted-app-requirements.txt"
 
-# The last step of the image build, so that a deploy never changes the TAXSIM
-# build unnoticed: it stops unless TAXSIM_BUILD, set by the person who deploys,
-# is the build in the installed policyengine-taxsim. If an image build fails,
-# Modal leaves the running app as it is. Importing this file, in the container
-# or elsewhere, only describes the step and doesn't run it.
-CHECK_TAXSIM_BUILD = (
-    "import pathlib, re, sys; "
-    "folder = pathlib.Path(sys.prefix, 'share/policyengine_taxsim/taxsimtest'); "
-    "data = (folder / 'taxsimtest-linux.exe').read_bytes(); "
-    "[build] = {b.decode() for b in re.findall(rb'cd20[0-9]{8}', data)}; "
-    "named = sys.argv[1] or 'not set'; "
-    "sys.exit(None if named == build else "
-    "f'Stopped: this would run TAXSIM build {build}, but TAXSIM_BUILD is '"
-    "f'{named}. If you want {build}, set TAXSIM_BUILD={build} '"
-    "'and run the command again.')"
-)
+# The last step of the image build stops it unless TAXSIM_BUILD, set by the person
+# who deploys, names the TAXSIM program in the installed policyengine-taxsim. If an
+# image build fails, Modal leaves the running app as it is. Importing this file, in
+# the container or elsewhere, only describes the step and doesn't run it.
+CHECK = "/opt/check_taxsim_build"
+TAXSIM_BUILD = os.environ.get("TAXSIM_BUILD")
 
 # Naming ca-certificates makes apt upgrade the operating-system CA store,
 # which urllib uses, to the newest Debian package (20250419+deb13u1 on trixie,
@@ -54,9 +43,21 @@ image = (
     .pip_install_from_requirements(
         str(REQUIREMENTS), extra_options="--require-hashes --only-binary :all:"
     )
+    .add_local_file(
+        str(REPO / "policyengine_taxsim" / "core" / "taxsim_binaries.py"),
+        f"{CHECK}/taxsim_binaries.py",
+        copy=True,
+    )
+    .add_local_file(
+        str(REPO / "deploy" / "check_taxsim_build.py"), f"{CHECK}/check.py", copy=True
+    )
     .run_commands(
         shlex.join(
-            ["python", "-c", CHECK_TAXSIM_BUILD, os.environ.get("TAXSIM_BUILD", "")]
+            [
+                "python",
+                f"{CHECK}/check.py",
+                ascii(TAXSIM_BUILD) if TAXSIM_BUILD else "not set",
+            ]
         )
     )
 )
