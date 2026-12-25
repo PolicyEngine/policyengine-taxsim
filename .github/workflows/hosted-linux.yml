@@ -1,0 +1,21 @@
+name: Hosted app on Linux (one time)
+on:
+  push:
+    branches: [tmp/hosted-linux-1225]
+permissions:
+  contents: read
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    container: python:3.11-slim-bookworm
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v6
+      - run: apt-get update -qq && apt-get install -y -qq ca-certificates
+      - run: python -m pip install -q -r deploy/hosted-app-requirements.txt --require-hashes --only-binary :all:
+      - run: mkdir /root/app && cp policyengine_taxsim/api.py /root/app/api.py && cp -r check /root/check
+      - run: cd /root && python check/run.py /root/app/api.py /root/linux.json && cp linux.json "$GITHUB_WORKSPACE/linux.json"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: linux
+          path: linux.json
