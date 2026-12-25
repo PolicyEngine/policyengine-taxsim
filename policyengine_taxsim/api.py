@@ -1,7 +1,7 @@
 """
 PolicyEngine TAXSIM API — runs on Modal.
 
-Deploy:
+Deploy (what it installs is fixed in deploy/hosted-app-requirements.txt):
     modal deploy policyengine_taxsim/api.py
 
 Dev (hot-reload):
@@ -11,8 +11,17 @@ Local (no Modal):
     uvicorn policyengine_taxsim.api:local_app --port 8440
 """
 
-import modal
+from pathlib import Path
 from typing import Literal
+
+import modal
+
+# The packages that the hosted app installs, each with its version and hashes.
+# deploy/hosted-app.in says how to move it to a newer release. Inside the
+# container the file isn't there and isn't read.
+REQUIREMENTS = (
+    Path(__file__).resolve().parents[1] / "deploy" / "hosted-app-requirements.txt"
+)
 
 # Naming ca-certificates makes apt upgrade the operating-system CA store,
 # which urllib uses, to the newest Debian package (20250419+deb13u1 on trixie,
@@ -21,12 +30,9 @@ from typing import Literal
 # compromised eMudhra root "emSign ECC Root CA - G3".
 image = (
     modal.Image.debian_slim(python_version="3.11")
-    .apt_install("git", "ca-certificates")
-    .pip_install(
-        "policyengine-taxsim @ git+https://github.com/PolicyEngine/policyengine-taxsim.git@main",
-        "fastapi[standard]",
-        "resend",
-        "certifi>=2026.10.19",
+    .apt_install("ca-certificates")
+    .pip_install_from_requirements(
+        str(REQUIREMENTS), extra_options="--require-hashes --only-binary :all:"
     )
 )
 
