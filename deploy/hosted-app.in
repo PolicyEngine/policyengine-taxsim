@@ -1,0 +1,4 @@
+policyengine-taxsim[api]==3.8.3
+policyengine-us==2.276.19
+fastapi[standard]
+certifi>=2026.10.19
