@@ -33,24 +33,6 @@ image = (
 app = modal.App("policyengine-taxsim")
 
 REQUIRED_COLUMNS = {"year"}
-NUMERIC_COLUMNS = {
-    "taxsimid",
-    "year",
-    "state",
-    "mstat",
-    "depx",
-    "pwages",
-    "swages",
-    "page",
-    "sage",
-    "pensions",
-    "gssi",
-    "ltcg",
-    "stcg",
-    "intrec",
-    "idtl",
-}
-
 # All recognized TAXSIM input column names
 KNOWN_COLUMNS = {
     "taxsimid",
@@ -115,6 +97,7 @@ MAILCHIMP_URL = (
 
 def _validate_csv(csv_text):
     """Parse and validate CSV text, return a DataFrame."""
+    import numpy as np
     import pandas as pd
     from io import StringIO
 
@@ -140,16 +123,22 @@ def _validate_csv(csv_text):
             "See the documentation for the full list of input variables."
         )
 
-    # Validate numeric columns have parseable values. Check them in input
-    # order, not set order, so the error names the same column every run.
-    for col in [c for c in df.columns if c in NUMERIC_COLUMNS]:
-        try:
-            pd.to_numeric(df[col])
-        except (ValueError, TypeError):
-            bad_vals = df[col][pd.to_numeric(df[col], errors="coerce").isna()]
-            examples = bad_vals.head(3).tolist()
+    # Every column that is used must hold finite numbers. Read the text again,
+    # because pandas turns "nan" into a blank. A blank or NA counts as missing.
+    # Check in input order, not set order, so the error names the same column
+    # every run.
+    known = [c for c in df.columns if c in KNOWN_COLUMNS]
+    text = pd.read_csv(
+        StringIO(csv_text), usecols=known, dtype=str, keep_default_na=False
+    )
+    for col in known:
+        values = text[col].fillna("").str.strip()
+        numbers = pd.to_numeric(values, errors="coerce")
+        bad = ~values.isin(["", "NA"]) & ~np.isfinite(numbers)
+        if bad.any():
             raise ValueError(
-                f"Column '{col}' contains non-numeric values: {examples}. "
+                f"Column '{col}' contains non-numeric values: "
+                f"{values[bad].head(3).tolist()}. "
                 "All input variables must be numbers."
             )
 
