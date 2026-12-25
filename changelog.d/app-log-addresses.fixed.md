@@ -1,1 +1,1 @@
-Leave email addresses out of the hosted app's log.
+Leave email addresses out of the app's log.
