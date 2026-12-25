@@ -58,7 +58,7 @@ Several installed packages can make network requests (requests, urllib3, httpx2,
 | Web runner, "email results" option | When you ask for results by email | The same API, which sends results through Resend and, if "Keep me updated" is checked (it is by default), adds the address to PolicyEngine's Mailchimp list | The CSV, the email address, and the results as an attachment |
 | `resources/taxsimtest/taxsim-docker-wrapper.sh` | Developer tool, not used by the package | Docker Hub (`ubuntu:24.04`) and Ubuntu's package mirrors, on its first build | Image and package requests |
 
-The hosted service's code (`policyengine_taxsim/api.py`) computes results in memory and writes nothing to permanent storage. What Modal, the hosting platform, logs is outside this repository.
+The hosted service's code (`policyengine_taxsim/api.py`) writes nothing to permanent storage. It runs the same engines, so your records do go to temporary files in its container while it computes. The code tries to delete them when each chunk or batch ends, as described under [Files and processes](#files-and-processes). What Modal, the hosting platform, logs is outside this repository.
 
 ### How this was checked
 
