@@ -248,11 +248,19 @@ def _subscribe_to_mailchimp(email):
         if data.get("result") == "error":
             import logging
 
-            logging.getLogger(__name__).warning(
-                "Mailchimp subscription for %s: %s", email, data.get("msg", "")
-            )
+            # Mailchimp's message can repeat the address, so leave both out.
+            logging.getLogger(__name__).warning("Mailchimp refused a subscription.")
     except Exception:
         pass  # Best-effort — don't fail the request if Mailchimp is down
+
+
+def _log_email_job_failure(error):
+    """Log the kind of error only: its text can contain the user's address."""
+    import logging
+
+    logging.getLogger(__name__).error(
+        "Background email job failed: %s", type(error).__name__
+    )
 
 
 def _send_results_email(email, csv_text, rows_processed, filename):
@@ -601,9 +609,7 @@ def _build_local_app():
                 )
             except Exception as e:
                 # Log but don't raise — user already got a 200
-                import logging
-
-                logging.getLogger(__name__).error(f"Background email job failed: {e}")
+                _log_email_job_failure(e)
 
         background_tasks.add_task(_process_and_email)
 
