@@ -1,3 +1,10 @@
+## [3.8.3] - 2026-12-25
+
+### Changed
+
+- Added tests that both bundled TAXSIM and the emulator apply self-employment tax to active business income for primary taxpayers and spouses.
+
+
 ## [3.8.2] - 2026-12-24
 
 ### Changed
