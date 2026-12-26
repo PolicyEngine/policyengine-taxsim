@@ -1,16 +1,19 @@
 """
 PolicyEngine TAXSIM API — runs on Modal.
 
-Deploy (what it installs is fixed in deploy/hosted-app-requirements.txt):
+Deploy (what it installs is fixed in deploy/hosted-app-requirements.txt). Set
+TAXSIM_BUILD as docs/security-and-deployment.md shows, or the build stops:
     modal deploy policyengine_taxsim/api.py
 
-Dev (hot-reload):
+Dev (hot-reload; also needs TAXSIM_BUILD):
     modal serve policyengine_taxsim/api.py
 
 Local (no Modal):
     uvicorn policyengine_taxsim.api:local_app --port 8440
 """
 
+import os
+import shlex
 from pathlib import Path
 from typing import Literal
 
@@ -19,9 +22,15 @@ import modal
 # The packages that the hosted app installs, each with its version and hashes.
 # deploy/hosted-app.in says how to move it to a newer release. Inside the
 # container the file isn't there and isn't read.
-REQUIREMENTS = (
-    Path(__file__).resolve().parents[1] / "deploy" / "hosted-app-requirements.txt"
-)
+REPO = Path(__file__).resolve().parents[1]
+REQUIREMENTS = REPO / "deploy" / "hosted-app-requirements.txt"
+
+# The last step of the image build stops it unless TAXSIM_BUILD, set by the person
+# who deploys, names the TAXSIM program in the installed policyengine-taxsim. If an
+# image build fails, Modal leaves the running app as it is. Importing this file, in
+# the container or elsewhere, only describes the step and doesn't run it.
+CHECK = "/opt/check_taxsim_build"
+TAXSIM_BUILD = os.environ.get("TAXSIM_BUILD")
 
 # Naming ca-certificates makes apt upgrade the operating-system CA store,
 # which urllib uses, to the newest Debian package (20250419+deb13u1 on trixie,
@@ -33,6 +42,23 @@ image = (
     .apt_install("ca-certificates")
     .pip_install_from_requirements(
         str(REQUIREMENTS), extra_options="--require-hashes --only-binary :all:"
+    )
+    .add_local_file(
+        str(REPO / "policyengine_taxsim" / "core" / "taxsim_binaries.py"),
+        f"{CHECK}/taxsim_binaries.py",
+        copy=True,
+    )
+    .add_local_file(
+        str(REPO / "deploy" / "check_taxsim_build.py"), f"{CHECK}/check.py", copy=True
+    )
+    .run_commands(
+        shlex.join(
+            [
+                "python",
+                f"{CHECK}/check.py",
+                ascii(TAXSIM_BUILD) if TAXSIM_BUILD else "not set",
+            ]
+        )
     )
 )
 
