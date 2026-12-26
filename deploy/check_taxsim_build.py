@@ -18,6 +18,7 @@ from taxsim_binaries import (
     BUILD_INFO_FILE,
     NBER_MANIFEST_FILE,
     binary_provenance,
+    load_build_info,
     read_build_stamp,
     sha256_file,
     validate_build_info,
@@ -29,13 +30,11 @@ CHECK_PIN = (
 
 
 def malformed(path):
-    """What is wrong with the form of a record file, or "" if nothing is."""
-    if not path.exists():
-        return ""
-    try:
-        data = json.loads(path.read_text())
-    except (OSError, ValueError) as error:
-        return str(error)
+    """What is wrong with the form of a record file, or "" if nothing is.
+
+    Raises an error if the file can't be read as JSON.
+    """
+    data = json.loads(path.read_text())
     if path.name == BUILD_INFO_FILE:
         return "; ".join(validate_build_info(data))
     if isinstance(data, dict) and all(isinstance(e, dict) for e in data.values()):
@@ -51,14 +50,27 @@ def problem(program, named):
             f"{program} is missing or doesn't hold exactly one TAXSIM build name. "
             f"{CHECK_PIN}"
         )
-    for name in (BUILD_INFO_FILE, NBER_MANIFEST_FILE):
-        if wrong := malformed(program.with_name(name)):
-            return f"{program.with_name(name)} is malformed: {wrong}. {CHECK_PIN}"
-    record = binary_provenance(program) or {}
+    folder = program.parent
+    records = [folder / name for name in (NBER_MANIFEST_FILE, BUILD_INFO_FILE)]
+    try:
+        for path in filter(Path.exists, records):
+            if wrong := malformed(path):
+                return f"{path} is malformed: {wrong}. {CHECK_PIN}"
+        # Both files have the right form, so these can read them.
+        record = binary_provenance(program) or {}
+        info = load_build_info(folder)
+        conflicts = validate_build_info(info, folder) if info else []
+    except (OSError, ValueError, RecursionError) as error:
+        return f"{path} is malformed: {error}. {CHECK_PIN}"
     if record and not (record["sha256_matches"] and record["build_stamp"] == build):
         return (
             f"{program} (TAXSIM build {build}) isn't the program that the record "
             f"next to it describes. {CHECK_PIN}"
+        )
+    if conflicts:
+        return (
+            f"{folder / BUILD_INFO_FILE} contradicts the files next to it: "
+            f"{'; '.join(conflicts)}. {CHECK_PIN}"
         )
     commit = record.get("commit")
     identifier = commit or sha256_file(program)

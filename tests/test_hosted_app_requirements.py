@@ -4,6 +4,7 @@ import hashlib
 import importlib.util
 import json
 import re
+import runpy
 import shlex
 import shutil
 import subprocess
@@ -242,7 +243,7 @@ def test_a_program_without_a_recorded_commit_is_named_by_its_sha256(
         entry = {"build": name, "sha256": sha256}
         (build.folder / record).write_text(json.dumps({TAXSIM: entry}))
     assert build(sha256).returncode == 0
-    for named in (None, name, sha256[:12], COMMIT):
+    for named in (None, name, sha256[:12], sha256[:40], "0" * 64, COMMIT):
         _assert_stopped(build(named), f"build {name}, SHA-256 {sha256}.")
 
 
@@ -270,10 +271,12 @@ def test_a_missing_or_unusual_build_name_stops_every_value(build, program, messa
         ({"commit": COMMIT.upper()}, "bad or missing commit"),
         ({"commit": COMMIT + "\n"}, "bad or missing commit"),
         ({"commit": None}, "bad or missing commit"),
+        ({"commit": int("1" * 40)}, "bad or missing commit"),
         ({"build_stamp": "main"}, "bad or missing build_stamp"),
         ({"build_stamp": None}, "bad or missing build_stamp"),
         ({"build_stamp": "cd2026100100"}, "isn't the program that the record"),
         ({"sha256": "0" * 64}, "isn't the program that the record"),
+        ({"size_bytes": 1}, "size_bytes does not match"),
     ],
 )
 def test_a_build_record_has_to_be_valid_and_the_programs_own(build, changes, message):
@@ -282,6 +285,37 @@ def test_a_build_record_has_to_be_valid_and_the_programs_own(build, changes, mes
         step = build(named)
         _assert_stopped(step, message, TAXSIM)
         assert len(step.stderr.splitlines()) == 1
+
+
+def test_the_two_records_cannot_both_list_the_program(build):
+    """Whatever the second entry says: here, NBER's 3.3.4 program or this one."""
+    _install(build.folder)
+    nber = "3f3322be969f787c47790bdf481e2528c6315496ea1a1564ae5dbbf1c9efe5b4"
+    for entry in (
+        {"build": "cd2026110817", "sha256": nber, "size_bytes": 2217760},
+        {"build": BUILD, "sha256": RECORD["sha256"], "size_bytes": len(PROGRAM)},
+    ):
+        (build.folder / "manifest.json").write_text(json.dumps({TAXSIM: entry}))
+        for named in (COMMIT, RECORD["sha256"], entry["sha256"]):
+            step = build(named)
+            _assert_stopped(
+                step, "BUILD.json contradicts", "also listed in manifest.json"
+            )
+            assert len(step.stderr.splitlines()) == 1
+
+
+def test_the_build_record_has_to_match_the_other_programs_too(build):
+    """An entry for another platform is checked if that program is there."""
+    _install(build.folder)
+    data = json.loads((build.folder / "BUILD.json").read_text())
+    other = "taxsimtest-osx.exe"
+    data["binaries"][other] = {**RECORD, "format": "Mach-O"}
+    (build.folder / "BUILD.json").write_text(json.dumps(data))
+    assert build(COMMIT).returncode == 0
+    (build.folder / other).write_bytes(b"changed")
+    step = build(COMMIT)
+    _assert_stopped(step, "BUILD.json contradicts", other, "sha256 does not match")
+    assert len(step.stderr.splitlines()) == 1
 
 
 @pytest.mark.parametrize(
@@ -312,6 +346,42 @@ def test_a_malformed_record_file_gets_one_clear_line(build, name, text):
         step = build(named)
         _assert_stopped(step, f"{name} is malformed: ", "Check the policyengine-taxsim")
         assert len(step.stderr.splitlines()) == 1
+
+
+def _nested(levels):
+    return b"[" * levels + b"]" * levels
+
+
+@pytest.mark.parametrize("name", ["BUILD.json", "manifest.json"])
+def test_a_deeply_nested_record_file_gets_one_clear_line(build, name):
+    # Python 3.11, which the image uses, stops reading at about 1,000 levels;
+    # later versions go deeper.
+    (build.folder / TAXSIM).write_bytes(PROGRAM)
+    (build.folder / name).write_bytes(_nested(200_000))
+    for named in (None, COMMIT, RECORD["sha256"]):
+        step = build(named)
+        _assert_stopped(step, f"{name} is malformed: ", "a JSON array")
+        assert "Check the policyengine-taxsim" in step.stderr
+        assert len(step.stderr.splitlines()) == 1
+
+
+@pytest.mark.parametrize("name", ["BUILD.json", "manifest.json"])
+def test_no_depth_of_nesting_gives_a_traceback(monkeypatch, tmp_path, name):
+    """Reading a record can work at one point of the script and fail at the
+    next, which is a few calls deeper, or when a message quotes the value."""
+    monkeypatch.syspath_prepend(REPO / "policyengine_taxsim" / "core")
+    problem = runpy.run_path(str(REPO / "deploy" / "check_taxsim_build.py"))["problem"]
+    _install(tmp_path)
+    if name == "BUILD.json":
+        text = b'{"schema_version": %s, "binaries": {}}'
+    else:
+        text = b'{"taxsimtest-osx.exe": {"note": %s}}'
+    for levels in range(1, sys.getrecursionlimit() + 10):
+        (tmp_path / name).write_bytes(text % _nested(levels))
+        reason = problem(tmp_path / TAXSIM, ascii(COMMIT))
+        if name == "BUILD.json" or reason:
+            assert re.search(r"(BUILD|manifest)\.json is malformed: ", reason)
+            assert len(reason.splitlines()) == 1
 
 
 def test_the_guide_gives_the_deploy_command_for_the_pinned_version():

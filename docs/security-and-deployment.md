@@ -78,7 +78,7 @@ cat "$folder"/share/policyengine_taxsim/taxsimtest/*.json
 
 Take `commit` under `taxsimtest-linux.exe`, the program that the service runs. A package that bundles NBER's own program records no commit; take `sha256` there instead. If the value differs from the one above, the service would run a different TAXSIM: compare its results with the running service's before you deploy. Then put the new version, build name and value in this section and in `tests/test_hosted_app_requirements.py`, and deploy with the new value.
 
-If `TAXSIM_BUILD` is missing or isn't exactly that value, the deploy stops, prints the build name and the value that it found, and leaves the running service as it is. It also stops if the program doesn't hold exactly one build name, or if its record is malformed or describes another program. `modal serve` needs `TAXSIM_BUILD` too. `modal app rollback`, which Modal offers on its Team and Enterprise plans, doesn't need this step.
+If `TAXSIM_BUILD` is missing or isn't exactly that value, the deploy stops, prints the build name and the value that it found, and leaves the running service as it is. It also stops if the program doesn't hold exactly one build name, if `BUILD.json` or `manifest.json` is malformed, if the program's record describes another program, or if `BUILD.json` doesn't match the bundled programs or lists one that `manifest.json` lists too. `modal serve` needs `TAXSIM_BUILD` too. `modal app rollback`, which Modal offers on its Team and Enterprise plans, doesn't need this step.
 
 ### How this was checked
 
