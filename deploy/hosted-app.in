@@ -8,8 +8,9 @@
 #     -o deploy/hosted-app-requirements.txt
 #
 # Then compare results with the running app before anyone deploys it. If
-# policyengine-taxsim changed, also update the version and the TAXSIM_BUILD value
-# in docs/security-and-deployment.md, which says how to find it and how to deploy.
+# policyengine-taxsim changed, also update the version, the build name and the
+# TAXSIM_BUILD value in docs/security-and-deployment.md, which says how to find
+# them and how to deploy, and in tests/test_hosted_app_requirements.py.
 policyengine-taxsim[api]==3.8.3
 policyengine-us==2.276.19
 fastapi[standard]

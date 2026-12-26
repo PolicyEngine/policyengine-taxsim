@@ -1,5 +1,6 @@
 """The hosted app installs one fixed set of packages (deploy/)."""
 
+import hashlib
 import importlib.util
 import json
 import re
@@ -21,8 +22,30 @@ CHOICES = REPO / "deploy" / "hosted-app.in"
 LOCK = REPO / "deploy" / "hosted-app-requirements.txt"
 BUNDLED = REPO / "resources" / "taxsimtest"
 TAXSIM = "taxsimtest-linux.exe"
-RECORD = json.loads((BUNDLED / "BUILD.json").read_text())["binaries"][TAXSIM]
-BUILD, COMMIT = RECORD["build_stamp"], RECORD["commit"]
+
+# The pinned policyengine-taxsim, the build name of its Linux TAXSIM program, and
+# the TAXSIM_BUILD that deploys it. Written down here so that a change to the pin
+# or to the guide alone fails a test.
+PINNED = (
+    "3.8.3",
+    "cd2026120313",
+    "9465d26410e1adc4cb0aebf2d70de0ee8c435fa3",
+)
+
+# A made-up program built from source, and its entry in BUILD.json. The bundled
+# program can also come from NBER, which has no commit and no such entry.
+BUILD, COMMIT = "cd2026010203", "a1b2c3d4e5" * 4
+PROGRAM = f'\x7fELF"{BUILD}\0'.encode()
+RECORD = {
+    "source": "policyengine-taxsim-local",
+    "repo": "PolicyEngine/taxsim",
+    "tag": None,
+    "commit": COMMIT,
+    "build_stamp": BUILD,
+    "sha256": hashlib.sha256(PROGRAM).hexdigest(),
+    "size_bytes": len(PROGRAM),
+    "format": "ELF",
+}
 
 
 def _entries():
@@ -123,14 +146,13 @@ def build(monkeypatch, tmp_path):
     return run
 
 
-def _install(folder, program=None, **changes):
+def _install(folder, program=PROGRAM, **changes):
     """Put a program and its BUILD.json where pip puts the package's."""
-    if program is None:
-        shutil.copy(BUNDLED / TAXSIM, folder)
-    else:
-        (folder / TAXSIM).write_bytes(program)
-    record = {**RECORD, "sha256": sha256_file(folder / TAXSIM), **changes}
-    (folder / "BUILD.json").write_text(json.dumps({"binaries": {TAXSIM: record}}))
+    (folder / TAXSIM).write_bytes(program)
+    checksum = {"sha256": sha256_file(folder / TAXSIM), "size_bytes": len(program)}
+    entry = {**RECORD, **checksum, **changes}
+    record = {"schema_version": 1, "binaries": {TAXSIM: entry}}
+    (folder / "BUILD.json").write_text(json.dumps(record))
 
 
 def _assert_stopped(step, *parts):
@@ -145,6 +167,21 @@ def test_the_image_builds_for_the_named_taxsim_program(build):
     _install(build.folder)
     step = build(COMMIT)
     assert (step.returncode, step.stderr) == (0, "")
+
+
+def test_the_image_builds_for_the_bundled_program(build):
+    """By its commit if BUILD.json lists it, otherwise by its SHA-256."""
+    for name in (TAXSIM, "BUILD.json", "manifest.json"):
+        if (BUNDLED / name).exists():
+            shutil.copy(BUNDLED / name, build.folder)
+    recorded = {}
+    if (BUNDLED / "BUILD.json").exists():
+        recorded = json.loads((BUNDLED / "BUILD.json").read_text())["binaries"]
+    sha256 = sha256_file(BUNDLED / TAXSIM)
+    value = recorded[TAXSIM]["commit"] if TAXSIM in recorded else sha256
+    step = build(value)
+    assert (step.returncode, step.stderr) == (0, "")
+    _assert_stopped(build(None), f"TAXSIM_BUILD={value} modal deploy")
 
 
 @pytest.mark.parametrize(
@@ -165,6 +202,7 @@ def test_the_image_builds_for_the_named_taxsim_program(build):
         f"'{COMMIT}'",
         f'"{COMMIT}"',
         RECORD["sha256"],
+        PINNED[2],
     ],
 )
 def test_the_image_build_stops_for_any_other_name(build, named):
@@ -182,7 +220,7 @@ def test_the_image_build_stops_for_any_other_name(build, named):
 
 def test_a_second_program_with_the_same_build_name_needs_its_own_name(build):
     other = "b" * 40
-    program = (BUNDLED / TAXSIM).read_bytes() + b"changed"
+    program = PROGRAM + b"changed"
     _install(build.folder, program, commit=other)
     _assert_stopped(build(COMMIT), f"TAXSIM build {BUILD}, commit {other}.")
     assert build(other).returncode == 0
@@ -193,16 +231,19 @@ def test_a_second_program_with_the_same_build_name_needs_its_own_name(build):
 
 
 @pytest.mark.parametrize("record", ["manifest.json", None])
-def test_a_program_without_a_recorded_commit_is_named_by_its_sha256(build, record):
-    program = build.folder / TAXSIM
-    program.write_bytes(b'"cd2026110817"')
+@pytest.mark.parametrize("literal", ["cd2026110817", "cdate-2025Aug23"])
+def test_a_program_without_a_recorded_commit_is_named_by_its_sha256(
+    build, literal, record
+):
+    program, name = build.folder / TAXSIM, literal.removeprefix("cdate-")
+    program.write_bytes(f'"{literal}"'.encode())
     sha256 = sha256_file(program)
     if record:
-        entry = {"build": "cd2026110817", "sha256": sha256}
+        entry = {"build": name, "sha256": sha256}
         (build.folder / record).write_text(json.dumps({TAXSIM: entry}))
     assert build(sha256).returncode == 0
-    for named in (None, "cd2026110817", sha256[:12], COMMIT):
-        _assert_stopped(build(named), f"build cd2026110817, SHA-256 {sha256}.")
+    for named in (None, name, sha256[:12], COMMIT):
+        _assert_stopped(build(named), f"build {name}, SHA-256 {sha256}.")
 
 
 @pytest.mark.parametrize(
@@ -210,23 +251,76 @@ def test_a_program_without_a_recorded_commit_is_named_by_its_sha256(build, recor
     [
         (None, "is missing or doesn't hold exactly one TAXSIM build name"),
         (b"no name", "is missing or doesn't hold exactly one TAXSIM build name"),
-        (b'"cd20261203130"', "doesn't hold exactly one TAXSIM build name"),
-        (b'"cd2026120313""cd2026110817"', "doesn't hold exactly one TAXSIM build name"),
-        (b'"cdate-2025Aug23"', "TAXSIM build 2025Aug23, commit bbb"),
+        (b'"cd20260102030"', "doesn't hold exactly one TAXSIM build name"),
+        (b'"cd2026010203""cd2026110817"', "doesn't hold exactly one TAXSIM build name"),
     ],
 )
-def test_a_missing_or_unusual_build_name_gets_a_clear_message(build, program, message):
+def test_a_missing_or_unusual_build_name_stops_every_value(build, program, message):
     if program is not None:
-        _install(build.folder, program, commit="b" * 40)
-    _assert_stopped(build(COMMIT), message)
+        _install(build.folder, program)
+    for named in (COMMIT, hashlib.sha256(program or b"").hexdigest()):
+        _assert_stopped(build(named), message)
+
+
+@pytest.mark.parametrize(
+    "changes, message",
+    [
+        ({"commit": "main"}, "bad or missing commit"),
+        ({"commit": COMMIT[:12]}, "bad or missing commit"),
+        ({"commit": COMMIT.upper()}, "bad or missing commit"),
+        ({"commit": COMMIT + "\n"}, "bad or missing commit"),
+        ({"commit": None}, "bad or missing commit"),
+        ({"build_stamp": "main"}, "bad or missing build_stamp"),
+        ({"build_stamp": None}, "bad or missing build_stamp"),
+        ({"build_stamp": "cd2026100100"}, "isn't the program that the record"),
+        ({"sha256": "0" * 64}, "isn't the program that the record"),
+    ],
+)
+def test_a_build_record_has_to_be_valid_and_the_programs_own(build, changes, message):
+    _install(build.folder, **changes)
+    for named in (str(changes.get("commit")), COMMIT, RECORD["sha256"]):
+        step = build(named)
+        _assert_stopped(step, message, TAXSIM)
+        assert len(step.stderr.splitlines()) == 1
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [{"sha256": "0" * 64}, {"build": "cd2026110117"}, {"build": None}],
+)
+def test_an_nber_record_has_to_be_the_programs_own(build, changes):
+    (build.folder / TAXSIM).write_bytes(PROGRAM)
+    entry = {"build": BUILD, "sha256": RECORD["sha256"], **changes}
+    (build.folder / "manifest.json").write_text(json.dumps({TAXSIM: entry}))
+    for named in (RECORD["sha256"], entry["sha256"]):
+        step = build(named)
+        _assert_stopped(step, "isn't the program that the record")
+        assert len(step.stderr.splitlines()) == 1
+
+
+@pytest.mark.parametrize("name", ["BUILD.json", "manifest.json"])
+@pytest.mark.parametrize(
+    "text",
+    [b"", b"{", b"\xff", b"null", b"[]", b'"text"', b'{"binaries": []}']
+    + [b'{"schema_version": 1, "binaries": {"%s": []}}' % TAXSIM.encode()]
+    + [b'{"%s": %s}' % (TAXSIM.encode(), entry) for entry in (b"null", b'"text"')],
+)
+def test_a_malformed_record_file_gets_one_clear_line(build, name, text):
+    (build.folder / TAXSIM).write_bytes(PROGRAM)
+    (build.folder / name).write_bytes(text)
+    for named in (None, COMMIT, RECORD["sha256"]):
+        step = build(named)
+        _assert_stopped(step, f"{name} is malformed: ", "Check the policyengine-taxsim")
+        assert len(step.stderr.splitlines()) == 1
 
 
 def test_the_guide_gives_the_deploy_command_for_the_pinned_version():
     guide = (REPO / "docs" / "security-and-deployment.md").read_text(encoding="utf-8")
-    pinned = _versions()["policyengine-taxsim"]
-    assert f"the pinned policyengine-taxsim {pinned}, whose TAXSIM build is" in guide
-    assert re.search(
-        r"^TAXSIM_BUILD=[0-9a-f]{40,64} modal deploy policyengine_taxsim/api\.py$",
-        guide,
-        re.MULTILINE,
-    )
+    version, build_name, value = PINNED
+    assert str(_versions()["policyengine-taxsim"]) == version
+    assert re.findall(
+        r"the pinned policyengine-taxsim (\S+), whose TAXSIM build is `(\S+)`", guide
+    ) == [(version, build_name)]
+    assert re.findall(r"^TAXSIM_BUILD=.*", guide, re.MULTILINE) == [
+        f"TAXSIM_BUILD={value} modal deploy policyengine_taxsim/api.py"
+    ]
