@@ -1,0 +1,1 @@
+Show the known cause and fix links for each mismatched household on the validation dashboard, and list open issues from both PolicyEngine/taxsim and PolicyEngine/policyengine-taxsim in the state issue panel.

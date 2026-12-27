@@ -4,7 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { IconExternalLink, IconClock, IconUser, IconTag, IconBrandGithub } from '@tabler/icons-react';
 import { fetchGitHubIssues, getIssuesForState, formatIssue } from '../utils/githubApi';
 import { formatDate } from '../utils/formatters';
-import { LABEL_COLORS } from '../constants';
+import { GITHUB_CONFIG, LABEL_COLORS } from '../constants';
 
 const GitHubIssues = ({ selectedState }) => {
   const [issues, setIssues] = useState([]);
@@ -56,15 +56,20 @@ const GitHubIssues = ({ selectedState }) => {
             {loading ? '...' : issues.length}
           </span>
         </div>
-        <a
-          href="https://github.com/PolicyEngine/policyengine-taxsim/issues"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex items-center px-3 py-1.5 rounded-md border border-primary-500 text-primary-500 text-xs font-medium bg-white hover:bg-gray-50 transition"
-        >
-          <IconExternalLink size={12} className="mr-1" />
-          View All
-        </a>
+        <div className="flex items-center gap-2">
+          {GITHUB_CONFIG.REPO_NAMES.map((repoName) => (
+            <a
+              key={repoName}
+              href={`https://github.com/${GITHUB_CONFIG.REPO_OWNER}/${repoName}/issues`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center px-3 py-1.5 rounded-md border border-primary-500 text-primary-500 text-xs font-medium bg-white hover:bg-gray-50 transition"
+            >
+              <IconExternalLink size={12} className="mr-1" />
+              {repoName}
+            </a>
+          ))}
+        </div>
       </div>
 
       {loading && (
@@ -89,7 +94,7 @@ const GitHubIssues = ({ selectedState }) => {
       {!loading && !error && issues.length > 0 && (
         <div className="space-y-3">
           {issues.map((issue) => (
-            <div key={issue.id} className="bg-white border border-gray-200 rounded-lg p-4 hover:shadow-sm transition">
+            <div key={issue.html_url || issue.id} className="bg-white border border-gray-200 rounded-lg p-4 hover:shadow-sm transition">
               <div>
                 <div>
                   <a
@@ -103,6 +108,11 @@ const GitHubIssues = ({ selectedState }) => {
                   </a>
                 </div>
                 <div className="flex items-center gap-3 mt-1.5 text-xs text-gray-400">
+                  {issue.repo && (
+                    <span className="px-2 py-0.5 rounded-full bg-gray-100 text-gray-600 font-medium">
+                      {issue.repo}
+                    </span>
+                  )}
                   <span className="inline-flex items-center gap-1">
                     <IconUser size={12} />
                     {issue.author}
