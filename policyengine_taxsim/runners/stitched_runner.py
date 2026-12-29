@@ -2,6 +2,7 @@
 
 import logging
 import re
+from typing import ClassVar
 
 import numpy as np
 import pandas as pd
@@ -34,7 +35,12 @@ class StitchedRunner(BaseTaxRunner):
     PE_MIN_YEAR = 2021
 
     # kwargs that only PolicyEngineRunner understands
-    _PE_ONLY_KWARGS = {"logs", "disable_salt", "assume_w2_wages", "scorp_treatment"}
+    _PE_ONLY_KWARGS: ClassVar[set[str]] = {
+        "logs",
+        "disable_salt",
+        "assume_w2_wages",
+        "scorp_treatment",
+    }
 
     def __init__(
         self,

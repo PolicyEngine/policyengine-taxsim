@@ -14,11 +14,12 @@ from contextlib import contextmanager
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from threading import Lock
+from typing import ClassVar
 
 import pandas as pd
-from .base_runner import BaseTaxRunner
-from ..core.utils import convert_taxsim32_dependents
 
+from ..core.utils import convert_taxsim32_dependents
+from .base_runner import BaseTaxRunner
 
 _CSV_FIELD_LIMIT_LOCK = Lock()
 
@@ -318,7 +319,7 @@ class TaxsimRunner(BaseTaxRunner):
 
     # TAXSIM column definitions based on official NBER documentation
     # https://taxsim.nber.org/taxsimtest/
-    REQUIRED_COLUMNS = [
+    REQUIRED_COLUMNS: ClassVar[list[str]] = [
         "taxsimid",  # 1. Record ID (auto-assigned if not present)
         "year",  # 2. Tax year
         "state",  # 3. State code
@@ -331,7 +332,7 @@ class TaxsimRunner(BaseTaxRunner):
     # Dependent ages come after depx according to official docs.
     # TAXSIM-35 (taxsimtest) only recognizes age1..age10; age11 is rejected
     # with STOP 901 ("not a taxsimtest input variable").
-    DEPENDENT_AGE_COLUMNS = [
+    DEPENDENT_AGE_COLUMNS: ClassVar[list[str]] = [
         "age1",
         "age2",
         "age3",
@@ -345,7 +346,7 @@ class TaxsimRunner(BaseTaxRunner):
     ]
 
     # TAXSIM32 format columns for dependent counts by age bracket
-    TAXSIM32_COLUMNS = [
+    TAXSIM32_COLUMNS: ClassVar[list[str]] = [
         "dep6",  # Number of dependents under 6
         "dep13",  # Number of dependents under 13
         "dep17",  # Number of dependents under 17 (includes under 13)
@@ -353,7 +354,7 @@ class TaxsimRunner(BaseTaxRunner):
     ]
 
     # Income and deduction columns
-    INCOME_COLUMNS = [
+    INCOME_COLUMNS: ClassVar[list[str]] = [
         "pwages",  # Primary wages
         "swages",  # Wage and salary income of secondary taxpayer
         "psemp",  # Primary self-employment
@@ -386,7 +387,7 @@ class TaxsimRunner(BaseTaxRunner):
     # toggle TAXSIM behaviors (e.g., opt1=30, opt1v=1 switches one-time
     # rebate timing to the liability-year convention PE uses).
     # See https://taxsim.nber.org/taxsimtest/options.html
-    OPTION_COLUMNS = [
+    OPTION_COLUMNS: ClassVar[list[str]] = [
         "opt1",  # Option selector (e.g., 27 = rebate timing, 30 = PE-aligned umbrella)
         "opt1v",  # Option value
     ]
@@ -599,6 +600,7 @@ class TaxsimRunner(BaseTaxRunner):
             with open(input_file, "rb") as source, open(output_file, "wb") as target:
                 process = subprocess.run(
                     command,
+                    check=False,
                     executable=command[0] if system == "windows" else None,
                     stdin=source,
                     stdout=target,
@@ -966,7 +968,7 @@ class TaxsimRunner(BaseTaxRunner):
                             record["ficar"] = numeric_value
 
         if not record:
-            raise Exception("No valid record found in verbose TAXSIM output")
+            raise TaxsimExecutionError("No valid record found in verbose TAXSIM output")
 
         # Convert to DataFrame
         df = pd.DataFrame([record])
@@ -1065,5 +1067,3 @@ def default_taxsim_executable() -> Path:
 
 class TaxsimExecutionError(Exception):
     """Custom exception for TAXSIM execution errors"""
-
-    pass
