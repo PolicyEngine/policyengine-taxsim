@@ -4,6 +4,9 @@ on:
   push:
     branches: [main]
   pull_request:
+    # A draft runs everything except the full tests. Marking it ready starts
+    # those too.
+    types: [opened, synchronize, reopened, ready_for_review]
     branches: [main]
 
 # Cancel stale pull request runs to free up runners, especially the org's
@@ -64,7 +67,7 @@ jobs:
   # limits stop a hung job before the 6-hour default. The slowest part took 27
   # minutes on 2026-12-29.
   test-linux-serial: &linux-tests
-    if: github.event.head_commit.message != 'Update package version'
+    if: github.event.head_commit.message != 'Update package version' && !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps: &test-steps
@@ -90,7 +93,7 @@ jobs:
   test-linux-parallel: *linux-tests
 
   test-windows-serial: &windows-tests
-    if: github.event.head_commit.message != 'Update package version'
+    if: github.event.head_commit.message != 'Update package version' && !github.event.pull_request.draft
     runs-on: windows-latest
     timeout-minutes: 90
     steps: *test-steps
@@ -98,7 +101,7 @@ jobs:
   test-windows-parallel: *windows-tests
 
   test-macos-serial: &macos-tests
-    if: github.event.head_commit.message != 'Update package version'
+    if: github.event.head_commit.message != 'Update package version' && !github.event.pull_request.draft
     runs-on: macos-latest
     timeout-minutes: 90
     steps: *test-steps
@@ -106,6 +109,7 @@ jobs:
   test-macos-parallel: *macos-tests
 
   # Keep the original release dependency and the version-commit exception.
+  # A draft skips the six jobs, so this fails there until it is marked ready.
   test:
     if: always() && github.event.head_commit.message != 'Update package version'
     needs:
@@ -118,6 +122,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      - name: Say why a draft fails this check
+        if: github.event.pull_request.draft
+        run: echo "::error::This is a draft. The full tests run when it is marked ready for review."
       - name: Require all six test jobs to succeed
         env:
           NEEDS: ${{ toJSON(needs) }}
