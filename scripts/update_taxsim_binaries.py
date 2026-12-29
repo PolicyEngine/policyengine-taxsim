@@ -16,7 +16,8 @@ Sources:
 Each executable is checked before it replaces a bundled one: the file must be
 the right format for its platform (ELF, Mach-O or PE), it must hold a build
 stamp, and when it can run here it must compute a probe record and print the
-same stamp. Provenance goes to BUILD.json (PolicyEngine/taxsim builds) or
+same stamp or a release name verified against its version report.
+Provenance goes to BUILD.json (PolicyEngine/taxsim builds) or
 manifest.json (NBER downloads); an executable is listed in only one of them.
 
 While PolicyEngine/taxsim is private, `release` and `run` need GitHub access
@@ -124,7 +125,7 @@ def today():
 
 
 def smoke_run(executable):
-    """Run the probe record; return the build stamp the executable prints."""
+    """Run the probe record and return the last column's name."""
     # Release assets and CI artifacts download without the executable bit.
     executable = Path(executable)
     executable.chmod(executable.stat().st_mode | 0o111)
@@ -151,6 +152,23 @@ def smoke_run(executable):
     if not row[0].strip().startswith("1"):
         raise UpdateError(f"{executable}: unexpected probe output {lines[1]!r}")
     return header[-1].strip().strip('"')
+
+
+def _check_release(path, printed, stamp):
+    """Verify the printed release and embedded build against the version probe."""
+    with tempfile.TemporaryDirectory() as work:
+        report = run([str(path)], input="version\n", cwd=work, timeout=120)
+    build_line = re.search(r"(?m)^[ \t]*TAXSIM: Version of[ \t]+(\S+)", report)
+    release_line = re.search(r"(?m)^[ \t]*TAXSIM: Release:[ \t]+(\S+)", report)
+    build = build_line.group(1) if build_line else None
+    release = release_line.group(1) if release_line else ""
+    number = r"(?:0|[1-9][0-9]*)"
+    if not re.fullmatch(
+        rf"{number}\.{number}\.{number}(?:-[a-z0-9_.-]+)?", release
+    ) or printed != "taxsim_" + re.sub(r"[.-]", "_", release):
+        raise UpdateError(f"{path} prints {printed!r} but reports release {release!r}")
+    if not re.fullmatch(r"[0-9]{10}", build or "") or stamp != f"cd{build}":
+        raise UpdateError(f"{path} reports build {build!r} but holds {stamp!r}")
 
 
 def check_executable(name, path, run_it, allow_shared_libs):
@@ -183,7 +201,9 @@ def check_executable(name, path, run_it, allow_shared_libs):
         log(f"  {name}: runs on macOS {needs['min_macos']} and later")
     if run_it:
         printed = smoke_run(path)
-        if printed != stamp:
+        if printed.startswith("taxsim_"):
+            _check_release(path, re.split(r"[$&]", printed, maxsplit=1)[0], stamp)
+        elif printed != stamp:
             raise UpdateError(
                 f"{path} prints build {printed!r} but holds {stamp!r}; "
                 "the emulator would report the wrong build"
