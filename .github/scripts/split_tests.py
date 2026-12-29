@@ -77,15 +77,16 @@ def split(files, system):
     serial = sorted(files.difference(*workers))
     groups = [serial, *map(sorted, workers)]
     counts = Counter(path for group in groups for path in group)
-    missing = files.difference(counts)
     duplicates = [path for path, count in counts.items() if count > 1]
     print(
         f"{system}: {len(files)} files, {len(groups)} groups {list(map(len, groups))}, "
-        f"{len(duplicates)} duplicates, {len(missing)} missing",
+        f"{sum(counts.values())} placed, {len(duplicates)} duplicates",
         flush=True,
     )
-    if missing or duplicates or not all(groups):
-        raise SystemExit(f"Invalid test split: {missing=}, {duplicates=}")
+    if duplicates or not all(groups):
+        raise SystemExit(
+            f"Invalid test split: {duplicates=}, sizes {list(map(len, groups))}"
+        )
     return {"serial": groups[:1], "parallel": groups[1:]}
 
 

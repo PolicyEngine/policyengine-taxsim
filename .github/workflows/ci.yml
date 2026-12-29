@@ -60,11 +60,13 @@ jobs:
       - run: pytest tests/test_scorp_treatment.py tests/test_eitc_investment_income_baskets.py tests/test_chunk_memory.py -v
 
   # Separate job IDs give the collector a result for each machine. The job
-  # ID selects the serial or parallel file groups in split_tests.py.
+  # ID selects the serial or parallel file groups in split_tests.py. The time
+  # limits stop a hung job before the 6-hour default. The slowest part took 27
+  # minutes on 2026-12-29.
   test-linux-serial: &linux-tests
     if: github.event.head_commit.message != 'Update package version'
     runs-on: ubuntu-latest
-    timeout-minutes: 150
+    timeout-minutes: 90
     steps: &test-steps
       - uses: actions/checkout@v6
       # policyengine-us 2.x needs Python 3.11. On Python 3.10 pip falls
@@ -90,7 +92,7 @@ jobs:
   test-windows-serial: &windows-tests
     if: github.event.head_commit.message != 'Update package version'
     runs-on: windows-latest
-    timeout-minutes: 150
+    timeout-minutes: 90
     steps: *test-steps
 
   test-windows-parallel: *windows-tests
@@ -98,7 +100,7 @@ jobs:
   test-macos-serial: &macos-tests
     if: github.event.head_commit.message != 'Update package version'
     runs-on: macos-latest
-    timeout-minutes: 150
+    timeout-minutes: 90
     steps: *test-steps
 
   test-macos-parallel: *macos-tests
@@ -109,10 +111,10 @@ jobs:
     needs:
       - test-linux-serial
       - test-linux-parallel
-      - test-windows-serial
-      - test-windows-parallel
       - test-macos-serial
       - test-macos-parallel
+      - test-windows-serial
+      - test-windows-parallel
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -175,7 +177,7 @@ jobs:
         env:
           POLICYENGINETAXSIM_REQUIRE_PYTHON: 'true'
         run: Rscript -e 'testthat::test_local(".", stop_on_failure = TRUE)'
-      # The R script in docs/input-guide.md. The test job has no R and skips
+      # The R script in docs/input-guide.md. The test jobs have no R and skip
       # this test, so check that Rscript is here first.
       - name: Run the documented R example
         run: |
