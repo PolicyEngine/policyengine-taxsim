@@ -137,9 +137,14 @@ class StitchedRunner(BaseTaxRunner):
         if not taxsim_subset.empty:
             # TAXSIM echoes numbers, so send small integers that survive that echo.
             surrogate_ids = pd.RangeIndex(1, len(taxsim_subset) + 1)
-            taxsim_runner = self._make_taxsim_runner(
-                taxsim_subset.assign(taxsimid=surrogate_ids)
-            )
+            taxsim_input = taxsim_subset.assign(taxsimid=surrogate_ids)
+            if "idtl" in taxsim_input:
+                # For idtl 5 TAXSIM writes text, one report per record. Ask
+                # for the same detail as CSV columns (idtl 2): the caller
+                # writes the text from them, as it does for PolicyEngine rows.
+                full_text = pd.to_numeric(taxsim_input["idtl"], errors="coerce").eq(5)
+                taxsim_input["idtl"] = taxsim_input["idtl"].mask(full_text, 2)
+            taxsim_runner = self._make_taxsim_runner(taxsim_input)
             taxsim_result = taxsim_runner.run(show_progress=show_progress)
             backend = "RemoteTaxsimRunner" if self.use_remote_taxsim else "TaxsimRunner"
             row_count = (

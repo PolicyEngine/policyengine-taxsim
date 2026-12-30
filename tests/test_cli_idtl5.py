@@ -191,3 +191,55 @@ def test_stdin_logs_with_infinite_id_keeps_csv_stdout_clean():
     assert "Warning: Could not generate YAML for record 1:" in result.stderr
     assert "Generated 0 YAML test files" in result.stderr
     yaml.assert_not_called()
+
+
+def _detail(text, label):
+    """Numbers on the report lines that carry this label, in record order."""
+    return [
+        float(value)
+        for value in re.findall(
+            rf"^\s*{re.escape(label)}\s+(-?[\d.]+)$", text, re.MULTILINE
+        )
+    ]
+
+
+# Expected amounts come from TAXSIM itself (build 2026120313, idtl 2): federal
+# AGI 25000, federal taxable income 16250, Hawaii taxable income 21960.
+_HAWAII_2007 = "2007,12,1,45,25000"
+
+
+def test_idtl5_before_2021_shows_taxsim_detail():
+    result = _run_cli(
+        f"taxsimid,year,state,mstat,page,pwages,idtl\n42,{_HAWAII_2007},5\n"
+    )
+    assert result.exit_code == 0, result.output
+    assert _detail(result.output, "4. Federal IIT Liability:") == [2046.2]
+    assert _detail(result.output, "10. Federal AGI") == [25000.0]
+    assert _detail(result.output, "18. Federal Taxable Income") == [16250.0]
+    assert _detail(result.output, "36. Taxable Income") == [21960.0]
+
+
+def test_idtl5_reports_every_record_when_a_file_mixes_early_and_later_years():
+    result = _run_cli(
+        "taxsimid,year,state,mstat,page,pwages,idtl\n"
+        "1,2015,5,1,40,50000,5\n"
+        "2,2024,5,1,40,50000,5\n"
+        "3,2019,33,1,40,60000,5\n"
+    )
+    assert result.exit_code == 0, result.output
+    assert _detail(result.output, "2. Year:") == [2015.0, 2024.0, 2019.0]
+    assert _detail(result.output, "10. Federal AGI") == [50000.0, 50000.0, 60000.0]
+
+
+@pytest.mark.parametrize("first, second", [(5, 0), (0, 5), (5, 2)])
+def test_idtl5_beside_csv_records_before_2021(first, second):
+    result = _run_cli(
+        "taxsimid,year,state,mstat,page,pwages,idtl\n"
+        f"1,{_HAWAII_2007},{first}\n2,{_HAWAII_2007},{second}\n"
+    )
+    assert result.exit_code == 0, result.output
+    assert _detail(result.output, "10. Federal AGI") == [25000.0]
+    csv_text = result.output[result.output.index("taxsimid,year,state") :]
+    row = pd.read_csv(io.StringIO(csv_text), nrows=1).iloc[0]
+    assert row["taxsimid"] == (1 if second == 5 else 2)
+    assert (row["fiitax"], row["siitax"]) == (2046.25, 1162.55)

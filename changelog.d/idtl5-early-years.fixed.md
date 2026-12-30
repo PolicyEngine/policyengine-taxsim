@@ -1,0 +1,1 @@
+With `idtl` 5, the report for tax years before 2021 now shows TAXSIM's detail, such as federal AGI and taxable income, where it printed 0.0. The three tax liabilities were right. A file may also hold several `idtl` 5 records from before 2021, or mix them with other records; it stopped with an error.
