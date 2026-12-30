@@ -106,10 +106,17 @@ def run(cmd, **kwargs):
     """Run a command and return its stdout; raise UpdateError on failure."""
     try:
         result = subprocess.run(
-            cmd, check=True, capture_output=True, text=True, **kwargs
+            cmd,
+            check=True,
+            capture_output=True,
+            text=True,
+            errors="replace",
+            **kwargs,
         )
     except FileNotFoundError as error:
         raise UpdateError(f"{cmd[0]} not found") from error
+    except (OSError, subprocess.TimeoutExpired) as error:
+        raise UpdateError(f"{cmd[0]} did not finish: {error}") from error
     except subprocess.CalledProcessError as error:
         raise UpdateError(
             f"{' '.join(map(str, cmd))} failed:\n{error.stderr or error.stdout}"
@@ -137,11 +144,14 @@ def smoke_run(executable):
                 input=PROBE_INPUT,
                 capture_output=True,
                 text=True,
+                errors="replace",
                 cwd=work,
                 timeout=120,
             )
         except OSError as error:
             raise UpdateError(f"{executable} does not run here: {error}") from error
+        except subprocess.TimeoutExpired as error:
+            raise UpdateError(f"{executable} did not finish: {error}") from error
     lines = [line for line in result.stdout.splitlines() if "," in line]
     if result.returncode != 0 or len(lines) < 2:
         raise UpdateError(
@@ -151,20 +161,20 @@ def smoke_run(executable):
     header, row = lines[0].split(","), lines[1].split(",")
     if not row[0].strip().startswith("1"):
         raise UpdateError(f"{executable}: unexpected probe output {lines[1]!r}")
-    return header[-1].strip().strip('"')
+    return header[-1].strip().strip('"').strip()
 
 
 def _check_release(path, printed, stamp):
     """Verify the printed release and embedded build against the version probe."""
     with tempfile.TemporaryDirectory() as work:
         report = run([str(path)], input="version\n", cwd=work, timeout=120)
-    build_line = re.search(r"(?m)^[ \t]*TAXSIM: Version of[ \t]+(\S+)", report)
-    release_line = re.search(r"(?m)^[ \t]*TAXSIM: Release:[ \t]+(\S+)", report)
+    build_line = re.search(r"(?m)^[ \t]*TAXSIM: Version of[ \t]+(\S+)[ \t\r]*$", report)
+    release_line = re.search(r"(?m)^[ \t]*TAXSIM: Release:[ \t]+(\S+)[ \t\r]*$", report)
     build = build_line.group(1) if build_line else None
     release = release_line.group(1) if release_line else ""
     number = r"(?:0|[1-9][0-9]*)"
     if not re.fullmatch(
-        rf"{number}\.{number}\.{number}(?:-[a-z0-9_.-]+)?", release
+        rf"{number}\.{number}\.{number}(?:-[a-z0-9]+(?:[.-][a-z0-9]+)*)?", release
     ) or printed != "taxsim_" + re.sub(r"[.-]", "_", release):
         raise UpdateError(f"{path} prints {printed!r} but reports release {release!r}")
     if not re.fullmatch(r"[0-9]{10}", build or "") or stamp != f"cd{build}":
@@ -202,7 +212,7 @@ def check_executable(name, path, run_it, allow_shared_libs):
     if run_it:
         printed = smoke_run(path)
         if printed.startswith("taxsim_"):
-            _check_release(path, re.split(r"[$&]", printed, maxsplit=1)[0], stamp)
+            _check_release(path, printed, stamp)
         elif printed != stamp:
             raise UpdateError(
                 f"{path} prints build {printed!r} but holds {stamp!r}; "

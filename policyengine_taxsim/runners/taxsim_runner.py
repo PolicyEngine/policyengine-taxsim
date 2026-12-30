@@ -74,8 +74,12 @@ def _build_stamp_date(column: str) -> str | None:
     if cd_match:
         return cd_match.group(1)
     number = r"(?:0|[1-9][0-9]*)"
-    release = re.match(rf"taxsim_{number}_{number}_{number}(?:_[a-z0-9_]+)?(?!\w)", col)
-    return release.group() if release else None
+    # TAXSIM starts the parameters it adds with $ or &, and refuses a release
+    # whose pre-release part has a capital letter.
+    release = re.match(
+        rf"(taxsim_{number}_{number}_{number}(?:_[a-z0-9]+)*)(?:$|[$&])", col
+    )
+    return release.group(1) if release else None
 
 
 class _CsvRecordError(Exception):

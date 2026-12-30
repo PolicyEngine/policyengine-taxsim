@@ -1,5 +1,6 @@
 """Release-labelled TAXSIM output and binary verification."""
 
+import subprocess
 from unittest.mock import patch
 
 import pandas as pd
@@ -74,6 +75,12 @@ def test_stitched_release(mock_runner):
         "taxsimid",
         "taxsim_75_0_0x",
         "taxsim_75_0_0_rcA",
+        "taxsim_75_0_0_",
+        "taxsim_75_0_0__1",
+        "taxsim_75_0_0_rc_",
+        "taxsim_75_0_0.1",
+        "taxsim_75_0_0-rc.1",
+        "taxsim_75_0_0 extra",
     ],
 )
 def test_invalid_release(name):
@@ -88,6 +95,15 @@ def test_invalid_release(name):
         ("taxsim_75_0_0", "75.0.1", "2026120313", ("taxsim_75_0_0", "75.0.1")),
         ("taxsim_75_0_0", "none", "2026120313", ("taxsim_75_0_0", "none")),
         ("taxsim_75_0_0", "75.0.0", "2026120314", ("2026120314", "cd2026120313")),
+        # The printed name fits the report, but no release has such a number.
+        ("taxsim_none", "none", "2026120313", ("none",)),
+        ("taxsim_075_0_0", "075.0.0", "2026120313", ("075.0.0",)),
+        ("taxsim_75_0_0_rc_1", "75.0.0-rc_1", "2026120313", ("75.0.0-rc_1",)),
+        ("taxsim_75_0_0_rc_", "75.0.0-rc.", "2026120313", ("75.0.0-rc.",)),
+        ("taxsim_75_0_0_RC_1", "75.0.0-RC.1", "2026120313", ("75.0.0-RC.1",)),
+        ("taxsim_75_0_0", "75.0.0 extra", "2026120313", ("release ''",)),
+        ("taxsim_75_0_0", "75.0.0", "2026120313 extra", ("build None",)),
+        ("taxsim_75_0_0$x", "75.0.0", "2026120313", ("taxsim_75_0_0$x",)),
     ],
 )
 def test_release_probe(tmp_path, monkeypatch, printed, release, build, mismatch):
@@ -117,3 +133,35 @@ def test_release_probe(tmp_path, monkeypatch, printed, release, build, mismatch)
         assert (
             update.check_executable(path.name, path, True, False)[2] == "cd2026120313"
         )
+
+
+@pytest.mark.parametrize("column", ["cd2026120313", "taxsim_75_0_0"])
+def test_smoke_run_reads_the_last_column(tmp_path, monkeypatch, column):
+    path = tmp_path / "taxsim"
+    path.write_bytes(b"")
+    output = f'taxsimid,year,"{column}  "\n1.,2021,0\n'
+    monkeypatch.setattr(
+        update.subprocess,
+        "run",
+        lambda cmd, **kwargs: subprocess.CompletedProcess(cmd, 0, output, ""),
+    )
+    assert update.smoke_run(path) == column
+
+
+@pytest.mark.parametrize(
+    "error", [subprocess.TimeoutExpired("taxsim", 120), PermissionError("denied")]
+)
+def test_an_executable_that_fails_to_run_gives_an_update_error(
+    tmp_path, monkeypatch, error
+):
+    path = tmp_path / "taxsim"
+    path.write_bytes(b"")
+
+    def fail(cmd, **kwargs):
+        raise error
+
+    monkeypatch.setattr(update.subprocess, "run", fail)
+    with pytest.raises(update.UpdateError):
+        update.smoke_run(path)
+    with pytest.raises(update.UpdateError):
+        update._check_release(path, "taxsim_75_0_0", "cd2026120313")
