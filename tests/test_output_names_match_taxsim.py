@@ -8,6 +8,8 @@ from pathlib import Path
 import pytest
 import yaml
 
+from policyengine_taxsim.runners.taxsim_runner import _build_stamp_date
+
 ROOT = Path(__file__).resolve().parents[1]
 TAXSIM = ROOT / "resources" / "taxsimtest" / "taxsimtest-linux.exe"
 MAPPINGS = ROOT / "policyengine_taxsim" / "config" / "variable_mappings.yaml"
@@ -34,7 +36,7 @@ def test_idtl2_output_names_match_taxsim(tmp_path):
 
     assert result.returncode == 0, result.stderr
     header = next(csv.reader(result.stdout.splitlines()))
-    assert re.fullmatch(r"cd\d{10}", header[-1]), header
+    assert _build_stamp_date(header[-1]) == header[-1], header
     columns = set(header[:-1])
 
     mappings = yaml.safe_load(MAPPINGS.read_text(encoding="utf-8"))

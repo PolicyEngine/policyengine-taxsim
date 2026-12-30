@@ -10,7 +10,9 @@ import re
 
 import pytest
 
+from policyengine_taxsim.core.taxsim_binaries import read_build_stamp
 from policyengine_taxsim.runners.taxsim_runner import TaxsimRunner
+from scripts import update_taxsim_binaries as update
 
 # The build that had the regressions below. Every platform now bundles
 # cd2026120313 from PolicyEngine/taxsim v2026.12.08 (resources/taxsimtest/
@@ -30,6 +32,17 @@ def _bundled_build():
 
 
 BUNDLED_BUILD = _bundled_build()
+
+
+def assert_prints_its_build(runner):
+    """The last output column names the build stamp the executable holds, or the
+    release its version report gives."""
+    path, printed = runner.taxsim_path, runner.binary_build_date
+    stamp = read_build_stamp(path)
+    if printed.startswith("taxsim_"):
+        update._check_release(path, printed, stamp)
+    else:
+        assert printed == stamp
 
 
 def bundled_build_is_at_least(build):

@@ -123,16 +123,15 @@ def test_release_probe(tmp_path, monkeypatch, printed, release, build, mismatch)
     path = linux_executable(tmp_path)
     monkeypatch.setattr(update, "smoke_run", lambda executable: printed)
 
-    def version(cmd, **kwargs):
-        assert list(map(str, cmd)) == [str(path)]
-        assert kwargs["input"] == b"version\n"
+    def version(executable, text):
+        assert (executable, text) == (path, "version\n")
         return (
             f" TAXSIM: Version of  {build}\n"
             f" TAXSIM: Release: {release}\n"
             " TAXSIM: Commit: abc123\n"
         )
 
-    monkeypatch.setattr(update, "run", version)
+    monkeypatch.setattr(update, "probe", version)
     if mismatch:
         with pytest.raises(update.UpdateError) as exc:
             update.check_executable(path.name, path, True, False)
@@ -148,10 +147,10 @@ def test_a_build_without_a_release_needs_no_version_probe(tmp_path, monkeypatch)
     path = linux_executable(tmp_path)
     monkeypatch.setattr(update, "smoke_run", lambda executable: "cd2026120313")
 
-    def fail(cmd, **kwargs):
+    def fail(executable, text):
         raise AssertionError("the version probe ran")
 
-    monkeypatch.setattr(update, "run", fail)
+    monkeypatch.setattr(update, "probe", fail)
     assert update.check_executable(path.name, path, True, False)[2] == "cd2026120313"
 
 
@@ -174,37 +173,71 @@ def executable(tmp_path):
     return path
 
 
-@pytest.mark.parametrize("column", ["cd2026120313", "taxsim_75_0_0"])
-@pytest.mark.parametrize("end", [b"\n", b"\r\n"])
-def test_smoke_run_reads_the_last_column(executable, monkeypatch, column, end):
-    lines = [f'taxsimid,year,"{column}  "'.encode(), b"1.,2021,0", b""]
-    answer(monkeypatch, end.join(lines), stderr=b"note \xff")
-    assert update.smoke_run(executable) == column
+def test_a_probe_gives_the_executable_its_input_and_a_time_limit(
+    executable, monkeypatch
+):
+    def result(cmd, **kwargs):
+        assert cmd == [str(executable)]
+        assert kwargs["input"] == b"version\n"
+        assert kwargs["timeout"] == 120
+        return subprocess.CompletedProcess(cmd, 0, b"one\r\ntwo\r\n", b"note \xff")
+
+    monkeypatch.setattr(update.subprocess, "run", result)
+    assert update.probe(executable, "version\n") == "one\ntwo\n"
 
 
 @pytest.mark.parametrize(
-    "stdout",
+    "last, name",
     [
-        b'taxsimid,year,"taxsim_75_0_0\n1.,2021,0\n',
-        b'taxsimid,year,"taxsim_75_0_0"x\n1.,2021,0\n',
-        b'taxsimid,year,"taxsim_75_0_0"\n1.,2021\xff,0\n',
+        ('"cd2026120313"', "cd2026120313"),
+        ('"taxsim_75_0_0  "', "taxsim_75_0_0"),
+        (' "cd2026120313"', "cd2026120313"),
+        ('\t"cd2026120313" ', "cd2026120313"),
+        ("cd2026120313", "cd2026120313"),
+        ('"taxsim_75_0_0$params a=1, b=2"', "taxsim_75_0_0$params a=1, b=2"),
     ],
 )
-def test_smoke_run_refuses_unreadable_results(executable, monkeypatch, stdout):
-    answer(monkeypatch, stdout)
-    with pytest.raises(update.UpdateError, match="unreadable"):
+def test_smoke_run_reads_the_last_column(executable, monkeypatch, last, name):
+    answer(monkeypatch, f"taxsimid,year,{last}\r\n1.,2021,0\r\n".encode())
+    assert update.smoke_run(executable) == name
+
+
+@pytest.mark.parametrize(
+    "last",
+    [
+        '"taxsim_75_0_0',
+        'taxsim_75_0_0"',
+        '"taxsim_75_0_0"x',
+        ' "v12,taxsim_75_0_0',
+        'v12",taxsim_75_0_0',
+    ],
+)
+def test_smoke_run_refuses_a_misplaced_quote(executable, monkeypatch, last):
+    text = f"taxsimid,year,{last}\n1.,2021,0\n"
+    answer(monkeypatch, text.encode())
+    with pytest.raises(update.UpdateError, match="unreadable header"):
         update.smoke_run(executable)
 
 
-def test_an_unmatched_closing_quote_stays_in_the_name(executable, monkeypatch):
-    answer(monkeypatch, b'taxsimid,year,taxsim_75_0_0"\n1.,2021,0\n')
-    assert update.smoke_run(executable) == 'taxsim_75_0_0"'
+@pytest.mark.parametrize("stdout", [b"", b"taxsimid,year\n", b"taxsimid,year\n2,x\n"])
+def test_smoke_run_refuses_missing_results(executable, monkeypatch, stdout):
+    answer(monkeypatch, stdout)
+    with pytest.raises(update.UpdateError, match="no results|unexpected probe output"):
+        update.smoke_run(executable)
+
+
+def test_a_probe_refuses_unreadable_output(executable, monkeypatch):
+    answer(monkeypatch, b"taxsimid,year\n1.,2021\xff\n")
+    with pytest.raises(update.UpdateError, match="unreadable output"):
+        update.smoke_run(executable)
 
 
 def test_a_failed_probe_shows_what_it_printed(executable, monkeypatch):
-    answer(monkeypatch, b"stop\xff", stderr=b"bad\xfe", code=2)
-    with pytest.raises(update.UpdateError, match="stop\ufffdbad\ufffd"):
+    # An error exit counts even after readable results.
+    answer(monkeypatch, b"taxsimid,year\n1.,2021\xff\n", stderr=b"bad\xfe", code=2)
+    with pytest.raises(update.UpdateError, match="exit 2") as caught:
         update.smoke_run(executable)
+    assert "2021\ufffd" in str(caught.value) and "bad\ufffd" in str(caught.value)
 
 
 def test_run_reads_windows_line_endings(monkeypatch):
@@ -229,7 +262,7 @@ def test_run_refuses_unreadable_output_but_shows_unreadable_errors(monkeypatch):
         BlockingIOError("busy"),
     ],
 )
-def test_a_command_that_fails_to_run_gives_an_update_error(
+def test_an_executable_that_fails_to_run_gives_an_update_error(
     executable, monkeypatch, error
 ):
     def fail(cmd, **kwargs):
@@ -237,7 +270,23 @@ def test_a_command_that_fails_to_run_gives_an_update_error(
 
     monkeypatch.setattr(update.subprocess, "run", fail)
     with pytest.raises(update.UpdateError):
-        update.smoke_run(executable)
+        update.probe(executable, "version\n")
+
+
+def test_a_probe_without_a_work_folder_gives_an_update_error(executable, monkeypatch):
+    def fail():
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(update.tempfile, "TemporaryDirectory", fail)
+    with pytest.raises(update.UpdateError, match="No space left"):
+        update.probe(executable, "version\n")
+
+
+def test_a_command_that_fails_to_start_is_not_a_command_error(monkeypatch):
+    def fail(cmd, **kwargs):
+        raise PermissionError("denied")
+
+    monkeypatch.setattr(update.subprocess, "run", fail)
     # Only a command that ran can say that a commit has no tag.
     with pytest.raises(update.UpdateError) as caught:
         update.run(["git", "describe"])

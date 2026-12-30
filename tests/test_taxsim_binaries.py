@@ -19,6 +19,7 @@ from pathlib import Path
 
 import pandas as pd
 import pytest
+from taxsim_known_regressions import assert_prints_its_build
 
 from policyengine_taxsim.core import taxsim_binaries as tb
 from policyengine_taxsim.runners.taxsim_runner import TaxsimRunner
@@ -206,6 +207,6 @@ def test_local_build_gives_a_working_executable(tmp_path):
     )
     output = runner.run(show_progress=False)
     assert output.loc[0, "taxsimid"] == 1 and output.loc[0, "fiitax"] > 0
-    # The emulator reads the same build from the output header as from the file.
-    assert runner.binary_build_date == entry["build_stamp"]
-    assert runner.binary_build_date == tb.read_build_stamp(binary)
+    # The output header names the build in the file, or its release.
+    assert entry["build_stamp"] == tb.read_build_stamp(binary)
+    assert_prints_its_build(runner)

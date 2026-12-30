@@ -43,7 +43,7 @@ TAXSIM_YEARS = (1995, 2005, 2015, 2019, 2020)
 WHOLE_NUMBER = re.compile(r"-?\d+")
 AMOUNT = re.compile(r"-?\d+(\.\d{1,2})?")
 RATE = re.compile(r"-?\d+(\.\d{1,4})?")
-BUILD_MARKER = re.compile(r"cdate[-_].+|cd\d{10}")
+BUILD_MARKER = re.compile(r"cdate[-_].+|cd\d{10}|taxsim(?:_\d+){3}(?:_[0-9a-z]+)*")
 
 
 def decimals_of(column):

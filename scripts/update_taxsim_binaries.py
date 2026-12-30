@@ -122,8 +122,8 @@ def run(cmd, **kwargs):
         result = subprocess.run(cmd, check=True, capture_output=True, **kwargs)
     except FileNotFoundError as error:
         raise UpdateError(f"{cmd[0]} not found") from error
-    except (OSError, subprocess.TimeoutExpired) as error:
-        raise UpdateError(f"{cmd[0]} did not finish: {error}") from error
+    except OSError as error:
+        raise UpdateError(f"{cmd[0]} does not run here: {error}") from error
     except subprocess.CalledProcessError as error:
         message = (error.stderr or error.stdout).decode("utf-8", "replace")
         raise CommandError(f"{' '.join(map(str, cmd))} failed:\n{message}") from error
@@ -137,50 +137,61 @@ def today():
 # --- checks -----------------------------------------------------------------
 
 
+def probe(executable, text):
+    """Run an executable on this input; return its exit code, stdout and stderr."""
+    try:
+        with tempfile.TemporaryDirectory() as work:  # TAXSIM writes fort.* files
+            result = subprocess.run(
+                [str(executable)],
+                check=False,
+                input=text.encode(),
+                capture_output=True,
+                cwd=work,
+                timeout=120,
+            )
+    except OSError as error:
+        raise UpdateError(f"{executable} does not run here: {error}") from error
+    except subprocess.TimeoutExpired as error:
+        raise UpdateError(f"{executable} did not finish: {error}") from error
+    if result.returncode != 0:
+        printed = result.stdout[-2000:] + result.stderr[-2000:]
+        raise UpdateError(
+            f"{executable} failed the probe {text.splitlines()[0]!r} "
+            f"(exit {result.returncode}):\n{printed.decode('utf-8', 'replace')}"
+        )
+    return output_text(executable, result.stdout)
+
+
+def header_fields(line):
+    """Split a header as TaxsimRunner does: spaces and tabs may surround a quoted
+    name, and a quote anywhere else is an error."""
+    line = re.sub(r'(^|,)[ \t]*("(?:[^"]|"")*")[ \t]*(?=,|$)', r"\1\2", line)
+    fields = next(csv.reader([line], strict=True))
+    if any('"' in field for field in fields):
+        raise csv.Error(f"misplaced quote in {line[-80:]!r}")
+    return [field.strip() for field in fields]
+
+
 def smoke_run(executable):
     """Run the probe record and return the last column's name."""
     # Release assets and CI artifacts download without the executable bit.
     executable = Path(executable)
     executable.chmod(executable.stat().st_mode | 0o111)
-    with tempfile.TemporaryDirectory() as work:  # TAXSIM writes fort.* files
-        try:
-            result = subprocess.run(
-                [str(executable)],
-                check=False,
-                input=PROBE_INPUT.encode(),
-                capture_output=True,
-                cwd=work,
-                timeout=120,
-            )
-        except OSError as error:
-            raise UpdateError(f"{executable} does not run here: {error}") from error
-        except subprocess.TimeoutExpired as error:
-            raise UpdateError(f"{executable} did not finish: {error}") from error
-    lines = [line for line in result.stdout.splitlines() if b"," in line]
-    if result.returncode != 0 or len(lines) < 2:
-        printed = result.stdout[-2000:] + result.stderr[-2000:]
-        raise UpdateError(
-            f"{executable} failed the probe record (exit {result.returncode}):\n"
-            f"{printed.decode('utf-8', 'replace')}"
-        )
-    lines = [
-        line
-        for line in output_text(executable, result.stdout).splitlines()
-        if "," in line
-    ]
-    try:
-        header, row = csv.reader(lines[:2], strict=True)
-    except (csv.Error, ValueError) as error:
-        raise UpdateError(f"{executable}: unreadable probe output: {error}") from error
-    if not row[0].strip().startswith("1"):
+    output = probe(executable, PROBE_INPUT)
+    lines = [line for line in output.splitlines() if "," in line]
+    if len(lines) < 2:
+        raise UpdateError(f"{executable} gave no results:\n{output[-2000:]}")
+    if not lines[1].strip().startswith("1"):
         raise UpdateError(f"{executable}: unexpected probe output {lines[1]!r}")
-    return header[-1].strip()
+    try:
+        return header_fields(lines[0])[-1]
+    except csv.Error as error:
+        raise UpdateError(f"{executable}: unreadable header: {error}") from error
 
 
 def _check_release(path, printed, stamp):
     """Verify the printed release and embedded build against the version probe."""
-    with tempfile.TemporaryDirectory() as work:
-        report = run([str(path)], input=b"version\n", cwd=work, timeout=120)
+    report = probe(path, "version\n")
     build_line = re.search(r"(?m)^[ \t]*TAXSIM: Version of[ \t]+(\S+)[ \t\r]*$", report)
     release_line = re.search(r"(?m)^[ \t]*TAXSIM: Release:[ \t]+(\S+)[ \t\r]*$", report)
     build = build_line.group(1) if build_line else None
