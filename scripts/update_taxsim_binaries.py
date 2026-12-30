@@ -33,6 +33,7 @@ Examples:
 """
 
 import argparse
+import csv
 import datetime
 import importlib.util
 import json
@@ -98,30 +99,35 @@ class UpdateError(Exception):
     pass
 
 
+class CommandError(UpdateError):
+    """A command ran and exited with an error."""
+
+
 def log(message):
     print(message, file=sys.stderr)
+
+
+def output_text(command, data):
+    """Decode a command's output; raise UpdateError if it isn't UTF-8."""
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError as error:
+        raise UpdateError(f"{command} printed unreadable output: {error}") from error
+    return text.replace("\r\n", "\n")
 
 
 def run(cmd, **kwargs):
     """Run a command and return its stdout; raise UpdateError on failure."""
     try:
-        result = subprocess.run(
-            cmd,
-            check=True,
-            capture_output=True,
-            text=True,
-            errors="replace",
-            **kwargs,
-        )
+        result = subprocess.run(cmd, check=True, capture_output=True, **kwargs)
     except FileNotFoundError as error:
         raise UpdateError(f"{cmd[0]} not found") from error
     except (OSError, subprocess.TimeoutExpired) as error:
         raise UpdateError(f"{cmd[0]} did not finish: {error}") from error
     except subprocess.CalledProcessError as error:
-        raise UpdateError(
-            f"{' '.join(map(str, cmd))} failed:\n{error.stderr or error.stdout}"
-        ) from error
-    return result.stdout
+        message = (error.stderr or error.stdout).decode("utf-8", "replace")
+        raise CommandError(f"{' '.join(map(str, cmd))} failed:\n{message}") from error
+    return output_text(cmd[0], result.stdout)
 
 
 def today():
@@ -141,10 +147,8 @@ def smoke_run(executable):
             result = subprocess.run(
                 [str(executable)],
                 check=False,
-                input=PROBE_INPUT,
+                input=PROBE_INPUT.encode(),
                 capture_output=True,
-                text=True,
-                errors="replace",
                 cwd=work,
                 timeout=120,
             )
@@ -152,22 +156,31 @@ def smoke_run(executable):
             raise UpdateError(f"{executable} does not run here: {error}") from error
         except subprocess.TimeoutExpired as error:
             raise UpdateError(f"{executable} did not finish: {error}") from error
-    lines = [line for line in result.stdout.splitlines() if "," in line]
+    lines = [line for line in result.stdout.splitlines() if b"," in line]
     if result.returncode != 0 or len(lines) < 2:
+        printed = result.stdout[-2000:] + result.stderr[-2000:]
         raise UpdateError(
             f"{executable} failed the probe record (exit {result.returncode}):\n"
-            f"{result.stdout[-2000:]}{result.stderr[-2000:]}"
+            f"{printed.decode('utf-8', 'replace')}"
         )
-    header, row = lines[0].split(","), lines[1].split(",")
+    lines = [
+        line
+        for line in output_text(executable, result.stdout).splitlines()
+        if "," in line
+    ]
+    try:
+        header, row = csv.reader(lines[:2], strict=True)
+    except (csv.Error, ValueError) as error:
+        raise UpdateError(f"{executable}: unreadable probe output: {error}") from error
     if not row[0].strip().startswith("1"):
         raise UpdateError(f"{executable}: unexpected probe output {lines[1]!r}")
-    return header[-1].strip().strip('"').strip()
+    return header[-1].strip()
 
 
 def _check_release(path, printed, stamp):
     """Verify the printed release and embedded build against the version probe."""
     with tempfile.TemporaryDirectory() as work:
-        report = run([str(path)], input="version\n", cwd=work, timeout=120)
+        report = run([str(path)], input=b"version\n", cwd=work, timeout=120)
     build_line = re.search(r"(?m)^[ \t]*TAXSIM: Version of[ \t]+(\S+)[ \t\r]*$", report)
     release_line = re.search(r"(?m)^[ \t]*TAXSIM: Release:[ \t]+(\S+)[ \t\r]*$", report)
     build = build_line.group(1) if build_line else None
@@ -497,7 +510,7 @@ def build_local(args, names, work):
         tag = run(
             ["git", "-C", str(source), "describe", "--tags", "--exact-match", commit]
         ).strip()
-    except UpdateError:
+    except CommandError:  # The commit has no tag.
         tag = None
     # Build from the committed tree, never from uncommitted edits, and leave
     # the checkout untouched.

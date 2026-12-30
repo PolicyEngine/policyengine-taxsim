@@ -1,6 +1,8 @@
 """Release-labelled TAXSIM output and binary verification."""
 
+import re
 import subprocess
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import pandas as pd
@@ -26,6 +28,7 @@ def mixed_output(stamp, trailing=""):
     [
         ("taxsim_75_0_0", ""),
         ('"taxsim_75_0_0$params ratmul=1  "', ""),
+        ('"taxsim_75_0_0&params ratmul=1"', ""),
         ("taxsim_75_0_0_rc_1", ""),
         ("taxsim_75_0_0", ","),
     ],
@@ -41,7 +44,7 @@ def test_mixed_idtl_release(tmp_path, stamp, trailing):
     column = stamp.strip('"').strip()
     assert result.loc[1, ["v10", "v11", "v12"]].isna().all()
     assert result[column].tolist() == [0, 0]
-    assert runner.binary_build_date == column.split("$")[0]
+    assert runner.binary_build_date == re.split("[$&]", column)[0]
     pd.testing.assert_frame_equal(
         result, expected.rename(columns={"cd2026120313": column})
     )
@@ -54,17 +57,18 @@ def test_remote_release():
     assert result["taxsim_75_0_0"].tolist() == [0, 0]
 
 
+@pytest.mark.parametrize("stamp", ["taxsim_75_0_0", "cd2026120313$params ratmul=1"])
 @patch("policyengine_taxsim.runners.taxsim_runner.TaxsimRunner")
-def test_stitched_release(mock_runner):
+def test_stitched_release(mock_runner, stamp):
     inputs = pd.DataFrame(
         {"taxsimid": [1], "year": [2020], "state": [5], "mstat": [1], "pwages": [50000]}
     )
     mock_runner.return_value.run.return_value = pd.DataFrame(
-        {"taxsimid": [1], "fiitax": [100], "taxsim_75_0_0": [0]}
+        {"taxsimid": [1], "fiitax": [100], stamp: [0]}
     )
     result = StitchedRunner(inputs).run(show_progress=False)
     assert result["fiitax"].dtype == "float64"
-    assert pd.api.types.is_integer_dtype(result["taxsim_75_0_0"])
+    assert pd.api.types.is_integer_dtype(result[stamp])
 
 
 @pytest.mark.parametrize(
@@ -87,6 +91,15 @@ def test_invalid_release(name):
     assert _build_stamp_date(name) is None
 
 
+def linux_executable(folder):
+    path = folder / "taxsimtest-linux.exe"
+    header = bytearray(64)
+    header[:5] = b"\x7fELF\x02"
+    header[18] = 0x3E
+    path.write_bytes(header + b'\x00"cd2026120313\x00')
+    return path
+
+
 @pytest.mark.parametrize(
     "printed, release, build, mismatch",
     [
@@ -107,16 +120,12 @@ def test_invalid_release(name):
     ],
 )
 def test_release_probe(tmp_path, monkeypatch, printed, release, build, mismatch):
-    path = tmp_path / "taxsimtest-linux.exe"
-    header = bytearray(64)
-    header[:5] = b"\x7fELF\x02"
-    header[18] = 0x3E
-    path.write_bytes(header + b'\x00"cd2026120313\x00')
+    path = linux_executable(tmp_path)
     monkeypatch.setattr(update, "smoke_run", lambda executable: printed)
 
     def version(cmd, **kwargs):
         assert list(map(str, cmd)) == [str(path)]
-        assert kwargs["input"] == "version\n"
+        assert kwargs["input"] == b"version\n"
         return (
             f" TAXSIM: Version of  {build}\n"
             f" TAXSIM: Release: {release}\n"
@@ -135,33 +144,130 @@ def test_release_probe(tmp_path, monkeypatch, printed, release, build, mismatch)
         )
 
 
-@pytest.mark.parametrize("column", ["cd2026120313", "taxsim_75_0_0"])
-def test_smoke_run_reads_the_last_column(tmp_path, monkeypatch, column):
+def test_a_build_without_a_release_needs_no_version_probe(tmp_path, monkeypatch):
+    path = linux_executable(tmp_path)
+    monkeypatch.setattr(update, "smoke_run", lambda executable: "cd2026120313")
+
+    def fail(cmd, **kwargs):
+        raise AssertionError("the version probe ran")
+
+    monkeypatch.setattr(update, "run", fail)
+    assert update.check_executable(path.name, path, True, False)[2] == "cd2026120313"
+
+
+def answer(monkeypatch, stdout, stderr=b"", code=0):
+    """Make subprocess.run return these bytes, as a command would print them."""
+
+    def result(cmd, **kwargs):
+        assert not {"text", "encoding", "errors"} & kwargs.keys()
+        if code and kwargs["check"]:
+            raise subprocess.CalledProcessError(code, cmd, stdout, stderr)
+        return subprocess.CompletedProcess(cmd, code, stdout, stderr)
+
+    monkeypatch.setattr(update.subprocess, "run", result)
+
+
+@pytest.fixture
+def executable(tmp_path):
     path = tmp_path / "taxsim"
     path.write_bytes(b"")
-    output = f'taxsimid,year,"{column}  "\n1.,2021,0\n'
-    monkeypatch.setattr(
-        update.subprocess,
-        "run",
-        lambda cmd, **kwargs: subprocess.CompletedProcess(cmd, 0, output, ""),
-    )
-    assert update.smoke_run(path) == column
+    return path
+
+
+@pytest.mark.parametrize("column", ["cd2026120313", "taxsim_75_0_0"])
+@pytest.mark.parametrize("end", [b"\n", b"\r\n"])
+def test_smoke_run_reads_the_last_column(executable, monkeypatch, column, end):
+    lines = [f'taxsimid,year,"{column}  "'.encode(), b"1.,2021,0", b""]
+    answer(monkeypatch, end.join(lines), stderr=b"note \xff")
+    assert update.smoke_run(executable) == column
 
 
 @pytest.mark.parametrize(
-    "error", [subprocess.TimeoutExpired("taxsim", 120), PermissionError("denied")]
+    "stdout",
+    [
+        b'taxsimid,year,"taxsim_75_0_0\n1.,2021,0\n',
+        b'taxsimid,year,"taxsim_75_0_0"x\n1.,2021,0\n',
+        b'taxsimid,year,"taxsim_75_0_0"\n1.,2021\xff,0\n',
+    ],
 )
-def test_an_executable_that_fails_to_run_gives_an_update_error(
-    tmp_path, monkeypatch, error
-):
-    path = tmp_path / "taxsim"
-    path.write_bytes(b"")
+def test_smoke_run_refuses_unreadable_results(executable, monkeypatch, stdout):
+    answer(monkeypatch, stdout)
+    with pytest.raises(update.UpdateError, match="unreadable"):
+        update.smoke_run(executable)
 
+
+def test_an_unmatched_closing_quote_stays_in_the_name(executable, monkeypatch):
+    answer(monkeypatch, b'taxsimid,year,taxsim_75_0_0"\n1.,2021,0\n')
+    assert update.smoke_run(executable) == 'taxsim_75_0_0"'
+
+
+def test_a_failed_probe_shows_what_it_printed(executable, monkeypatch):
+    answer(monkeypatch, b"stop\xff", stderr=b"bad\xfe", code=2)
+    with pytest.raises(update.UpdateError, match="stop\ufffdbad\ufffd"):
+        update.smoke_run(executable)
+
+
+def test_run_reads_windows_line_endings(monkeypatch):
+    answer(monkeypatch, b"one\r\ntwo\r\n")
+    assert update.run(["git", "--version"]) == "one\ntwo\n"
+
+
+def test_run_refuses_unreadable_output_but_shows_unreadable_errors(monkeypatch):
+    answer(monkeypatch, b"tag-\xff\n")
+    with pytest.raises(update.UpdateError, match="unreadable"):
+        update.run(["git", "describe"])
+    answer(monkeypatch, b"", stderr=b"fatal \xff", code=128)
+    with pytest.raises(update.CommandError, match="fatal \ufffd"):
+        update.run(["git", "describe"])
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        subprocess.TimeoutExpired("taxsim", 120),
+        PermissionError("denied"),
+        BlockingIOError("busy"),
+    ],
+)
+def test_a_command_that_fails_to_run_gives_an_update_error(
+    executable, monkeypatch, error
+):
     def fail(cmd, **kwargs):
         raise error
 
     monkeypatch.setattr(update.subprocess, "run", fail)
     with pytest.raises(update.UpdateError):
-        update.smoke_run(path)
-    with pytest.raises(update.UpdateError):
-        update._check_release(path, "taxsim_75_0_0", "cd2026120313")
+        update.smoke_run(executable)
+    # Only a command that ran can say that a commit has no tag.
+    with pytest.raises(update.UpdateError) as caught:
+        update.run(["git", "describe"])
+    assert not isinstance(caught.value, update.CommandError)
+
+
+@pytest.mark.parametrize(
+    "error, expected",
+    [
+        (update.CommandError("no tag"), "archive reached"),
+        (update.UpdateError("git did not finish"), "git did not finish"),
+    ],
+)
+def test_only_a_missing_tag_makes_a_local_build_untagged(
+    tmp_path, monkeypatch, error, expected
+):
+    (tmp_path / "tools").mkdir()
+    (tmp_path / "tools" / "build.sh").touch()
+    monkeypatch.setattr(update, "HOST_PLATFORM", "linux")
+
+    def run(cmd, **kwargs):
+        if "describe" in cmd:
+            raise error
+        return "abc123\n"
+
+    def archive(cmd, **kwargs):
+        raise update.UpdateError("archive reached")
+
+    monkeypatch.setattr(update, "run", run)
+    monkeypatch.setattr(update.subprocess, "run", archive)
+    args = SimpleNamespace(source=tmp_path, ref="HEAD")
+    with pytest.raises(update.UpdateError, match=expected):
+        update.build_local(args, [update.PLATFORM_FILES["linux"]], tmp_path)
