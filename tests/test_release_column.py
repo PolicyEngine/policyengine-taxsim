@@ -2,6 +2,7 @@
 
 import re
 import subprocess
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -129,7 +130,7 @@ def test_release_probe(tmp_path, monkeypatch, printed, release, build, mismatch)
             f" TAXSIM: Version of  {build}\n"
             f" TAXSIM: Release: {release}\n"
             " TAXSIM: Commit: abc123\n"
-        )
+        ), ""
 
     monkeypatch.setattr(update, "probe", version)
     if mismatch:
@@ -173,17 +174,24 @@ def executable(tmp_path):
     return path
 
 
-def test_a_probe_gives_the_executable_its_input_and_a_time_limit(
-    executable, monkeypatch
-):
+def test_a_probe_runs_in_its_own_folder_with_a_time_limit(executable, monkeypatch):
+    calls = []
+
     def result(cmd, **kwargs):
         assert cmd == [str(executable)]
-        assert kwargs["input"] == b"version\n"
-        assert kwargs["timeout"] == 120
-        return subprocess.CompletedProcess(cmd, 0, b"one\r\ntwo\r\n", b"note \xff")
+        assert kwargs["capture_output"] and kwargs["timeout"] == 120
+        assert list(Path(kwargs["cwd"]).iterdir()) == []
+        calls.append((kwargs["cwd"], kwargs["input"]))
+        results = b'taxsimid,year,"cd2026120313"\r\n1.,2021,0\r\n'
+        return subprocess.CompletedProcess(cmd, 0, results, b"note \xff")
 
     monkeypatch.setattr(update.subprocess, "run", result)
-    assert update.probe(executable, "version\n") == "one\ntwo\n"
+    output, errors = update.probe(executable, "version\n")
+    assert output == 'taxsimid,year,"cd2026120313"\n1.,2021,0\n'
+    assert errors == "note \ufffd"
+    assert update.smoke_run(executable) == "cd2026120313"
+    assert [text for _, text in calls] == [b"version\n", update.PROBE_INPUT.encode()]
+    assert not any(Path(folder).exists() for folder, _ in calls)
 
 
 @pytest.mark.parametrize(
@@ -195,6 +203,7 @@ def test_a_probe_gives_the_executable_its_input_and_a_time_limit(
         ('\t"cd2026120313" ', "cd2026120313"),
         ("cd2026120313", "cd2026120313"),
         ('"taxsim_75_0_0$params a=1, b=2"', "taxsim_75_0_0$params a=1, b=2"),
+        ('"a""b","cd2026120313"', "cd2026120313"),
     ],
 )
 def test_smoke_run_reads_the_last_column(executable, monkeypatch, last, name):
@@ -213,16 +222,32 @@ def test_smoke_run_reads_the_last_column(executable, monkeypatch, last, name):
     ],
 )
 def test_smoke_run_refuses_a_misplaced_quote(executable, monkeypatch, last):
-    text = f"taxsimid,year,{last}\n1.,2021,0\n"
-    answer(monkeypatch, text.encode())
-    with pytest.raises(update.UpdateError, match="unreadable header"):
+    answer(monkeypatch, f"taxsimid,year,{last}\n1.,2021,0\n".encode())
+    with pytest.raises(update.UpdateError, match="unreadable results"):
         update.smoke_run(executable)
+
+
+@pytest.mark.parametrize("row", ['1.,"2021,0', '1.,"2021"x,0', '1.,"2021" ,0'])
+def test_smoke_run_refuses_a_row_the_runner_cannot_read(executable, monkeypatch, row):
+    text = f'taxsimid,year,"cd2026120313"\n{row}\n'
+    with pytest.raises(ValueError):
+        TaxsimRunner.__new__(TaxsimRunner)._taxsim_csv_records(text)
+    answer(monkeypatch, text.encode())
+    with pytest.raises(update.UpdateError, match="unreadable results"):
+        update.smoke_run(executable)
+
+
+def test_smoke_run_reads_a_quoted_id(executable, monkeypatch):
+    answer(monkeypatch, b'taxsimid,year,"cd2026120313"\n"1.",2021,0\n')
+    assert update.smoke_run(executable) == "cd2026120313"
 
 
 @pytest.mark.parametrize("stdout", [b"", b"taxsimid,year\n", b"taxsimid,year\n2,x\n"])
 def test_smoke_run_refuses_missing_results(executable, monkeypatch, stdout):
-    answer(monkeypatch, stdout)
-    with pytest.raises(update.UpdateError, match="no results|unexpected probe output"):
+    answer(monkeypatch, stdout, stderr=b"STOP input error")
+    with pytest.raises(
+        update.UpdateError, match="STOP input error|unexpected probe output"
+    ):
         update.smoke_run(executable)
 
 
@@ -238,6 +263,9 @@ def test_a_failed_probe_shows_what_it_printed(executable, monkeypatch):
     with pytest.raises(update.UpdateError, match="exit 2") as caught:
         update.smoke_run(executable)
     assert "2021\ufffd" in str(caught.value) and "bad\ufffd" in str(caught.value)
+    answer(monkeypatch, b"taxsimid,year\n1.,2021\n", code=2)
+    with pytest.raises(update.UpdateError, match="exit 2"):
+        update.smoke_run(executable)
 
 
 def test_run_reads_windows_line_endings(monkeypatch):

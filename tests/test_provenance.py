@@ -169,8 +169,8 @@ def test_static_build_matches_build_the_binary_prints():
     the one this platform's binary writes into its output header."""
     df = pd.read_csv(io.StringIO(f"{HEADER}\n{PRE_2021_RECORD}\n"))
     runner = TaxsimRunner(df)
-    runner.run(show_progress=False)
-    assert_prints_its_build(runner)
+    output = runner.run(show_progress=False)
+    assert_prints_its_build(runner, output)
 
 
 # No deadline: each example writes a file, which can stall on a busy runner.

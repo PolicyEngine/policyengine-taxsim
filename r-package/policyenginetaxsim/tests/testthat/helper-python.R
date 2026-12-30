@@ -17,6 +17,6 @@ skip_without_policyengine <- function() {
 # "taxsim_75_0_0". Only records TAXSIM-35
 # computed have a value in it.
 taxsim_build_column <- function(results) {
-  grep("^(cd[0-9]{10}|cdate-.*|taxsim(_[0-9]+){3}(_[0-9a-z]+)*)$",
+  grep("^(cd[0-9]{10}|cdate-.*|taxsim(_(0|[1-9][0-9]*)){3}(_[0-9a-z]+)*)$",
        names(results), value = TRUE)
 }

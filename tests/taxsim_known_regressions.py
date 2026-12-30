@@ -11,7 +11,7 @@ import re
 import pytest
 
 from policyengine_taxsim.core.taxsim_binaries import read_build_stamp
-from policyengine_taxsim.runners.taxsim_runner import TaxsimRunner
+from policyengine_taxsim.runners.taxsim_runner import TaxsimRunner, _build_stamp_date
 from scripts import update_taxsim_binaries as update
 
 # The build that had the regressions below. Every platform now bundles
@@ -34,10 +34,11 @@ def _bundled_build():
 BUNDLED_BUILD = _bundled_build()
 
 
-def assert_prints_its_build(runner):
+def assert_prints_its_build(runner, output):
     """The last output column names the build stamp the executable holds, or the
     release its version report gives."""
     path, printed = runner.taxsim_path, runner.binary_build_date
+    assert _build_stamp_date(output.columns[-1]) == printed
     stamp = read_build_stamp(path)
     if printed.startswith("taxsim_"):
         update._check_release(path, printed, stamp)

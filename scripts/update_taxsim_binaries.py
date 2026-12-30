@@ -138,7 +138,9 @@ def today():
 
 
 def probe(executable, text):
-    """Run an executable on this input; return its exit code, stdout and stderr."""
+    """Run an executable on this input and return its stdout and stderr; raise
+    UpdateError if it doesn't run, exits with an error or prints unreadable
+    results."""
     try:
         with tempfile.TemporaryDirectory() as work:  # TAXSIM writes fort.* files
             result = subprocess.run(
@@ -156,20 +158,21 @@ def probe(executable, text):
     if result.returncode != 0:
         printed = result.stdout[-2000:] + result.stderr[-2000:]
         raise UpdateError(
-            f"{executable} failed the probe {text.splitlines()[0]!r} "
+            f"{executable} failed the probe {text[:40]!r} "
             f"(exit {result.returncode}):\n{printed.decode('utf-8', 'replace')}"
         )
-    return output_text(executable, result.stdout)
+    errors = result.stderr.decode("utf-8", "replace")
+    return output_text(executable, result.stdout), errors
 
 
 def header_fields(line):
-    """Split a header as TaxsimRunner does: spaces and tabs may surround a quoted
-    name, and a quote anywhere else is an error."""
-    line = re.sub(r'(^|,)[ \t]*("(?:[^"]|"")*")[ \t]*(?=,|$)', r"\1\2", line)
-    fields = next(csv.reader([line], strict=True))
-    if any('"' in field for field in fields):
+    """Split a header: as in TaxsimRunner, spaces and tabs may surround a quoted
+    name. A quote that doesn't enclose a whole name is an error."""
+    quoted = r'"(?:[^"]|"")*"'
+    line = re.sub(rf"(^|,)[ \t]*({quoted})[ \t]*(?=,|$)", r"\1\2", line)
+    if '"' in re.sub(rf"(^|,){quoted}(?=,|$)", r"\1", line):
         raise csv.Error(f"misplaced quote in {line[-80:]!r}")
-    return [field.strip() for field in fields]
+    return [field.strip() for field in next(csv.reader([line], strict=True))]
 
 
 def smoke_run(executable):
@@ -177,21 +180,25 @@ def smoke_run(executable):
     # Release assets and CI artifacts download without the executable bit.
     executable = Path(executable)
     executable.chmod(executable.stat().st_mode | 0o111)
-    output = probe(executable, PROBE_INPUT)
+    output, errors = probe(executable, PROBE_INPUT)
     lines = [line for line in output.splitlines() if "," in line]
     if len(lines) < 2:
-        raise UpdateError(f"{executable} gave no results:\n{output[-2000:]}")
-    if not lines[1].strip().startswith("1"):
-        raise UpdateError(f"{executable}: unexpected probe output {lines[1]!r}")
+        raise UpdateError(
+            f"{executable} gave no results:\n{output[-2000:]}{errors[-2000:]}"
+        )
     try:
-        return header_fields(lines[0])[-1]
+        header = header_fields(lines[0])
+        row = next(csv.reader([lines[1]], strict=True))
     except csv.Error as error:
-        raise UpdateError(f"{executable}: unreadable header: {error}") from error
+        raise UpdateError(f"{executable}: unreadable results: {error}") from error
+    if not row[0].strip().startswith("1"):
+        raise UpdateError(f"{executable}: unexpected probe output {lines[1]!r}")
+    return header[-1]
 
 
 def _check_release(path, printed, stamp):
     """Verify the printed release and embedded build against the version probe."""
-    report = probe(path, "version\n")
+    report, _ = probe(path, "version\n")
     build_line = re.search(r"(?m)^[ \t]*TAXSIM: Version of[ \t]+(\S+)[ \t\r]*$", report)
     release_line = re.search(r"(?m)^[ \t]*TAXSIM: Release:[ \t]+(\S+)[ \t\r]*$", report)
     build = build_line.group(1) if build_line else None

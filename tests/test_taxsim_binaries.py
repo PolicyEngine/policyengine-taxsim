@@ -209,4 +209,5 @@ def test_local_build_gives_a_working_executable(tmp_path):
     assert output.loc[0, "taxsimid"] == 1 and output.loc[0, "fiitax"] > 0
     # The output header names the build in the file, or its release.
     assert entry["build_stamp"] == tb.read_build_stamp(binary)
-    assert_prints_its_build(runner)
+    assert Path(runner.taxsim_path).resolve() == Path(binary).resolve()
+    assert_prints_its_build(runner, output)
