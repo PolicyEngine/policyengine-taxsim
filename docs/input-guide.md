@@ -164,7 +164,7 @@ The table lists the meaning and valid values of each column. See also [NBER’s 
 
 | Column | Meaning | Type | Valid values |
 |---|---|---|---|
-| `idtl` | How much output to return for the record. | Code | 0 standard output, 2 full output, 5 a text report (stdin command, records from 2021 on). Use 2 for full output as a table. Any other value returns no tax amounts for the record on PolicyEngine rows. |
+| `idtl` | How much output to return for the record. | Code | 0 standard output, 2 full output, 5 a text report (stdin command). Use 2 for full output as a table. Any other value returns no tax amounts for the record on PolicyEngine rows. |
 | `opt1` | A TAXSIM-35 option number, passed to the TAXSIM-35 executable for pre-2021 rows (for example 30, its PSL-conformance mode). | Code | See https://taxsim.nber.org/taxsimtest/options.html. PolicyEngine rows ignore it. |
 | `opt1v` | The value for the option in `opt1`. | Number | See `opt1`. |
 <!-- END GENERATED: input-columns -->
@@ -306,7 +306,7 @@ The emulator computes these without complaint. Check for them yourself.
 
 ## Reading the output
 
-Use `idtl` 0 for standard columns or 2 for full detail. For PolicyEngine records, `idtl` 5 gives a text report on stdin and a table through the file and Python interfaces. The stdin command prints these reports before any CSV output. For records before 2021, `idtl` 5 does not work reliably. One such record returns only basic fields and two or more can trigger a row count error. Use 2 instead. The [design document](design.md#where-each-output-comes-from) lists every output column.
+Use `idtl` 0 for standard columns or 2 for full detail. `idtl` 5 gives a text report on stdin and a table through the file and Python interfaces, for every year. The stdin command prints these reports before any CSV output. The `taxsim` subcommand and `TaxsimRunner` call TAXSIM-35 directly and do not read its text reports in full, so use 2 there. The [design document](design.md#where-each-output-comes-from) lists every output column.
 
 | Column | Meaning |
 |---|---|

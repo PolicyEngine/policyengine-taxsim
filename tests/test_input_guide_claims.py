@@ -122,18 +122,23 @@ def test_records_before_2021_skip_the_state_checks():
     assert results["state"].tolist() == [*range(1, 52), 5]
 
 
-def test_idtl_5_does_not_work_before_2021():
-    """One pre-2021 idtl 5 record returns only the standard columns; two stop
-    the run. The guide says to use idtl 2."""
-    assert "For records before 2021, `idtl` 5 does not work" in GUIDE
-    one = StitchedRunner(_frame(PRE_2021 + "1,2019,5,1,40,50000,5\n")).run(
+def test_idtl_5_before_2021():
+    """The router returns TAXSIM's detail for every pre-2021 idtl 5 record.
+    TaxsimRunner alone reads one text report, and only its standard columns.
+    The guide says to use idtl 2 there."""
+    assert "a table through the file and Python interfaces, for every year" in GUIDE
+    assert "`TaxsimRunner` call TAXSIM-35 directly" in GUIDE
+    two = PRE_2021 + "1,2019,5,1,40,50000,5\n2,2019,33,1,40,80000,5\n"
+    results = StitchedRunner(_frame(two)).run(show_progress=False)
+    assert results["taxsimid"].tolist() == [1, 2]
+    assert results["v10"].tolist() == [50000, 80000]
+
+    one = TaxsimRunner(_frame(PRE_2021 + "1,2019,5,1,40,50000,5\n")).run(
         show_progress=False
     )
     assert len(one) == 1 and "v10" not in one.columns
     with pytest.raises(ValueError, match="TaxsimRunner returned 1 rows for 2 inputs"):
-        StitchedRunner(
-            _frame(PRE_2021 + "1,2019,5,1,40,50000,5\n2,2019,33,1,40,80000,5\n")
-        ).run(show_progress=False)
+        TaxsimRunner(_frame(two)).run(show_progress=False)
 
 
 def _inputs(**record) -> dict:
