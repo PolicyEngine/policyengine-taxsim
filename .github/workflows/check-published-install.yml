@@ -1,0 +1,33 @@
+name: Install the published package on Linux and run one return
+on:
+  push:
+    branches: [check/published-install]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  install:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Install as a new user does
+        run: |
+          python3.12 -m venv ~/pe-taxsim
+          ~/pe-taxsim/bin/pip install policyengine-taxsim
+          ~/pe-taxsim/bin/policyengine-taxsim --version
+      - name: Hawaii 2007 with idtl 5 and with idtl 2
+        run: |
+          cat /etc/os-release | head -2
+          for detail in 5 2; do
+            printf 'taxsimid,year,state,mstat,page,sage,depx,age1,pwages,idtl,opt1,opt1v\n42,2007,12,1,45,0,0,0,25000,%s,88,1\n' $detail > input.csv
+            ~/pe-taxsim/bin/policyengine-taxsim < input.csv > output.csv
+            echo "exit code $?"
+            cat output.csv
+          done
+      - name: The same return for 2023
+        run: |
+          printf 'taxsimid,year,state,mstat,page,pwages,idtl\n42,2023,12,1,45,25000,2\n' > input.csv
+          ~/pe-taxsim/bin/policyengine-taxsim < input.csv
