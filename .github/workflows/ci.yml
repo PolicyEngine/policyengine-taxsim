@@ -124,7 +124,8 @@ jobs:
     steps:
       - name: Say why a draft fails this check
         if: github.event.pull_request.draft
-        run: echo "::error::Not run, not failed: the full tests were skipped because this is a draft. Mark it ready for review to run them."
+        run: |
+          echo "::error::The full tests were skipped because this is a draft. They have not failed. Mark it ready for review to run them."
       - name: Require all six test jobs to succeed
         env:
           NEEDS: ${{ toJSON(needs) }}
