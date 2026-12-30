@@ -142,8 +142,12 @@ class StitchedRunner(BaseTaxRunner):
                 # For idtl 5 TAXSIM writes text, one report per record. Ask
                 # for the same detail as CSV columns (idtl 2): the caller
                 # writes the text from them, as it does for PolicyEngine rows.
-                full_text = pd.to_numeric(taxsim_input["idtl"], errors="coerce").eq(5)
-                taxsim_input["idtl"] = taxsim_input["idtl"].mask(full_text, 2)
+                idtl = pd.to_numeric(taxsim_input["idtl"], errors="coerce")
+                taxsim_input["idtl"] = taxsim_input["idtl"].mask(idtl.eq(5), 2)
+                # TAXSIM writes the header its first record needs, so records
+                # with detail go first. The surrogate IDs restore the order.
+                short = ~idtl.isin([2, 5])
+                taxsim_input = taxsim_input.iloc[np.argsort(short, kind="stable")]
             taxsim_runner = self._make_taxsim_runner(taxsim_input)
             taxsim_result = taxsim_runner.run(show_progress=show_progress)
             backend = "RemoteTaxsimRunner" if self.use_remote_taxsim else "TaxsimRunner"

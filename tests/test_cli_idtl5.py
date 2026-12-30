@@ -243,3 +243,20 @@ def test_idtl5_beside_csv_records_before_2021(first, second):
     row = pd.read_csv(io.StringIO(csv_text), nrows=1).iloc[0]
     assert row["taxsimid"] == (1 if second == 5 else 2)
     assert (row["fiitax"], row["siitax"]) == (2046.25, 1162.55)
+
+
+def test_records_with_detail_may_follow_records_without_it_before_2021():
+    result = _run_cli(
+        "taxsimid,year,state,mstat,page,pwages,idtl\n"
+        "7,2010,5,1,40,30000,0\n"
+        f"8,{_HAWAII_2007},2\n"
+        "9,2024,5,1,40,50000,0\n"
+        "7,2012,33,1,40,60000,0\n"
+    )
+    assert result.exit_code == 0, result.output
+    csv_text = result.output[result.output.index("taxsimid,year,state") :]
+    rows = pd.read_csv(io.StringIO(csv_text), nrows=4)
+    assert rows["taxsimid"].tolist() == [7, 8, 9, 7]
+    assert rows["year"].tolist() == [2010, 2007, 2024, 2012]
+    assert rows.loc[1, "v10"] == 25000
+    assert rows["v10"].isna().tolist() == [True, False, True, True]
