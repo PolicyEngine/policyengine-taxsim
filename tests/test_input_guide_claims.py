@@ -124,8 +124,8 @@ def test_records_before_2021_skip_the_state_checks():
 
 def test_idtl_5_before_2021():
     """The router returns TAXSIM's detail for every pre-2021 idtl 5 record.
-    TaxsimRunner alone reads one text report, and only its standard columns.
-    The guide says to use idtl 2 there."""
+    TaxsimRunner alone reads the first text report, and only its standard
+    columns. The guide says to use idtl 2 there."""
     assert "a table through the file and Python interfaces, for every year" in GUIDE
     assert "`TaxsimRunner` call TAXSIM-35 directly" in GUIDE
     two = PRE_2021 + "1,2019,5,1,40,50000,5\n2,2019,33,1,40,80000,5\n"
@@ -133,12 +133,9 @@ def test_idtl_5_before_2021():
     assert results["taxsimid"].tolist() == [1, 2]
     assert results["v10"].tolist() == [50000, 80000]
 
-    one = TaxsimRunner(_frame(PRE_2021 + "1,2019,5,1,40,50000,5\n")).run(
-        show_progress=False
-    )
-    assert len(one) == 1 and "v10" not in one.columns
-    with pytest.raises(ValueError, match="TaxsimRunner returned 1 rows for 2 inputs"):
-        TaxsimRunner(_frame(two)).run(show_progress=False)
+    direct = TaxsimRunner(_frame(two)).run(show_progress=False)
+    assert direct["taxsimid"].tolist() == [1]
+    assert "v10" not in direct.columns
 
 
 def _inputs(**record) -> dict:

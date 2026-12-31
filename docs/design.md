@@ -201,7 +201,7 @@ The runtime executables come from the `PolicyEngine/taxsim` release `v2026.12.08
 The bundled build `cd2026120313` covers 1960 through 2025. Keep these limits in mind.
 
 - **State codes.** TAXSIM-35 rejects unknown codes. For `state` -1, `StitchedRunner` keeps all 51 results and preserves the order of later records.
-- **`idtl` 5.** TAXSIM-35 answers `idtl` 5 with a text report. The fallback parser (`_parse_verbose_taxsim_output`) reads only the standard columns from it and returns one record however many were sent. `StitchedRunner` therefore asks TAXSIM-35 for `idtl` 2, and the stdin command writes the report from those columns. It sends the records with `idtl` 2 or 5 first, because TAXSIM-35 writes the header that its first record needs. `TaxsimRunner` alone passes `idtl` 5 on: one record returns the standard columns, and two or more report a row count error.
+- **`idtl` 5.** TAXSIM-35 answers `idtl` 5 with a text report. The fallback parser (`_parse_verbose_taxsim_output`) reads only the standard columns from it and returns one record however many were sent. `StitchedRunner` therefore asks TAXSIM-35 for `idtl` 2, and the stdin command writes the report from those columns. It sends the records with `idtl` 2 or 5 first, because TAXSIM-35 writes the header that its first record needs. `TaxsimRunner` alone passes `idtl` 5 on: it returns the first record's standard columns and drops the other records without a message.
 - **Marginal rates are 0.** The build returns `frate` and `srate` of 0.
 
 ## Versions and pinning
