@@ -58,6 +58,12 @@ REJECTED = {
         HEADER + "1,,5,1,50000\n",
         "cannot convert float NaN to integer",
     ),
+    "early year, PolicyEngineRunner": (
+        PolicyEngineRunner,
+        HEADER + "1,2007,12,1,25000\n",
+        "Record 1: PolicyEngine does not cover tax year 2007. "
+        "It covers 2015 and later.",
+    ),
     "state out of range": (
         StitchedRunner,
         HEADER + "1,2023,52,1,50000\n",
@@ -103,6 +109,16 @@ def test_emulator_rejects_the_input(case):
     with pytest.raises(Exception) as error:
         runner(_frame(csv)).run(show_progress=False)
     assert message in str(error.value)
+
+
+def test_policyengine_runner_starts_in_2015():
+    """The first record too early is the one named, and TAXSIM still has it."""
+    rows = "3,2015,5,1,50000\n4,2014,5,1,50000\n5,2007,5,1,50000\n"
+    with pytest.raises(ValueError, match="^Record 4: .* tax year 2014.*TAXSIM"):
+        PolicyEngineRunner(_frame(HEADER + rows))
+    assert len(PolicyEngineRunner(_frame(HEADER + "3,2015,5,1,50000\n")).input_df) == 1
+    results = StitchedRunner(_frame(HEADER + rows)).run(show_progress=False)
+    assert results["taxsimid"].tolist() == [3, 4, 5]
 
 
 PRE_2021 = "taxsimid,year,state,mstat,page,pwages,idtl\n"

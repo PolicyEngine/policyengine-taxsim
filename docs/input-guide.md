@@ -53,13 +53,13 @@ The emulator has two engines. PolicyEngine US computes 2021 and later. The bundl
 | `policyengine-taxsim < in.csv > out.csv` | PolicyEngine | Bundled TAXSIM-35 |
 | `policyengine-taxsim policyengine in.csv -o out.csv` | PolicyEngine | Bundled TAXSIM-35 |
 | Python `StitchedRunner(df).run()` | PolicyEngine | Bundled TAXSIM-35 |
-| Python `PolicyEngineRunner(df).run()` | PolicyEngine | PolicyEngine |
+| Python `PolicyEngineRunner(df).run()` | PolicyEngine | PolicyEngine from 2015, an error for earlier years |
 | R `policyengine_calculate_taxes()` | PolicyEngine | Bundled TAXSIM-35 |
-| R `policyengine_calculate_taxes(engine = "policyengine")` | PolicyEngine | PolicyEngine |
+| R `policyengine_calculate_taxes(engine = "policyengine")` | PolicyEngine | PolicyEngine from 2015, an error for earlier years |
 | `policyengine-taxsim taxsim in.csv` | Bundled TAXSIM-35 through 2025, skips later years | Bundled TAXSIM-35 |
 | Web runner at policyengine.org/us/taxsim/run | PolicyEngine, with `disable_salt` on (see below) | TAXSIM-35, both on PolicyEngine's server |
 
-`PolicyEngineRunner` computes years before 2021 with PolicyEngine, which this project validates against TAXSIM only from 2021 on, and so does the R package when asked to with `engine = "policyengine"`. Use the command line, `StitchedRunner` or the R package's default when your data include earlier years. The R package switched engines by year from version 0.2.0; earlier versions computed every year with PolicyEngine.
+`PolicyEngineRunner` computes 2015 to 2020 with PolicyEngine, which this project validates against TAXSIM only from 2021 on, and so does the R package when asked to with `engine = "policyengine"`. Use the command line, `StitchedRunner` or the R package's default when your data include earlier years. The R package switched engines by year from version 0.2.0; earlier versions computed every year with PolicyEngine.
 
 NBER's own `taxsim35` command for Stata is separate software. It sends every record to TAXSIM-35, either a local `taxsim35.exe` or NBER's servers. The copy NBER served on 2026-10-09 contains no reference to PolicyEngine, so it does not switch engines by year. The year switch exists only in this package, in the interfaces marked above. See the [design document](design.md#routing-by-year) for how the switch works.
 
@@ -265,6 +265,7 @@ These stop the whole run with an error naming the problem. Each one is covered b
 |---|---|
 | No `year` column | `Input data must contain a 'year' column` |
 | A blank `year` | `Cannot convert non-finite values (NA or inf) to integer` from the command line and `StitchedRunner`; `cannot convert float NaN to integer` from `PolicyEngineRunner`; `` `year` is missing or not a number in 1 record(s) `` from the R package |
+| A `year` before 2015 with `PolicyEngineRunner` | `Record 1: PolicyEngine does not cover tax year 2007. It covers 2015 and later.` The message goes on to name the interfaces that send earlier years to TAXSIM. |
 | `state` outside 0 to 51, or not a whole number | `Record 1: 52 is not a valid TAXSIM SOI state code (0-51)` |
 | `state` of -1 (TAXSIM's every-state option) | `TAXSIM state -1 (compute every state) is not supported` |
 | `state` given as text, such as `CA` | `TAXSIM state code must be a number, got 'CA'` |

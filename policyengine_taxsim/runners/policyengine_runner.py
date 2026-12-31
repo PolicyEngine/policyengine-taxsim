@@ -1278,6 +1278,9 @@ class PolicyEngineRunner(BaseTaxRunner):
     with multiple people based on marital status and dependents.
     """
 
+    # PolicyEngine US has federal and state tax rules from this tax year on.
+    FIRST_YEAR = 2015
+
     def __init__(
         self,
         input_df: pd.DataFrame,
@@ -1318,13 +1321,25 @@ class PolicyEngineRunner(BaseTaxRunner):
         )
 
     def _validate_input(self):
-        """Reject invalid state codes before any simulation.
+        """Reject early tax years and invalid state codes before any simulation.
 
         TAXSIM stops at the first invalid state code. A missing state is 0 (no
         state tax). TaxsimRunner skips this check because TAXSIM itself accepts
         -1 (compute every state), which this runner does not support.
         """
         super()._validate_input()
+        # A blank or unreadable year keeps its own message, from run().
+        years = pd.to_numeric(self.input_df["year"], errors="coerce")
+        early = (years < self.FIRST_YEAR).to_numpy()
+        if early.any():
+            taxsimid = self.input_df["taxsimid"].to_numpy()[early][0]
+            raise ValueError(
+                f"Record {taxsimid}: PolicyEngine does not cover tax year "
+                f"{years.to_numpy()[early][0]:g}. It covers {self.FIRST_YEAR} and "
+                "later. TAXSIM computes earlier years: run `policyengine-taxsim "
+                "< input.csv` or use StitchedRunner, which send every year "
+                "before 2021 to TAXSIM."
+            )
         if "state" not in self.input_df.columns:
             self.input_df["state"] = NO_STATE
             return

@@ -1,0 +1,1 @@
+`PolicyEngineRunner`, and the R package with `engine = "policyengine"`, now stop with a clear message when a record's tax year is before 2015, which PolicyEngine does not cover. The message names the interfaces that send earlier years to TAXSIM. The command line and `StitchedRunner` still compute those years with TAXSIM.
