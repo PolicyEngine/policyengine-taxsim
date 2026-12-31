@@ -352,9 +352,13 @@ def test_every_answer_must_be_for_its_own_record_and_state():
     def exchanged(self, show_progress=True):
         return run(self, show_progress=False).assign(state=7)
 
-    with patch.object(TaxsimRunner, "run", cancelling):
-        with pytest.raises(BackendRowCountError, match="returned 0 rows for 1 inputs"):
-            _run(record)
-    with patch.object(TaxsimRunner, "run", exchanged):
-        with pytest.raises(ValueError, match="for another state than 1"):
-            _run(record)
+    with (
+        patch.object(TaxsimRunner, "run", cancelling),
+        pytest.raises(BackendRowCountError, match="returned 0 rows for 1 inputs"),
+    ):
+        _run(record)
+    with (
+        patch.object(TaxsimRunner, "run", exchanged),
+        pytest.raises(ValueError, match="for another state than 1"),
+    ):
+        _run(record)
