@@ -1321,25 +1321,13 @@ class PolicyEngineRunner(BaseTaxRunner):
         )
 
     def _validate_input(self):
-        """Reject early tax years and invalid state codes before any simulation.
+        """Reject invalid state codes before any simulation.
 
         TAXSIM stops at the first invalid state code. A missing state is 0 (no
         state tax). TaxsimRunner skips this check because TAXSIM itself accepts
         -1 (compute every state), which this runner does not support.
         """
         super()._validate_input()
-        # A blank or unreadable year keeps its own message, from run().
-        years = pd.to_numeric(self.input_df["year"], errors="coerce")
-        early = (years < self.FIRST_YEAR).to_numpy()
-        if early.any():
-            taxsimid = self.input_df["taxsimid"].to_numpy()[early][0]
-            raise ValueError(
-                f"Record {taxsimid}: PolicyEngine does not cover tax year "
-                f"{years.to_numpy()[early][0]:g}. It covers {self.FIRST_YEAR} and "
-                "later. TAXSIM computes earlier years: run `policyengine-taxsim "
-                "< input.csv` or use StitchedRunner, which send every year "
-                "before 2021 to TAXSIM."
-            )
         if "state" not in self.input_df.columns:
             self.input_df["state"] = NO_STATE
             return
@@ -1350,6 +1338,28 @@ class PolicyEngineRunner(BaseTaxRunner):
             except ValueError as error:
                 raise ValueError(f"Record {taxsimid}: {error}") from None
         self.input_df["state"] = states
+
+    def _reject_early_years(self):
+        """Name the first record whose tax year PolicyEngine does not cover.
+
+        run() checks this, not the constructor, so that a caller can still drop
+        early years with filter_by_year(). Years are read as the run reads them,
+        and a blank or unreadable year keeps its own message from there.
+        """
+        for position, value in enumerate(self.input_df["year"]):
+            try:
+                year = int(float(value))
+            except (TypeError, ValueError, OverflowError):
+                continue
+            if year < self.FIRST_YEAR:
+                raise ValueError(
+                    f"Record {self.input_df['taxsimid'].iloc[position]}: "
+                    f"PolicyEngine does not cover tax year {year}. It covers "
+                    f"{self.FIRST_YEAR} and later. TAXSIM computes earlier years, "
+                    "from 1960 for federal tax and from 1977 for state tax: run "
+                    "`policyengine-taxsim < input.csv` or use StitchedRunner, "
+                    "which send every year before 2021 to TAXSIM."
+                )
 
     def _ensure_required_columns(self, df):
         """
@@ -1893,6 +1903,7 @@ class PolicyEngineRunner(BaseTaxRunner):
         state-0 records spread through every chunk costs about twice the
         simulation work.
         """
+        self._reject_early_years()
         with _recursion_limit_at_least(MIN_RECURSION_LIMIT):
             return identifiers_as_integers(
                 self._order_columns(self._run_once(show_progress, on_progress))
