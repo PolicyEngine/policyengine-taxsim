@@ -16,7 +16,10 @@ import pytest
 from click.testing import CliRunner
 
 from policyengine_taxsim.cli import cli
-from policyengine_taxsim.runners.stitched_runner import StitchedRunner
+from policyengine_taxsim.runners.stitched_runner import (
+    BackendRowCountError,
+    StitchedRunner,
+)
 
 
 def _run_cli(input_csv: str):
@@ -246,23 +249,6 @@ def test_idtl5_beside_csv_records_before_2021(first, second):
     assert (row["fiitax"], row["siitax"]) == (2046.25, 1162.55)
 
 
-def test_records_with_detail_may_follow_records_without_it_before_2021():
-    result = _run_cli(
-        "taxsimid,year,state,mstat,page,pwages,idtl\n"
-        "7,2010,5,1,40,30000,0\n"
-        f"8,{_HAWAII_2007},2\n"
-        "9,2024,5,1,40,50000,0\n"
-        "7,2012,33,1,40,60000,0\n"
-    )
-    assert result.exit_code == 0, result.output
-    csv_text = result.output[result.output.index("taxsimid,year,state") :]
-    rows = pd.read_csv(io.StringIO(csv_text), nrows=4)
-    assert rows["taxsimid"].tolist() == [7, 8, 9, 7]
-    assert rows["year"].tolist() == [2010, 2007, 2024, 2012]
-    assert rows.loc[1, "v10"] == 25000
-    assert rows["v10"].isna().tolist() == [True, False, True, True]
-
-
 _CSV = "taxsimid,year,state,mstat,page,pwages,idtl\n"
 
 
@@ -326,3 +312,49 @@ def test_blank_idtl_beside_a_report(year, five):
     rows = pd.read_csv(io.StringIO(csv_text))
     assert rows["taxsimid"].tolist() == [1]
     assert "v10" not in rows or rows["v10"].isna().all()
+
+
+@pytest.mark.parametrize("reports", ["", "3,2007,12,1,45,25000,5\n"])
+def test_detail_after_records_without_it_stays_an_error_before_2021(reports):
+    # TAXSIM writes the header its first record needs. Running such a file in
+    # parts would change what the bundled build carries between records.
+    with pytest.raises(Exception, match="fields"):
+        _run("1,2007,0,1,45,25000,0\n2,2007,6,1,45,25000,2\n" + reports)
+
+
+@pytest.mark.parametrize(
+    "state",
+    [
+        pd.Series([pd.NA], dtype="Int64"),
+        pd.Series([pd.NA], dtype="Float64"),
+        pd.Series([pd.NA], dtype="string"),
+        [float("nan")],
+    ],
+)
+def test_missing_state_is_one_report_without_a_state(state):
+    result = _run("1,2019,0,1,45,50000,5\n", state=state)
+    assert (len(result), result["fiitax"][0], result["v10"][0]) == (1, 4342, 50000)
+
+
+def test_every_answer_must_be_for_its_own_record_and_state():
+    from policyengine_taxsim.runners.taxsim_runner import TaxsimRunner
+
+    run = TaxsimRunner.run
+    record = "9,2007,-1,1,45,25000,5\n"
+
+    def cancelling(self, show_progress=True):
+        rows = run(self, show_progress=False)
+        state = self.input_df["state"].iloc[0]
+        if state == 1:
+            return rows[:0]
+        return pd.concat([rows, rows]) if state == 2 else rows
+
+    def exchanged(self, show_progress=True):
+        return run(self, show_progress=False).assign(state=7)
+
+    with patch.object(TaxsimRunner, "run", cancelling):
+        with pytest.raises(BackendRowCountError, match="returned 0 rows for 1 inputs"):
+            _run(record)
+    with patch.object(TaxsimRunner, "run", exchanged):
+        with pytest.raises(ValueError, match="for another state than 1"):
+            _run(record)
