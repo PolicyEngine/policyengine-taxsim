@@ -448,3 +448,20 @@ def apply_statefip(taxsim_vars):
     record = dict(taxsim_vars)
     record["state"] = resolve_statefip(record.get("state"), record.pop("statefip"))
     return record
+
+
+def normalize_idtl(column: pd.Series) -> pd.Series:
+    """``idtl`` as numbers, whatever type the caller's column has.
+
+    A missing or blank value asks for the standard output (0). Text that is no
+    number stays as it is, for the engine to reject.
+    """
+    values = column.astype(object)
+    numbers = pd.to_numeric(values, errors="coerce").astype("float64")
+    blank = values.isna() | values.astype(str).str.strip().eq("")
+    numbers = numbers.mask(blank.astype(bool), 0)
+    if numbers.isna().any():
+        return numbers.astype(object).where(numbers.notna(), values)
+    if np.mod(numbers, 1).eq(0).all():
+        return numbers.astype("int64")
+    return numbers

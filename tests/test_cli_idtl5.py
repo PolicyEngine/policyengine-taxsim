@@ -16,6 +16,7 @@ import pytest
 from click.testing import CliRunner
 
 from policyengine_taxsim.cli import cli
+from policyengine_taxsim.runners.stitched_runner import StitchedRunner
 
 
 def _run_cli(input_csv: str):
@@ -260,3 +261,68 @@ def test_records_with_detail_may_follow_records_without_it_before_2021():
     assert rows["year"].tolist() == [2010, 2007, 2024, 2012]
     assert rows.loc[1, "v10"] == 25000
     assert rows["v10"].isna().tolist() == [True, False, True, True]
+
+
+_CSV = "taxsimid,year,state,mstat,page,pwages,idtl\n"
+
+
+def _run(records, **changes):
+    frame = pd.read_csv(io.StringIO(_CSV + records)).assign(**changes)
+    return StitchedRunner(frame).run(show_progress=False)
+
+
+def test_detail_after_other_records_keeps_the_order_that_taxsim_calculates_in():
+    # In the order 1, 3, 2 the bundled build gives Rhode Island 0.
+    result = _run(
+        "1,2007,0,1,45,25000,2\n2,2007,40,1,45,25000,0\n3,2007,6,1,45,25000,2\n"
+    )
+    assert result["siitax"].tolist() == [0, 609.38, 752.38]
+
+
+def test_each_idtl5_report_is_that_of_the_record_alone():
+    # After another state the bundled build gives Hawaii credits (v40) of 2e20.
+    states = [8, 12, 5, 12, 40, 47, 40]
+    records = [f"{i},2007,{s},1,45,25000,5\n" for i, s in enumerate(states, start=1)]
+    together = _run("".join(records))
+    alone = pd.concat([_run(record) for record in records], ignore_index=True)
+    pd.testing.assert_frame_equal(together, alone)
+    assert together["v40"].tolist()[1] == 44.17
+
+
+def test_all_state_idtl5_reports_are_those_of_each_state_alone():
+    together = _run("9,2007,-1,1,45,25000,5\n")
+    assert together["state"].tolist() == list(range(1, 52))
+    for state in (12, 40, 47):
+        alone = _run(f"9,2007,{state},1,45,25000,5\n")
+        pd.testing.assert_frame_equal(
+            together[together["state"] == state].reset_index(drop=True), alone
+        )
+
+
+@pytest.mark.parametrize(
+    "idtl, detail",
+    [
+        (pd.Series([0, pd.NA], dtype="Int64"), [False, False]),
+        (pd.Series([2, pd.NA], dtype="Int64"), [True, False]),
+        (pd.Series([pd.NA, 5], dtype="Int64"), [False, True]),
+        (pd.Categorical(["5", "0"]), [True, False]),
+        ([" ", " 5"], [False, True]),
+    ],
+)
+def test_idtl_column_types_before_2021(idtl, detail):
+    result = _run("1,2019,5,1,45,50000,0\n2,2019,5,1,45,50000,0\n", idtl=idtl)
+    assert result["fiitax"].tolist() == [4342, 4342]
+    shown = result["v10"].notna() if "v10" in result else pd.Series([False, False])
+    assert shown.tolist() == detail
+
+
+@pytest.mark.parametrize("year", [2019, 2024])
+@pytest.mark.parametrize("five", ["5", "5.0", " 5"])
+def test_blank_idtl_beside_a_report(year, five):
+    result = _run_cli(f"{_CSV}1,{year},5,1,45,50000, \n2,{year},5,1,45,50000,{five}\n")
+    assert result.exit_code == 0, result.output
+    assert _detail(result.stdout, "10. Federal AGI") == [50000.0]
+    csv_text = result.stdout[result.stdout.index("taxsimid,year,state") :]
+    rows = pd.read_csv(io.StringIO(csv_text))
+    assert rows["taxsimid"].tolist() == [1]
+    assert "v10" not in rows or rows["v10"].isna().all()

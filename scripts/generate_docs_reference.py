@@ -618,6 +618,18 @@ def taxsim_handling(column: str) -> str:
         if ages == [10, 15, 17, 21] and column not in written:
             return "Converted to ages first"
         return "Passed" if column in written else "Not passed"
+    if column == "idtl":
+        from policyengine_taxsim.runners.stitched_runner import StitchedRunner
+
+        received = [
+            [float(value) for value in batch[column]]
+            for batch in StitchedRunner._taxsim_batches(
+                pd.DataFrame({"state": [5, 5, 5], column: [0, 2, 5]})
+            )
+        ]
+        if received != [[0], [2], [2]]:
+            raise ValueError(f"idtl: TAXSIM-35 receives {received}")
+        return "Passed; 5 as 2, in a run of its own"
     if column == "statefip":
         written = read_taxsim_file({**SINGLE, "year": 2019, "state": 0, column: 36})
         if column not in written and written["state"] == 33:

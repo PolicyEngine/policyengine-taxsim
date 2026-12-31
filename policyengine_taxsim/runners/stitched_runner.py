@@ -10,7 +10,7 @@ from ..core.output_dtypes import (
     IDENTIFIER_COLUMNS,
     identifiers_as_integers,
 )
-from ..core.utils import STATE_MAPPING
+from ..core.utils import STATE_MAPPING, normalize_idtl
 from .base_runner import BaseTaxRunner
 from .policyengine_runner import PolicyEngineRunner
 
@@ -72,6 +72,40 @@ class StitchedRunner(BaseTaxRunner):
 
             return TaxsimRunner(df)
 
+    @staticmethod
+    def _taxsim_batches(records: pd.DataFrame) -> list[pd.DataFrame]:
+        """Split TAXSIM's records into the files to send, one run for each.
+
+        Without ``idtl`` 5, and unless a record with detail follows one
+        without it, that is a single file in the caller's order.
+        """
+        if "idtl" not in records:
+            return [records]
+        batches = []
+        report = records["idtl"].eq(5).to_numpy(dtype=bool)
+        table = records[~report]
+        # TAXSIM writes the header its first record needs, so the records
+        # before the first one with detail get a file of their own.
+        detail = np.flatnonzero(table["idtl"].eq(2).to_numpy(dtype=bool))
+        start = detail[0] if len(detail) else 0
+        batches += [part for part in (table[:start], table[start:]) if len(part)]
+
+        # For idtl 5 TAXSIM writes text. Ask for the same detail as CSV columns
+        # (idtl 2): the caller writes the text from them, as it does for
+        # PolicyEngine rows. The bundled build can carry amounts from one
+        # record to the next, so each report gets a run of its own, also each
+        # state of an all-state record.
+        for position in np.flatnonzero(report):
+            record = records.iloc[[position]].assign(idtl=2)
+            if (
+                "state" in record
+                and pd.to_numeric(record["state"], errors="coerce").eq(-1).all()
+            ):
+                batches += [record.assign(state=state) for state in STATE_MAPPING]
+            else:
+                batches.append(record)
+        return batches
+
     def _pe_mask(self) -> pd.Series:
         return self.input_df["year"].astype(int) >= self.pe_min_year
 
@@ -115,6 +149,8 @@ class StitchedRunner(BaseTaxRunner):
         # without relying on taxsimid being unique (panel and multi-state
         # workflows legitimately reuse taxsimid).
         input_df = self.input_df.reset_index(drop=True)
+        if "idtl" in input_df:
+            input_df = input_df.assign(idtl=normalize_idtl(input_df["idtl"]))
         pe_subset = input_df[pe_mask.to_numpy()]
         taxsim_subset = input_df[taxsim_mask.to_numpy()]
 
@@ -138,18 +174,22 @@ class StitchedRunner(BaseTaxRunner):
             # TAXSIM echoes numbers, so send small integers that survive that echo.
             surrogate_ids = pd.RangeIndex(1, len(taxsim_subset) + 1)
             taxsim_input = taxsim_subset.assign(taxsimid=surrogate_ids)
-            if "idtl" in taxsim_input:
-                # For idtl 5 TAXSIM writes text, one report per record. Ask
-                # for the same detail as CSV columns (idtl 2): the caller
-                # writes the text from them, as it does for PolicyEngine rows.
-                idtl = pd.to_numeric(taxsim_input["idtl"], errors="coerce")
-                taxsim_input["idtl"] = taxsim_input["idtl"].mask(idtl.eq(5), 2)
-                # TAXSIM writes the header its first record needs, so records
-                # with detail go first. The surrogate IDs restore the order.
-                short = ~idtl.isin([2, 5])
-                taxsim_input = taxsim_input.iloc[np.argsort(short, kind="stable")]
-            taxsim_runner = self._make_taxsim_runner(taxsim_input)
-            taxsim_result = taxsim_runner.run(show_progress=show_progress)
+            # The surrogate IDs restore the input order of the results.
+            batches = self._taxsim_batches(taxsim_input)
+            results = [
+                self._make_taxsim_runner(batch).run(
+                    show_progress=show_progress and number == len(batches)
+                )
+                for number, batch in enumerate(batches, start=1)
+            ]
+            if len(results) == 1:
+                taxsim_result = results[0]
+            else:
+                widest = max(results, key=lambda result: result.shape[1])
+                taxsim_result = pd.concat(results, ignore_index=True)
+                taxsim_result = taxsim_result[
+                    [*widest.columns, *taxsim_result.columns.difference(widest.columns)]
+                ]
             backend = "RemoteTaxsimRunner" if self.use_remote_taxsim else "TaxsimRunner"
             row_count = (
                 f"{backend} returned {len(taxsim_result)} rows "
