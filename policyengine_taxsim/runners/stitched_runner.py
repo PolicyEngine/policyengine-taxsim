@@ -104,8 +104,13 @@ class StitchedRunner(BaseTaxRunner):
         states = pd.to_numeric(records["state"], errors="coerce")
         return states.eq(-1).to_numpy(dtype=bool, na_value=False)
 
-    def _run_taxsim_batch(self, batch: pd.DataFrame, show_progress: bool):
-        """Run one file and check that it answers exactly its own records."""
+    def _run_taxsim_batch(
+        self, batch: pd.DataFrame, show_progress: bool, report: bool = False
+    ):
+        """Run one file and check that it answers exactly its own records.
+
+        The answer to a ``report`` (``idtl`` 5) must also name its state.
+        """
         result = self._make_taxsim_runner(batch).run(show_progress=show_progress)
         rows = np.where(self._all_states(batch), len(STATE_MAPPING), 1)
         backend = "RemoteTaxsimRunner" if self.use_remote_taxsim else "TaxsimRunner"
@@ -122,14 +127,14 @@ class StitchedRunner(BaseTaxRunner):
                 f"{row_count}, with an unexpected number of rows per record ID"
             )
         # A state of its own was asked for: the answer must be for that state.
-        if len(batch) == 1 and "state" in batch and "state" in result:
+        if len(batch) == 1 and "state" in batch:
             asked = pd.to_numeric(batch["state"], errors="coerce").iloc[0]
-            if (
-                pd.notna(asked)
-                and asked != -1
-                and not pd.to_numeric(result["state"], errors="coerce").eq(asked).all()
-            ):
-                raise ValueError(f"{row_count} for another state than {asked}")
+            if pd.notna(asked) and asked != -1 and (report or "state" in result):
+                if "state" not in result:
+                    raise ValueError(f"{row_count} without a state")
+                answered = pd.to_numeric(result["state"], errors="coerce")
+                if not answered.eq(asked).all():
+                    raise ValueError(f"{row_count} for another state than {asked}")
         return result
 
     def _pe_mask(self) -> pd.Series:
@@ -202,8 +207,16 @@ class StitchedRunner(BaseTaxRunner):
             taxsim_input = taxsim_subset.assign(taxsimid=surrogate_ids)
             # The surrogate IDs restore the input order of the results.
             batches = self._taxsim_batches(taxsim_input)
+            # Each report is a run of its own, after the other records.
+            others = len(taxsim_input)
+            if "idtl" in taxsim_input:
+                others = int(taxsim_input["idtl"].ne(5).sum())
             results = [
-                self._run_taxsim_batch(batch, show_progress and number == len(batches))
+                self._run_taxsim_batch(
+                    batch,
+                    show_progress and number == len(batches),
+                    report=number > 1 or not others,
+                )
                 for number, batch in enumerate(batches, start=1)
             ]
             if len(results) == 1:

@@ -352,6 +352,9 @@ def test_every_answer_must_be_for_its_own_record_and_state():
     def exchanged(self, show_progress=True):
         return run(self, show_progress=False).assign(state=7)
 
+    def stateless(self, show_progress=True):
+        return run(self, show_progress=False).drop(columns="state")
+
     with (
         patch.object(TaxsimRunner, "run", cancelling),
         pytest.raises(BackendRowCountError, match="returned 0 rows for 1 inputs"),
@@ -362,3 +365,33 @@ def test_every_answer_must_be_for_its_own_record_and_state():
         pytest.raises(ValueError, match="for another state than 1"),
     ):
         _run(record)
+    with (
+        patch.object(TaxsimRunner, "run", stateless),
+        pytest.raises(ValueError, match="without a state"),
+    ):
+        _run(record)
+
+
+def test_two_reports_cannot_swap_their_answers():
+    from policyengine_taxsim.runners.taxsim_runner import TaxsimRunner
+
+    run = TaxsimRunner.run
+
+    def swapped(self, show_progress=True):
+        rows = run(self, show_progress=False)
+        return rows.assign(taxsimid=3 - rows["taxsimid"])
+
+    with (
+        patch.object(TaxsimRunner, "run", swapped),
+        pytest.raises(ValueError, match="invalid positional record IDs"),
+    ):
+        _run("1,2007,5,1,45,25000,5\n2,2007,5,1,45,50000,5\n")
+
+
+@pytest.mark.parametrize("value", ["False", "True", "FALSE", "true"])
+def test_true_and_false_are_no_detail_level(value):
+    from policyengine_taxsim.core.utils import normalize_idtl
+
+    column = pd.read_csv(io.StringIO(f"idtl\n{value}\n"))["idtl"]
+    assert normalize_idtl(column).tolist() == column.tolist()
+    assert not pd.api.types.is_numeric_dtype(normalize_idtl(column))
