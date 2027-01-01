@@ -1,3 +1,10 @@
+## [3.8.8] - 2027-01-01
+
+### Changed
+
+- Split the Python test suite across two CI machines per operating system to shorten feedback time.
+
+
 ## [3.8.7] - 2027-01-01
 
 ### Changed
