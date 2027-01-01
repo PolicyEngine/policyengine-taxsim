@@ -627,7 +627,7 @@ def taxsim_handling(column: str) -> str:
                 pd.DataFrame({"state": [5, 5, 5], column: [0, 2, 5]})
             )
         ]
-        if received != [[0], [2], [2]]:
+        if received != [[0, 2], [2]]:
             raise ValueError(f"idtl: TAXSIM-35 receives {received}")
         return "Passed; 5 as 2, in a run of its own"
     if column == "statefip":
