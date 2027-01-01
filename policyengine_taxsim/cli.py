@@ -472,9 +472,13 @@ def _emit_results(input_df, results_df, out_stream):
     line in "\\r\\r\\n" on Windows."""
     try:
         from .core.text_formatter import format_row
+        from .core.utils import normalize_idtl
     except ImportError:
         from policyengine_taxsim.core.text_formatter import format_row
+        from policyengine_taxsim.core.utils import normalize_idtl
 
+    if "idtl" in input_df:
+        input_df = input_df.assign(idtl=normalize_idtl(input_df["idtl"]))
     if "idtl" not in input_df or not input_df["idtl"].eq(5).any():
         results_df.to_csv(out_stream, index=False, lineterminator="\n")
         return
@@ -483,8 +487,7 @@ def _emit_results(input_df, results_df, out_stream):
     for in_row, res_pos, result_row in _pair_input_and_result_rows(
         input_df, results_df
     ):
-        idtl_val = in_row.get("idtl", 0)
-        if not pd.isna(idtl_val) and int(float(idtl_val)) == 5:
+        if in_row["idtl"] == 5:
             out_stream.write(format_row(in_row, result_row) + "\n")
         else:
             csv_positions.append(res_pos)

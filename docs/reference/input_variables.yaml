@@ -231,7 +231,7 @@ idtl:
   group: Output and options
   meaning: How much output to return for the record.
   type: Code
-  valid: 0 standard output, 2 full output, 5 a text report (stdin command, records from 2021 on). Use 2 for full output as a table. Any other value returns no tax amounts for the record on PolicyEngine rows.
+  valid: 0 standard output, 2 full output, 5 a text report (stdin command). Use 2 for full output as a table. Any other value returns no tax amounts for the record on PolicyEngine rows.
 opt1:
   group: Output and options
   meaning: A TAXSIM-35 option number, passed to the TAXSIM-35 executable for pre-2021 rows (for example 30, its PSL-conformance mode).

@@ -1358,7 +1358,8 @@ class PolicyEngineRunner(BaseTaxRunner):
                     f"{self.FIRST_YEAR} and later. TAXSIM computes earlier years, "
                     "from 1960 for federal tax and from 1977 for state tax: run "
                     "`policyengine-taxsim < input.csv` or use StitchedRunner, "
-                    "which send every year before 2021 to TAXSIM."
+                    "which send every year before 2021 to TAXSIM. Set state to "
+                    "0 before 1977."
                 )
 
     def _ensure_required_columns(self, df):
