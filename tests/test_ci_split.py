@@ -46,11 +46,19 @@ def test_each_system_has_both_test_jobs_on_its_own_runner():
     with pytest.raises(ValueError, match="exactly the test jobs"):
         read(wrong)
 
-    # The six jobs share their steps, so one job needs its own copy first.
+    # The six jobs share their steps, so a job needs its own copy first.
     wrong = copy.deepcopy(JOBS)
     job = wrong["test-linux-serial"] = copy.deepcopy(wrong["test-linux-serial"])
     job["steps"][1]["with"]["python-version"] = "3.12"
-    with pytest.raises(ValueError, match="same Python version"):
+    with pytest.raises(ValueError, match="same Python version once"):
+        read(wrong)
+
+    # One job without Python and another that sets it up twice.
+    wrong = copy.deepcopy(JOBS)
+    for name, times in {"test-linux-parallel": 0, "test-windows-parallel": 2}.items():
+        job = wrong[name] = copy.deepcopy(wrong[name])
+        job["steps"][1:2] = job["steps"][1:2] * times
+    with pytest.raises(ValueError, match="same Python version once"):
         read(wrong)
 
 

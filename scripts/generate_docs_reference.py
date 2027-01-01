@@ -1043,15 +1043,20 @@ def _test_systems_and_pythons(jobs: dict) -> tuple:
             f"Each system needs a serial and a parallel test job on its own runner: {found}"
         )
     systems = list(found.values())
-    pythons = [
-        step["with"]["python-version"]
+    pythons = {
+        name: [
+            step["with"]["python-version"]
+            for step in jobs[name]["steps"]
+            if step.get("uses", "").startswith("actions/setup-python@")
+        ]
         for name in parts
-        for step in jobs[name]["steps"]
-        if step.get("uses", "").startswith("actions/setup-python@")
-    ]
-    if len(pythons) != len(parts) or len(set(pythons)) != 1:
-        raise ValueError(f"Every test job needs the same Python version: {pythons}")
-    return list(dict.fromkeys(systems)), pythons[:1]
+    }
+    python = pythons[parts[0]]
+    if len(python) != 1 or any(other != python for other in pythons.values()):
+        raise ValueError(
+            f"Each test job needs to set up the same Python version once: {pythons}"
+        )
+    return list(dict.fromkeys(systems)), python
 
 
 def block_python_versions() -> str:

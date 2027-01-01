@@ -126,9 +126,11 @@ class StitchedRunner(BaseTaxRunner):
             raise BackendRowCountError(
                 f"{row_count}, with an unexpected number of rows per record ID"
             )
-        # A state of its own was asked for: the answer must be for that state.
-        if len(batch) == 1 and "state" in batch:
-            asked = pd.to_numeric(batch["state"], errors="coerce").iloc[0]
+        # The answer must be for the state asked for; a report without one is for 0.
+        if len(batch) == 1 and (report or "state" in batch):
+            asked = 0
+            if "state" in batch:
+                asked = pd.to_numeric(batch["state"], errors="coerce").iloc[0]
             if pd.notna(asked) and asked != -1 and (report or "state" in result):
                 if "state" not in result:
                     raise ValueError(f"{row_count} without a state")
@@ -205,6 +207,11 @@ class StitchedRunner(BaseTaxRunner):
             # TAXSIM echoes numbers, so send small integers that survive that echo.
             surrogate_ids = pd.RangeIndex(1, len(taxsim_subset) + 1)
             taxsim_input = taxsim_subset.assign(taxsimid=surrogate_ids)
+            if "state" in taxsim_input:
+                # A blank state is 0, as a blank idtl is; text stays as it is.
+                taxsim_input = taxsim_input.assign(
+                    state=normalize_idtl(taxsim_input["state"])
+                )
             # The surrogate IDs restore the input order of the results.
             batches = self._taxsim_batches(taxsim_input)
             # Each report is a run of its own, after the other records.
