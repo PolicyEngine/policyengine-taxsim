@@ -397,6 +397,21 @@ def test_blank_state_beside_an_all_state_report():
     assert result["state"].iloc[-1] == 0
 
 
+@pytest.mark.parametrize(
+    "records",
+    [
+        "9,2007,-1,1,45,25000,5\n2,2007, ,1,45,25000,0\n",
+        "2,2007, ,1,45,25000,5\n",
+    ],
+)
+def test_command_takes_a_blank_state(records):
+    """The command prints a report or a row for a state cell of spaces."""
+    header = "taxsimid,year,state,mstat,page,pwages,idtl\n"
+    result = _run_cli(header + records)
+    assert result.exit_code == 0, f"{result.output}\n{result.exception}"
+    assert "Input Data:" in result.output
+
+
 def test_two_reports_cannot_swap_their_answers():
     from policyengine_taxsim.runners.taxsim_runner import TaxsimRunner
 
