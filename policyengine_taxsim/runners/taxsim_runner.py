@@ -58,9 +58,10 @@ def _normalize_header_col(column: str) -> str:
 
 
 def _build_stamp_date(column: str) -> str | None:
-    """Return the build date from a TAXSIM stamp header column, if any.
+    """Return the build date or release name from a TAXSIM stamp column.
 
-    Recognizes older ``cdate-<date>`` headers and ``cdYYYYMMDDHH`` headers,
+    Recognizes ``cdate-<date>``, ``cdYYYYMMDDHH`` and release names such
+    as ``taxsim_75_0_0`` and ``taxsim_75_0_0_rc_1``,
     including trailing TAXSIM parameter suffixes appended by ``out.for``
     (for example ``cd2026120313$params ratmul=1  `` or
     ``cdate-2025Aug23&params saltlim=10000  ``).
@@ -72,7 +73,13 @@ def _build_stamp_date(column: str) -> str | None:
     cd_match = re.match(r"(cd\d{10})(?:$|[^\d].*)", col)
     if cd_match:
         return cd_match.group(1)
-    return None
+    number = r"(?:0|[1-9][0-9]*)"
+    # TAXSIM starts the parameters it adds with $ or &, and refuses a release
+    # whose pre-release part has a capital letter.
+    release = re.match(
+        rf"(taxsim_{number}_{number}_{number}(?:_[a-z0-9]+)*)(?:$|[$&])", col
+    )
+    return release.group(1) if release else None
 
 
 class _CsvRecordError(Exception):
@@ -799,9 +806,9 @@ class TaxsimRunner(BaseTaxRunner):
         kept.seek(0)
         output_df = pd.read_csv(kept, index_col=False, skip_blank_lines=False)
 
-        # The binary stamps its build date into the last header column
-        # ("cdate-2025Dec24" through build 20260521, "cd2026081819" in
-        # later builds). Stash it so run() can report which build
+        # The last column names the build ("cdate-2025Dec24" or
+        # "cd2026081819") or release ("taxsim_75_0_0").
+        # Stash it so run() can report which build
         # produced the results — a stale bundled binary looks exactly
         # like an upstream behavior change otherwise (see #1089).
         for col in output_df.columns:

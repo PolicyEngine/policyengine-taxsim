@@ -16,7 +16,8 @@ Sources:
 Each executable is checked before it replaces a bundled one: the file must be
 the right format for its platform (ELF, Mach-O or PE), it must hold a build
 stamp, and when it can run here it must compute a probe record and print the
-same stamp. Provenance goes to BUILD.json (PolicyEngine/taxsim builds) or
+same stamp or a release name verified against its version report.
+Provenance goes to BUILD.json (PolicyEngine/taxsim builds) or
 manifest.json (NBER downloads); an executable is listed in only one of them.
 
 While PolicyEngine/taxsim is private, `release` and `run` need GitHub access
@@ -32,6 +33,7 @@ Examples:
 """
 
 import argparse
+import csv
 import datetime
 import importlib.util
 import json
@@ -97,23 +99,35 @@ class UpdateError(Exception):
     pass
 
 
+class CommandError(UpdateError):
+    """A command ran and exited with an error."""
+
+
 def log(message):
     print(message, file=sys.stderr)
+
+
+def output_text(command, data):
+    """Decode a command's output; raise UpdateError if it isn't UTF-8."""
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError as error:
+        raise UpdateError(f"{command} printed unreadable output: {error}") from error
+    return text.replace("\r\n", "\n")
 
 
 def run(cmd, **kwargs):
     """Run a command and return its stdout; raise UpdateError on failure."""
     try:
-        result = subprocess.run(
-            cmd, check=True, capture_output=True, text=True, **kwargs
-        )
+        result = subprocess.run(cmd, check=True, capture_output=True, **kwargs)
     except FileNotFoundError as error:
         raise UpdateError(f"{cmd[0]} not found") from error
+    except OSError as error:
+        raise UpdateError(f"{cmd[0]} does not run here: {error}") from error
     except subprocess.CalledProcessError as error:
-        raise UpdateError(
-            f"{' '.join(map(str, cmd))} failed:\n{error.stderr or error.stdout}"
-        ) from error
-    return result.stdout
+        message = (error.stderr or error.stdout).decode("utf-8", "replace")
+        raise CommandError(f"{' '.join(map(str, cmd))} failed:\n{message}") from error
+    return output_text(cmd[0], result.stdout)
 
 
 def today():
@@ -123,34 +137,79 @@ def today():
 # --- checks -----------------------------------------------------------------
 
 
-def smoke_run(executable):
-    """Run the probe record; return the build stamp the executable prints."""
-    # Release assets and CI artifacts download without the executable bit.
-    executable = Path(executable)
-    executable.chmod(executable.stat().st_mode | 0o111)
-    with tempfile.TemporaryDirectory() as work:  # TAXSIM writes fort.* files
-        try:
+def probe(executable, text):
+    """Run an executable on this input and return its stdout and stderr; raise
+    UpdateError if it doesn't run, exits with an error or prints unreadable
+    results."""
+    try:
+        with tempfile.TemporaryDirectory() as work:  # TAXSIM writes fort.* files
             result = subprocess.run(
                 [str(executable)],
                 check=False,
-                input=PROBE_INPUT,
+                input=text.encode(),
                 capture_output=True,
-                text=True,
                 cwd=work,
                 timeout=120,
             )
-        except OSError as error:
-            raise UpdateError(f"{executable} does not run here: {error}") from error
-    lines = [line for line in result.stdout.splitlines() if "," in line]
-    if result.returncode != 0 or len(lines) < 2:
+    except OSError as error:
+        raise UpdateError(f"{executable} does not run here: {error}") from error
+    except subprocess.TimeoutExpired as error:
+        raise UpdateError(f"{executable} did not finish: {error}") from error
+    if result.returncode != 0:
+        printed = result.stdout[-2000:] + result.stderr[-2000:]
         raise UpdateError(
-            f"{executable} failed the probe record (exit {result.returncode}):\n"
-            f"{result.stdout[-2000:]}{result.stderr[-2000:]}"
+            f"{executable} failed the probe {text[:40]!r} "
+            f"(exit {result.returncode}):\n{printed.decode('utf-8', 'replace')}"
         )
-    header, row = lines[0].split(","), lines[1].split(",")
+    errors = result.stderr.decode("utf-8", "replace")
+    return output_text(executable, result.stdout), errors
+
+
+def header_fields(line):
+    """Split a header: as in TaxsimRunner, spaces and tabs may surround a quoted
+    name. A quote that doesn't enclose a whole name is an error."""
+    quoted = r'"(?:[^"]|"")*"'
+    line = re.sub(rf"(^|,)[ \t]*({quoted})[ \t]*(?=,|$)", r"\1\2", line)
+    if '"' in re.sub(rf"(^|,){quoted}(?=,|$)", r"\1", line):
+        raise csv.Error(f"misplaced quote in {line[-80:]!r}")
+    return [field.strip() for field in next(csv.reader([line], strict=True))]
+
+
+def smoke_run(executable):
+    """Run the probe record and return the last column's name."""
+    # Release assets and CI artifacts download without the executable bit.
+    executable = Path(executable)
+    executable.chmod(executable.stat().st_mode | 0o111)
+    output, errors = probe(executable, PROBE_INPUT)
+    lines = [line for line in output.splitlines() if "," in line]
+    if len(lines) < 2:
+        raise UpdateError(
+            f"{executable} gave no results:\n{output[-2000:]}{errors[-2000:]}"
+        )
+    try:
+        header = header_fields(lines[0])
+        row = next(csv.reader([lines[1]], strict=True))
+    except csv.Error as error:
+        raise UpdateError(f"{executable}: unreadable results: {error}") from error
     if not row[0].strip().startswith("1"):
         raise UpdateError(f"{executable}: unexpected probe output {lines[1]!r}")
-    return header[-1].strip().strip('"')
+    return header[-1]
+
+
+def _check_release(path, printed, stamp):
+    """Verify the printed release and embedded build against the version probe."""
+    report, _ = probe(path, "version\n")
+    build_line = re.search(r"(?m)^[ \t]*TAXSIM: Version of[ \t]+(\S+)[ \t\r]*$", report)
+    release_line = re.search(r"(?m)^[ \t]*TAXSIM: Release:[ \t]+(\S+)[ \t\r]*$", report)
+    build = build_line.group(1) if build_line else None
+    release = release_line.group(1) if release_line else ""
+    number = r"(?:0|[1-9][0-9]*)"
+    if not re.fullmatch(
+        rf"{number}\.{number}\.{number}(?:-[a-z0-9]+(?:[.-][a-z0-9]+)*)?", release
+    ) or printed != "taxsim_" + re.sub(r"[.-]", "_", release):
+        raise UpdateError(f"{path} prints {printed!r} but reports release {release!r}")
+    if not re.fullmatch(r"[0-9]{10}", build or "") or stamp != f"cd{build}":
+        raise UpdateError(f"{path} reports build {build!r} but holds {stamp!r}")
 
 
 def check_executable(name, path, run_it, allow_shared_libs):
@@ -183,7 +242,9 @@ def check_executable(name, path, run_it, allow_shared_libs):
         log(f"  {name}: runs on macOS {needs['min_macos']} and later")
     if run_it:
         printed = smoke_run(path)
-        if printed != stamp:
+        if printed.startswith("taxsim_"):
+            _check_release(path, printed, stamp)
+        elif printed != stamp:
             raise UpdateError(
                 f"{path} prints build {printed!r} but holds {stamp!r}; "
                 "the emulator would report the wrong build"
@@ -467,7 +528,7 @@ def build_local(args, names, work):
         tag = run(
             ["git", "-C", str(source), "describe", "--tags", "--exact-match", commit]
         ).strip()
-    except UpdateError:
+    except CommandError:  # The commit has no tag.
         tag = None
     # Build from the committed tree, never from uncommitted edits, and leave
     # the checkout untouched.

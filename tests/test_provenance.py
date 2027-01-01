@@ -49,6 +49,7 @@ from policyengine_taxsim.runners.taxsim_runner import (
     TaxsimRunner,
     default_taxsim_executable,
 )
+from taxsim_known_regressions import assert_prints_its_build
 
 # The package re-exports the ``cli`` group, which shadows the module name.
 CLI_MODULE = importlib.import_module("policyengine_taxsim.cli")
@@ -164,12 +165,12 @@ def test_reads_pre_2026_cdate_stamp():
 
 
 def test_static_build_matches_build_the_binary_prints():
-    """Differential: the stamp read from the file equals the one this
-    platform's binary writes into its output header when it runs."""
+    """Differential: the stamp read from the file, or the release it reports, is
+    the one this platform's binary writes into its output header."""
     df = pd.read_csv(io.StringIO(f"{HEADER}\n{PRE_2021_RECORD}\n"))
     runner = TaxsimRunner(df)
-    runner.run(show_progress=False)
-    assert runner.binary_build_date == read_build_stamp(runner.taxsim_path)
+    output = runner.run(show_progress=False)
+    assert_prints_its_build(runner, output)
 
 
 # No deadline: each example writes a file, which can stall on a busy runner.

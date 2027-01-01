@@ -13,8 +13,10 @@ skip_without_policyengine <- function() {
 }
 
 # The column TAXSIM-35 names for its build, such as "cd2026081819" (or
-# "cdate-2025Dec24" in builds before June 2026). Only records TAXSIM-35
+# "cdate-2025Dec24" in builds before June 2026), or for its release, such as
+# "taxsim_75_0_0". Only records TAXSIM-35
 # computed have a value in it.
 taxsim_build_column <- function(results) {
-  grep("^(cd[0-9]{10}|cdate-.*)$", names(results), value = TRUE)
+  grep("^(cd[0-9]{10}|cdate-.*|taxsim(_(0|[1-9][0-9]*)){3}(_[0-9a-z]+)*)$",
+       names(results), value = TRUE)
 }

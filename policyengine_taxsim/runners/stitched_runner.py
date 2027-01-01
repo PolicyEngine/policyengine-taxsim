@@ -1,7 +1,6 @@
 """Runner that stitches PolicyEngine (2021+) and TAXSIM (pre-2021) results."""
 
 import logging
-import re
 
 import numpy as np
 import pandas as pd
@@ -13,6 +12,7 @@ from ..core.output_dtypes import (
 from ..core.utils import STATE_MAPPING, normalize_idtl
 from .base_runner import BaseTaxRunner
 from .policyengine_runner import PolicyEngineRunner
+from .taxsim_runner import _build_stamp_date
 
 logger = logging.getLogger(__name__)
 
@@ -232,7 +232,7 @@ class StitchedRunner(BaseTaxRunner):
             for column in taxsim_result.columns:
                 if column in IDENTIFIER_COLUMNS or column == "state_name":
                     continue
-                if re.fullmatch(r"cdate-.+|cd\d{10}", column):
+                if _build_stamp_date(column) is not None:
                     continue
                 taxsim_result[column] = taxsim_result[column].astype("float64")
             frames.append(taxsim_result)
