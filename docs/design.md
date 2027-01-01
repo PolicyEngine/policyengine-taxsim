@@ -259,7 +259,7 @@ Calculations:
 
 ## Testing
 
-- `tests/` runs on every pull request on Linux, macOS and Windows with Python 3.11 (`.github/workflows/ci.yml`).
+- `tests/` runs on Linux, macOS and Windows with Python 3.11 for every pull request that is ready for review, and on `main` (`.github/workflows/ci.yml`). A draft skips it until it is marked ready.
 - `tests/test_public_contract.py` and `tests/test_cli_entry_point.py` pin the public surfaces: the `policyengine-taxsim` command, the `policyengine_taxsim.runners` import path, and `PolicyEngineRunner(df).run()`.
 - `tests/test_docs_reference.py` regenerates every generated block in these documents and fails if one is out of date. That catches a change in what the generator observes; text the generator adds itself, such as the $100 step in the marginal-rate rows, is tied to the code only by a marker check. `tests/test_input_guide_claims.py` checks the input guide's lists of rejected and unchecked values, and checks with random records that every amount column reaches PolicyEngine exactly once, however it is split between spouses. `tests/test_worked_example.py` runs the Python example and repeats the Stata script's handoff to the emulator. Where R is installed, as in CI's `r-package` job, it also runs the R script with a stand-in for the emulator. `tests/test_no_network.py` runs the `policyengine` subcommand on four records with an audit hook that refuses connections leaving the machine; the security notes say what that does and does not cover.
 - Many tests check the emulator against output from the bundled TAXSIM-35 executable; the [comparison dashboard](https://policyengine.org/us/taxsim) runs the full comparison for each year from 2021.

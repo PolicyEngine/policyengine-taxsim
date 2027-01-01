@@ -1023,18 +1023,54 @@ def _pyproject() -> dict:
         return tomllib.load(stream)
 
 
+def _test_systems_and_pythons(jobs: dict) -> tuple:
+    """The systems and Python versions of the jobs that ``test`` waits for."""
+    parts = jobs["test"]["needs"]
+    left_out = {name for name in jobs if name.startswith("test-")} ^ set(parts)
+    if left_out:
+        raise ValueError(
+            f"The job test doesn't wait for exactly the test jobs: {left_out}"
+        )
+    runners = {"linux": "ubuntu", "macos": "macos", "windows": "windows"}
+    expected = {
+        f"test-{system}-{kind}": f"{runner}-latest"
+        for system, runner in runners.items()
+        for kind in ("serial", "parallel")
+    }
+    found = {name: jobs[name]["runs-on"] for name in parts}
+    if found != expected:
+        raise ValueError(
+            f"Each system needs a serial and a parallel test job on its own runner: {found}"
+        )
+    systems = list(found.values())
+    pythons = {
+        name: [
+            step["with"]["python-version"]
+            for step in jobs[name]["steps"]
+            if step.get("uses", "").startswith("actions/setup-python@")
+        ]
+        for name in parts
+    }
+    python = pythons[parts[0]]
+    if len(python) != 1 or any(other != python for other in pythons.values()):
+        raise ValueError(
+            f"Each test job needs to set up the same Python version once: {pythons}"
+        )
+    return list(dict.fromkeys(systems)), python
+
+
 def block_python_versions() -> str:
     project = _pyproject()["project"]
     with open(REPO / ".github" / "workflows" / "ci.yml", encoding="utf-8") as stream:
         ci = yaml.safe_load(stream)
-    matrix = ci["jobs"]["test"]["strategy"]["matrix"]
+    systems, pythons = _test_systems_and_pythons(ci["jobs"])
     snapshot = json.loads(SNAPSHOT.read_text(encoding="utf-8"))
     lines = [
         f"- `pyproject.toml` requires Python `{project['requires-python']}`.",
         "- CI runs the test suite on "
-        + ", ".join(f"`{os}`" for os in matrix["os"])
+        + ", ".join(f"`{os}`" for os in systems)
         + " with Python "
-        + " and ".join(str(v) for v in matrix["python-version"])
+        + " and ".join(pythons)
         + ".",
         f"- As of {snapshot['exclude_newer']}, the latest policyengine-us "
         f"({snapshot['policyengine_us_latest']['version']}) requires Python "
