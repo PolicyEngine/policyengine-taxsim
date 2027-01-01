@@ -126,8 +126,8 @@ class StitchedRunner(BaseTaxRunner):
             raise BackendRowCountError(
                 f"{row_count}, with an unexpected number of rows per record ID"
             )
-        # The answer must be for the state asked for; without one that is 0.
-        if len(batch) == 1:
+        # The answer must be for the state asked for; a report without one is for 0.
+        if len(batch) == 1 and (report or "state" in batch):
             asked = 0
             if "state" in batch:
                 asked = pd.to_numeric(batch["state"], errors="coerce").iloc[0]
