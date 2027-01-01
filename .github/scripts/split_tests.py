@@ -87,7 +87,10 @@ def split(files, system):
         raise SystemExit(
             f"Invalid test split: {duplicates=}, sizes {list(map(len, groups))}"
         )
-    return {"serial": groups[:1], "parallel": groups[1:]}
+    # pytest itself looks for the serial machine's tests, so whatever it would
+    # find by its own settings runs there unless another worker has the file.
+    left_out = [f"--ignore={path}" for group in groups[1:] for path in group]
+    return {"serial": [["tests/", *left_out]], "parallel": groups[1:]}
 
 
 def run_worker(index, group):
@@ -112,7 +115,8 @@ def main():
     if len(sys.argv) != 2:
         raise SystemExit("Usage: split_tests.py --plan | JOB_ID")
 
-    # Both default pytest filename patterns, including nested directories.
+    # Both default pytest filename patterns, including nested directories. They
+    # serve the counts and the parallel groups; see split for the other tests.
     files = {
         path.as_posix()
         for pattern in ("test_*.py", "*_test.py")

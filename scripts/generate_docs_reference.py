@@ -1031,14 +1031,27 @@ def _test_systems_and_pythons(jobs: dict) -> tuple:
         raise ValueError(
             f"The job test doesn't wait for exactly the test jobs: {left_out}"
         )
-    systems = [jobs[name]["runs-on"] for name in parts]
+    runners = {"linux": "ubuntu", "macos": "macos", "windows": "windows"}
+    expected = {
+        f"test-{system}-{kind}": f"{runner}-latest"
+        for system, runner in runners.items()
+        for kind in ("serial", "parallel")
+    }
+    found = {name: jobs[name]["runs-on"] for name in parts}
+    if found != expected:
+        raise ValueError(
+            f"Each system needs a serial and a parallel test job on its own runner: {found}"
+        )
+    systems = list(found.values())
     pythons = [
         step["with"]["python-version"]
         for name in parts
         for step in jobs[name]["steps"]
         if step.get("uses", "").startswith("actions/setup-python@")
     ]
-    return list(dict.fromkeys(systems)), list(dict.fromkeys(pythons))
+    if len(pythons) != len(parts) or len(set(pythons)) != 1:
+        raise ValueError(f"Every test job needs the same Python version: {pythons}")
+    return list(dict.fromkeys(systems)), pythons[:1]
 
 
 def block_python_versions() -> str:
