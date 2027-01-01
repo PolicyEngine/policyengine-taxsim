@@ -1278,6 +1278,9 @@ class PolicyEngineRunner(BaseTaxRunner):
     with multiple people based on marital status and dependents.
     """
 
+    # PolicyEngine US has federal and state tax rules from this tax year on.
+    FIRST_YEAR = 2015
+
     def __init__(
         self,
         input_df: pd.DataFrame,
@@ -1335,6 +1338,29 @@ class PolicyEngineRunner(BaseTaxRunner):
             except ValueError as error:
                 raise ValueError(f"Record {taxsimid}: {error}") from None
         self.input_df["state"] = states
+
+    def _reject_early_years(self):
+        """Name the first record whose tax year PolicyEngine does not cover.
+
+        run() checks this, not the constructor, so that a caller can still drop
+        early years with filter_by_year(). Years are read as the run reads them,
+        and a blank or unreadable year keeps its own message from there.
+        """
+        for position, value in enumerate(self.input_df["year"]):
+            try:
+                year = int(float(value))
+            except (TypeError, ValueError, OverflowError):
+                continue
+            if year < self.FIRST_YEAR:
+                raise ValueError(
+                    f"Record {self.input_df['taxsimid'].iloc[position]}: "
+                    f"PolicyEngine does not cover tax year {year}. It covers "
+                    f"{self.FIRST_YEAR} and later. TAXSIM computes earlier years, "
+                    "from 1960 for federal tax and from 1977 for state tax: run "
+                    "`policyengine-taxsim < input.csv` or use StitchedRunner, "
+                    "which send every year before 2021 to TAXSIM. Set state to "
+                    "0 before 1977."
+                )
 
     def _ensure_required_columns(self, df):
         """
@@ -1878,6 +1904,7 @@ class PolicyEngineRunner(BaseTaxRunner):
         state-0 records spread through every chunk costs about twice the
         simulation work.
         """
+        self._reject_early_years()
         with _recursion_limit_at_least(MIN_RECURSION_LIMIT):
             return identifiers_as_integers(
                 self._order_columns(self._run_once(show_progress, on_progress))

@@ -58,6 +58,12 @@ REJECTED = {
         HEADER + "1,,5,1,50000\n",
         "cannot convert float NaN to integer",
     ),
+    "early year, PolicyEngineRunner": (
+        PolicyEngineRunner,
+        HEADER + "1,2007,12,1,25000\n",
+        "Record 1: PolicyEngine does not cover tax year 2007. "
+        "It covers 2015 and later.",
+    ),
     "state out of range": (
         StitchedRunner,
         HEADER + "1,2023,52,1,50000\n",
@@ -105,6 +111,42 @@ def test_emulator_rejects_the_input(case):
     assert message in str(error.value)
 
 
+def test_policyengine_runner_starts_in_2015():
+    """The first record too early is the one named, and TAXSIM still has it."""
+    rows = "3,2015,5,1,50000\n4,2014,5,1,50000\n5,2007,5,1,50000\n"
+    runner = PolicyEngineRunner(_frame(HEADER + rows))
+    with pytest.raises(ValueError, match="^Record 4: .* tax year 2014.*TAXSIM"):
+        runner.run(show_progress=False)
+    kept = runner.filter_by_year(2015).run(show_progress=False)
+    assert kept["taxsimid"].tolist() == [3]
+    assert kept["fiitax"].iloc[0] == pytest.approx(5718.75, abs=0.01)
+    results = StitchedRunner(_frame(HEADER + rows)).run(show_progress=False)
+    assert results["taxsimid"].tolist() == [3, 4, 5]
+
+
+@pytest.mark.parametrize(
+    "years, ids, record",
+    [
+        (["\uff12\uff10\uff11\uff14", "2007"], [81, 82], "Record 81: .*year 2014"),
+        (["2014\u00a0", "2007"], [81, 82], "Record 81: .*year 2014"),
+        ([2014.999, 2015.0], [1, 2], "Record 1: .*year 2014"),
+        (pd.array([None, 2014], dtype="Int64"), [1, 2], "Record 2: .*year 2014"),
+        (
+            [2021, 2014, 2015],
+            pd.array([2**53, 2**53 + 1, pd.NA], dtype="Int64"),
+            f"Record {2**53 + 1}: ",
+        ),
+    ],
+)
+def test_early_year_names_its_record(years, ids, record):
+    """Years are read as the run reads them, whatever type the column has."""
+    frame = pd.DataFrame(
+        {"taxsimid": ids, "year": years, "state": 5, "mstat": 1, "pwages": 50000}
+    )
+    with pytest.raises(ValueError, match=f"^{record}"):
+        PolicyEngineRunner(frame).run(show_progress=False)
+
+
 PRE_2021 = "taxsimid,year,state,mstat,page,pwages,idtl\n"
 
 
@@ -122,18 +164,20 @@ def test_records_before_2021_skip_the_state_checks():
     assert results["state"].tolist() == [*range(1, 52), 5]
 
 
-def test_idtl_5_does_not_work_before_2021():
-    """One pre-2021 idtl 5 record returns only the standard columns; two stop
-    the run. The guide says to use idtl 2."""
-    assert "For records before 2021, `idtl` 5 does not work" in GUIDE
-    one = StitchedRunner(_frame(PRE_2021 + "1,2019,5,1,40,50000,5\n")).run(
-        show_progress=False
-    )
-    assert len(one) == 1 and "v10" not in one.columns
-    with pytest.raises(ValueError, match="TaxsimRunner returned 1 rows for 2 inputs"):
-        StitchedRunner(
-            _frame(PRE_2021 + "1,2019,5,1,40,50000,5\n2,2019,33,1,40,80000,5\n")
-        ).run(show_progress=False)
+def test_idtl_5_before_2021():
+    """The router returns TAXSIM's detail for every pre-2021 idtl 5 record.
+    TaxsimRunner alone reads the first text report, and only its standard
+    columns. The guide says to use idtl 2 there."""
+    assert "a table through the file and Python interfaces, for every year" in GUIDE
+    assert "`TaxsimRunner` call TAXSIM-35 directly" in GUIDE
+    two = PRE_2021 + "1,2019,5,1,40,50000,5\n2,2019,33,1,40,80000,5\n"
+    results = StitchedRunner(_frame(two)).run(show_progress=False)
+    assert results["taxsimid"].tolist() == [1, 2]
+    assert results["v10"].tolist() == [50000, 80000]
+
+    direct = TaxsimRunner(_frame(two)).run(show_progress=False)
+    assert direct["taxsimid"].tolist() == [1]
+    assert "v10" not in direct.columns
 
 
 def _inputs(**record) -> dict:

@@ -1,3 +1,24 @@
+## [3.8.8] - 2027-01-01
+
+### Changed
+
+- Split the Python test suite across two CI machines per operating system to shorten feedback time.
+
+
+## [3.8.7] - 2027-01-01
+
+### Changed
+
+- `PolicyEngineRunner`, and the R package with `engine = "policyengine"`, now stop with a clear message when a record's tax year is before 2015, which PolicyEngine does not cover. Before, some of these years failed with an unrelated error and others returned zero income tax. The message names the ways to have TAXSIM compute them (from 1960 for federal tax, from 1977 for state tax): `policyengine-taxsim < input.csv` and `StitchedRunner`, which work as before. A blank `state` in a file whose state column holds text counts as 0 for the years that TAXSIM computes, also beside a record with `idtl` 5.
+
+
+## [3.8.6] - 2027-01-01
+
+### Fixed
+
+- With `idtl` 5, the report for tax years before 2021 now shows TAXSIM's detail, such as federal AGI and taxable income, where it printed 0.0. The three tax liabilities were right. A file may also hold several `idtl` 5 records from before 2021, and they no longer stop a file whose other records run without them. A blank `idtl` counts as 0, also beside records with 5.
+
+
 ## [3.8.5] - 2026-12-25
 
 ### Changed

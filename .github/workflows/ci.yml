@@ -4,12 +4,13 @@ on:
   push:
     branches: [main]
   pull_request:
+    # A draft runs everything except the full tests. Marking it ready starts
+    # those too.
+    types: [opened, synchronize, reopened, ready_for_review]
     branches: [main]
 
-# A new push to a pull request supersedes the run on its previous head, so
-# cancel that run instead of letting its six-OS test matrix (macOS jobs take
-# up to 85 minutes, and the org can run only 5 macOS jobs at once) finish on a
-# stale commit. Pushes to main get their own group per run and are never
+# Cancel stale pull request runs to free up runners, especially the org's
+# five macOS slots. Pushes to main get their own group per run and are never
 # cancelled, because they version and publish.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
@@ -20,7 +21,7 @@ jobs:
   # app token, which triggers this workflow again. That commit changes only
   # the version, changelog and fragments, so skip the checks on it (as
   # policyengine.py's push workflow does) instead of re-running the full
-  # six-OS matrix. versioning and publish depend on these checks, so they skip too;
+  # test suite. versioning and publish depend on these checks, so they skip too;
   # on that commit they found no fragments and re-published nothing anyway.
   lint:
     if: github.event.head_commit.message != 'Update package version'
@@ -61,25 +62,23 @@ jobs:
         run: pip install -r scripts/dashboard-refresh-requirements.txt && pip install --no-deps -e . && pip install pytest hypothesis
       - run: pytest tests/test_scorp_treatment.py tests/test_eitc_investment_income_baskets.py tests/test_chunk_memory.py -v
 
-  test:
-    if: github.event.head_commit.message != 'Update package version'
-    runs-on: ${{ matrix.os }}
-    # Slowest observed 2026-10-06..08: 85 minutes (macos-latest, Python 3.11).
-    # Fail a hung job instead of holding a runner for the 6-hour default.
-    timeout-minutes: 150
-    strategy:
-      matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
-        # policyengine-us 2.x needs Python 3.11. On Python 3.10 pip falls
-        # back to policyengine-us 1.779.3 (1.780-1.783 are no longer on
-        # PyPI), which predates the nonprop routing these tests check.
-        python-version: ["3.11"]
-    steps:
+  # Separate job IDs give the collector a result for each machine. The job
+  # ID selects the serial or parallel file groups in split_tests.py. The time
+  # limits stop a hung job before the 6-hour default. The slowest part took 27
+  # minutes on 2026-12-29.
+  test-linux-serial: &linux-tests
+    if: github.event.head_commit.message != 'Update package version' && !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps: &test-steps
       - uses: actions/checkout@v6
-      - name: Set up Python ${{ matrix.python-version }}
+      # policyengine-us 2.x needs Python 3.11. On Python 3.10 pip falls
+      # back to policyengine-us 1.779.3 (1.780-1.783 are no longer on
+      # PyPI), which predates the nonprop routing these tests check.
+      - name: Set up Python 3.11
         uses: actions/setup-python@v6
         with:
-          python-version: ${{ matrix.python-version }}
+          python-version: "3.11"
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
@@ -89,7 +88,56 @@ jobs:
         if: runner.os != 'Windows'
         run: chmod +x resources/taxsim35/taxsim35-*.exe
       - name: Run tests
-        run: pytest tests/
+        run: python .github/scripts/split_tests.py ${{ github.job }}
+
+  test-linux-parallel: *linux-tests
+
+  test-windows-serial: &windows-tests
+    if: github.event.head_commit.message != 'Update package version' && !github.event.pull_request.draft
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps: *test-steps
+
+  test-windows-parallel: *windows-tests
+
+  test-macos-serial: &macos-tests
+    if: github.event.head_commit.message != 'Update package version' && !github.event.pull_request.draft
+    runs-on: macos-latest
+    timeout-minutes: 90
+    steps: *test-steps
+
+  test-macos-parallel: *macos-tests
+
+  # Keep the original release dependency and the version-commit exception.
+  # A draft skips the six jobs, so this fails there until it is marked ready.
+  test:
+    if: always() && github.event.head_commit.message != 'Update package version'
+    needs:
+      - test-linux-serial
+      - test-linux-parallel
+      - test-macos-serial
+      - test-macos-parallel
+      - test-windows-serial
+      - test-windows-parallel
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Say why a draft fails this check
+        if: github.event.pull_request.draft
+        run: |
+          echo "::error::The full tests were skipped because this is a draft. They have not failed. Mark it ready for review to run them."
+      - name: Require all six test jobs to succeed
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          jq -e 'map_values(.result) == {
+            "test-linux-serial": "success",
+            "test-linux-parallel": "success",
+            "test-windows-serial": "success",
+            "test-windows-parallel": "success",
+            "test-macos-serial": "success",
+            "test-macos-parallel": "success"
+          }' <<< "$NEEDS"
 
   dashboard-test:
     if: github.event.head_commit.message != 'Update package version'
@@ -137,7 +185,7 @@ jobs:
         env:
           POLICYENGINETAXSIM_REQUIRE_PYTHON: 'true'
         run: Rscript -e 'testthat::test_local(".", stop_on_failure = TRUE)'
-      # The R script in docs/input-guide.md. The test job has no R and skips
+      # The R script in docs/input-guide.md. The test jobs have no R and skip
       # this test, so check that Rscript is here first.
       - name: Run the documented R example
         run: |
