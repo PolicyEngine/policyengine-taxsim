@@ -347,8 +347,15 @@ def _frame_records(df: pd.DataFrame):
 
 def _stitched_source_rows(runner, results_df):
     """Line up input rows with their results and resolve expanded states."""
+    try:
+        from .core.utils import normalize_idtl
+    except ImportError:
+        from policyengine_taxsim.core.utils import normalize_idtl
+
     rows = runner.input_df.iloc[runner.result_source_positions]
     if "state" in rows:
+        # Numbers, with 0 for a blank cell, as the runner sends them.
+        rows = rows.assign(state=normalize_idtl(rows["state"]))
         expanded = rows["state"].isin([-1, "-1"]).to_numpy()
         if expanded.any():
             rows = rows.copy()

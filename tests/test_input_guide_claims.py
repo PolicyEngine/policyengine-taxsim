@@ -58,6 +58,12 @@ REJECTED = {
         HEADER + "1,,5,1,50000\n",
         "cannot convert float NaN to integer",
     ),
+    "early year, PolicyEngineRunner": (
+        PolicyEngineRunner,
+        HEADER + "1,2007,12,1,25000\n",
+        "Record 1: PolicyEngine does not cover tax year 2007. "
+        "It covers 2015 and later.",
+    ),
     "state out of range": (
         StitchedRunner,
         HEADER + "1,2023,52,1,50000\n",
@@ -103,6 +109,42 @@ def test_emulator_rejects_the_input(case):
     with pytest.raises(Exception) as error:
         runner(_frame(csv)).run(show_progress=False)
     assert message in str(error.value)
+
+
+def test_policyengine_runner_starts_in_2015():
+    """The first record too early is the one named, and TAXSIM still has it."""
+    rows = "3,2015,5,1,50000\n4,2014,5,1,50000\n5,2007,5,1,50000\n"
+    runner = PolicyEngineRunner(_frame(HEADER + rows))
+    with pytest.raises(ValueError, match="^Record 4: .* tax year 2014.*TAXSIM"):
+        runner.run(show_progress=False)
+    kept = runner.filter_by_year(2015).run(show_progress=False)
+    assert kept["taxsimid"].tolist() == [3]
+    assert kept["fiitax"].iloc[0] == pytest.approx(5718.75, abs=0.01)
+    results = StitchedRunner(_frame(HEADER + rows)).run(show_progress=False)
+    assert results["taxsimid"].tolist() == [3, 4, 5]
+
+
+@pytest.mark.parametrize(
+    "years, ids, record",
+    [
+        (["\uff12\uff10\uff11\uff14", "2007"], [81, 82], "Record 81: .*year 2014"),
+        (["2014\u00a0", "2007"], [81, 82], "Record 81: .*year 2014"),
+        ([2014.999, 2015.0], [1, 2], "Record 1: .*year 2014"),
+        (pd.array([None, 2014], dtype="Int64"), [1, 2], "Record 2: .*year 2014"),
+        (
+            [2021, 2014, 2015],
+            pd.array([2**53, 2**53 + 1, pd.NA], dtype="Int64"),
+            f"Record {2**53 + 1}: ",
+        ),
+    ],
+)
+def test_early_year_names_its_record(years, ids, record):
+    """Years are read as the run reads them, whatever type the column has."""
+    frame = pd.DataFrame(
+        {"taxsimid": ids, "year": years, "state": 5, "mstat": 1, "pwages": 50000}
+    )
+    with pytest.raises(ValueError, match=f"^{record}"):
+        PolicyEngineRunner(frame).run(show_progress=False)
 
 
 PRE_2021 = "taxsimid,year,state,mstat,page,pwages,idtl\n"

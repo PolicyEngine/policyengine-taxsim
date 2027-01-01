@@ -372,6 +372,46 @@ def test_every_answer_must_be_for_its_own_record_and_state():
         _run(record)
 
 
+@pytest.mark.parametrize("state", ["", " ", "0"])
+def test_report_without_a_state_checks_its_answer(state):
+    """A blank state asks for state 0, and the answer must say so."""
+    from policyengine_taxsim.runners.taxsim_runner import TaxsimRunner
+
+    answer = pd.DataFrame({"taxsimid": [1], "year": [2007], "fiitax": [2046.25]})
+    record = f"9,2007,{state},1,45,25000,5\n"
+    for rows, message in (
+        (answer, "without a state"),
+        (answer.assign(state=5), "for another state than 0"),
+    ):
+        with (
+            patch.object(TaxsimRunner, "run", lambda *_, rows=rows, **__: rows),
+            pytest.raises(ValueError, match=message),
+        ):
+            _run(record)
+
+
+def test_blank_state_beside_an_all_state_report():
+    """A state cell of spaces counts as 0, also in a file of text columns."""
+    result = _run("9,2007,-1,1,45,25000,5\n2,2007, ,1,45,25000,0\n")
+    assert len(result) == 52
+    assert result["state"].iloc[-1] == 0
+
+
+@pytest.mark.parametrize(
+    "records",
+    [
+        "9,2007,-1,1,45,25000,5\n2,2007, ,1,45,25000,0\n",
+        "2,2007, ,1,45,25000,5\n",
+    ],
+)
+def test_command_takes_a_blank_state(records):
+    """The command prints a report or a row for a state cell of spaces."""
+    header = "taxsimid,year,state,mstat,page,pwages,idtl\n"
+    result = _run_cli(header + records)
+    assert result.exit_code == 0, f"{result.output}\n{result.exception}"
+    assert "Input Data:" in result.output
+
+
 def test_two_reports_cannot_swap_their_answers():
     from policyengine_taxsim.runners.taxsim_runner import TaxsimRunner
 
