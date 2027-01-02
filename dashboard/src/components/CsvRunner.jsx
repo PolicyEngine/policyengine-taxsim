@@ -381,7 +381,7 @@ const CsvRunner = () => {
           {/* Input file info */}
           <div className="flex items-center justify-between bg-gray-50 rounded-lg px-4 py-3">
             <div className="flex items-center gap-3">
-              <IconFileTypeCsv size={24} className="text-primary-500" />
+              <IconFileTypeCsv size={24} className="text-primary-500 max-sm:shrink-0" />
               <div>
                 <p className="font-medium text-secondary-900 max-sm:wrap-anywhere">{fileName}</p>
                 <p className="text-sm text-gray-400">
@@ -473,7 +473,7 @@ const CsvRunner = () => {
 
             {emailSent ? (
               <div className="flex items-center justify-center gap-2 text-green-600 bg-green-50 rounded-lg px-4 py-3">
-                <IconCheck size={18} />
+                <IconCheck size={18} className="max-sm:shrink-0" />
                 <span className="text-sm font-medium max-sm:wrap-anywhere">
                   Results will be emailed to {email} when processing completes.
                 </span>
