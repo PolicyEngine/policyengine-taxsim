@@ -395,13 +395,13 @@ policyengine_versions()
   );
 
   const renderNav = () => (
-    <nav className="bg-white border-b border-gray-200 sticky top-0 z-50">
-      <div className="max-w-7xl mx-auto px-6 flex items-center justify-between h-14">
+    <nav className="bg-white border-b border-gray-200 md:sticky md:top-0 z-50">
+      <div className="max-w-7xl mx-auto px-6 flex flex-wrap md:flex-nowrap items-center justify-between py-2 md:py-0 md:h-14">
         <div className="flex items-center gap-2 text-gray-900 font-semibold text-lg">
           <IconBook size={20} className="text-primary-600" />
           Documentation
         </div>
-        <div className="flex items-center gap-1">
+        <div className="flex flex-wrap items-center gap-1">
           <Link
             href="/"
             className="flex items-center gap-1.5 px-3 py-2 rounded-md text-sm text-gray-600 hover:text-gray-900 hover:bg-gray-100 transition"
@@ -460,7 +460,7 @@ policyengine_versions()
 
         {/* Section Tabs */}
         <section className="pb-0">
-          <div className="flex gap-1 bg-gray-100 p-1 rounded-lg max-w-3xl mx-auto mb-8">
+          <div className="flex flex-wrap md:flex-nowrap gap-1 bg-gray-100 p-1 rounded-lg max-w-3xl mx-auto mb-8">
             {[
               { id: 'installation', label: 'Installation & Usage' },
               { id: 'options', label: 'All Runners & CLI' },
@@ -565,7 +565,7 @@ policyengine_versions()
               <p className="text-gray-500 mb-4 text-[15px] leading-relaxed">
                 Same input format, same output variables. Just swap the command.
               </p>
-              <div className="flex gap-1 bg-gray-100 p-1 rounded-lg w-fit mb-4">
+              <div className="flex flex-wrap gap-1 bg-gray-100 p-1 rounded-lg w-fit mb-4">
                 {Object.entries(LANG_LABELS).map(([id, label]) => (
                   <button
                     key={id}
@@ -944,7 +944,7 @@ policyengine-taxsim policyengine input.csv --disable-salt --assume-w2-wages --lo
             </div>
 
             {/* Variable Mappings */}
-            <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+            <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-x-auto">
               {activeTab === 'input' ? renderInputVariables() : renderOutputVariables()}
             </div>
             {activeTab === 'output' && (

@@ -430,7 +430,7 @@ const CsvRunner = () => {
                     >
                       {label}
                     </button>
-                    <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-3 py-2 bg-secondary-900 text-white text-xs rounded-lg opacity-0 group-hover:opacity-100 transition pointer-events-none whitespace-nowrap z-10">
+                    <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-3 py-2 bg-secondary-900 text-white text-xs rounded-lg opacity-0 group-hover:opacity-100 transition pointer-events-none w-40 md:w-auto md:whitespace-nowrap z-10">
                       {tip}
                       <div className="absolute top-full left-1/2 -translate-x-1/2 border-4 border-transparent border-t-secondary-900" />
                     </div>
@@ -480,7 +480,7 @@ const CsvRunner = () => {
               </div>
             ) : (
               <>
-                <div className="flex items-center gap-2 max-w-md mx-auto">
+                <div className="flex flex-wrap md:flex-nowrap items-center justify-center gap-2 max-w-md mx-auto">
                   <input
                     type="email"
                     value={email}
