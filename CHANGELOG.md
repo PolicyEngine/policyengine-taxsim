@@ -1,3 +1,10 @@
+## [3.8.9] - 2027-01-02
+
+### Fixed
+
+- Update the dashboard to Next.js 16.5.3.
+
+
 ## [3.8.8] - 2027-01-01
 
 ### Changed
