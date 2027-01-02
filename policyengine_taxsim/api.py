@@ -39,24 +39,6 @@ image = (
 app = modal.App("policyengine-taxsim")
 
 REQUIRED_COLUMNS = {"year"}
-NUMERIC_COLUMNS = {
-    "taxsimid",
-    "year",
-    "state",
-    "mstat",
-    "depx",
-    "pwages",
-    "swages",
-    "page",
-    "sage",
-    "pensions",
-    "gssi",
-    "ltcg",
-    "stcg",
-    "intrec",
-    "idtl",
-}
-
 # All recognized TAXSIM input column names
 KNOWN_COLUMNS = {
     "taxsimid",
@@ -119,6 +101,27 @@ MAILCHIMP_URL = (
 )
 
 
+def _to_number(text):
+    """The cell's number, NaN for a blank or NA, None if it is no finite number."""
+    import math
+    import re
+
+    text = text.strip()
+    if text in ("", "NA"):
+        return math.nan
+    if not re.fullmatch(r"[+-]?([0-9]+\.?[0-9]*|\.[0-9]+)([eE][+-]?[0-9]+)?", text):
+        return None
+    number = float(text)
+    if not math.isfinite(number):
+        return None
+    if number == 0 and re.match(r"[+-]?[0.]*[1-9]", text):
+        return None  # too small to store, such as 1e-999
+    whole = re.fullmatch(r"([+-]?)0*([0-9]{1,19})", text)
+    if whole and int(whole[2]) < 2**63:
+        return int(whole[1] + whole[2])
+    return number
+
+
 def _validate_csv(csv_text):
     """Parse and validate CSV text, return a DataFrame."""
     import pandas as pd
@@ -127,8 +130,13 @@ def _validate_csv(csv_text):
     if not csv_text or not csv_text.strip():
         raise ValueError("No CSV data provided. Upload a file or paste CSV text.")
 
+    # pandas would cut a cell off at a NUL character.
+    if "\x00" in csv_text:
+        raise ValueError("The CSV contains a NUL character. Save it as plain text.")
+
+    # Read every cell as text, so that the check below sees what the file holds.
     try:
-        df = pd.read_csv(StringIO(csv_text))
+        df = pd.read_csv(StringIO(csv_text), dtype=str, keep_default_na=False)
     except Exception:
         raise ValueError(
             "Could not parse CSV. Make sure the file is comma-separated "
@@ -146,18 +154,19 @@ def _validate_csv(csv_text):
             "See the documentation for the full list of input variables."
         )
 
-    # Validate numeric columns have parseable values. Check them in input
-    # order, not set order, so the error names the same column every run.
-    for col in [c for c in df.columns if c in NUMERIC_COLUMNS]:
-        try:
-            pd.to_numeric(df[col])
-        except (ValueError, TypeError):
-            bad_vals = df[col][pd.to_numeric(df[col], errors="coerce").isna()]
-            examples = bad_vals.head(3).tolist()
+    # Every column that is used must hold finite numbers. A blank or NA counts
+    # as missing. Check in input order, not set order, so the error names the
+    # same column every run.
+    for col in [c for c in df.columns if c in KNOWN_COLUMNS]:
+        values = df[col].fillna("")
+        numbers = [_to_number(value) for value in values]
+        bad = [value for value, number in zip(values, numbers) if number is None]
+        if bad:
             raise ValueError(
-                f"Column '{col}' contains non-numeric values: {examples}. "
+                f"Column '{col}' contains non-numeric values: {bad[:3]}. "
                 "All input variables must be numbers."
             )
+        df[col] = pd.Series(numbers, index=df.index)
 
     # State must be a TAXSIM SOI code from 0 to 51. TAXSIM stops at an invalid
     # code, and the emulator does not support -1 (TAXSIM's every-state option).
