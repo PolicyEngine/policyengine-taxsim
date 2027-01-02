@@ -225,7 +225,11 @@ def validate_build_info(data, directory=None):
         checks = [
             (entry.get("source") in BUILD_SOURCES, f"source not in {BUILD_SOURCES}"),
             (isinstance(entry.get("repo"), str) and "/" in entry["repo"], "repo"),
-            (_COMMIT.fullmatch(str(entry.get("commit"))), "commit (40 hex digits)"),
+            (
+                isinstance(entry.get("commit"), str)
+                and _COMMIT.fullmatch(entry["commit"]),
+                "commit (40 hex digits)",
+            ),
             (_STAMP.fullmatch(str(entry.get("build_stamp"))), "build_stamp"),
             (_SHA256.fullmatch(str(entry.get("sha256"))), "sha256 (64 hex digits)"),
             (

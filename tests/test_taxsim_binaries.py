@@ -131,6 +131,7 @@ def test_validate_build_info_accepts_a_matching_entry(tmp_path):
         ({"size_bytes": 1}, "size_bytes does not match"),
         ({"build_stamp": "cd2026110817"}, "is not the stamp"),
         ({"commit": "main"}, "commit"),
+        ({"commit": int("1" * 40)}, "commit"),
         ({"source": "somewhere"}, "source"),
         ({"format": "PE"}, "format ELF"),
         ({"tag": None}, "tag (release)"),
