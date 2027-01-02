@@ -13,8 +13,8 @@ import CsvRunner from './CsvRunner';
 const RunContent = () => {
   return (
     <div className="min-h-screen bg-white">
-      <nav className="bg-white border-b border-gray-200 md:sticky md:top-0 z-50">
-        <div className="max-w-7xl mx-auto px-6 flex flex-wrap md:flex-nowrap items-center justify-between py-2 md:py-0 md:h-14">
+      <nav className="bg-white border-b border-gray-200 sm:sticky sm:top-0 z-50">
+        <div className="max-w-7xl mx-auto px-6 flex flex-wrap sm:flex-nowrap items-center justify-between py-2 sm:py-0 sm:h-14">
           <div className="flex items-center gap-2 text-gray-900 font-semibold text-lg">
             Web Runner
           </div>
