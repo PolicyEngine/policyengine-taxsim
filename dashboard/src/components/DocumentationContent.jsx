@@ -231,7 +231,7 @@ policyengine_versions()
       <div className="flex items-center gap-2 min-w-0">
         <code className="text-xs font-semibold text-primary-700 bg-primary-50 px-2 py-0.5 rounded">{mapping.taxsim}</code>
         <span className="text-gray-400 text-xs">&rarr;</span>
-        <span className="text-xs text-gray-700">
+        <span className="text-xs text-gray-700 max-sm:wrap-anywhere">
           {activeTab === 'output' ? renderOutputPolicyEngineCell(mapping) : renderInputPolicyEngineCell(mapping)}
         </span>
       </div>
@@ -395,13 +395,13 @@ policyengine_versions()
   );
 
   const renderNav = () => (
-    <nav className="bg-white border-b border-gray-200 sm:sticky sm:top-0 z-50">
-      <div className="max-w-7xl mx-auto px-6 flex flex-wrap sm:flex-nowrap items-center justify-between py-2 sm:py-0 sm:h-14">
+    <nav className="bg-white border-b border-gray-200 sticky top-0 z-50 max-sm:static">
+      <div className="max-w-7xl mx-auto px-6 flex items-center justify-between h-14 max-sm:h-auto max-sm:flex-wrap max-sm:py-2">
         <div className="flex items-center gap-2 text-gray-900 font-semibold text-lg">
           <IconBook size={20} className="text-primary-600" />
           Documentation
         </div>
-        <div className="flex flex-wrap items-center gap-1">
+        <div className="flex items-center gap-1 max-sm:flex-wrap">
           <Link
             href="/"
             className="flex items-center gap-1.5 px-3 py-2 rounded-md text-sm text-gray-600 hover:text-gray-900 hover:bg-gray-100 transition"
@@ -460,7 +460,7 @@ policyengine_versions()
 
         {/* Section Tabs */}
         <section className="pb-0">
-          <div className="flex flex-wrap sm:flex-nowrap gap-1 bg-gray-100 p-1 rounded-lg max-w-3xl mx-auto mb-8">
+          <div className="flex gap-1 bg-gray-100 p-1 rounded-lg max-w-3xl mx-auto mb-8 max-sm:flex-wrap">
             {[
               { id: 'installation', label: 'Installation & Usage' },
               { id: 'options', label: 'All Runners & CLI' },
@@ -565,7 +565,7 @@ policyengine_versions()
               <p className="text-gray-500 mb-4 text-[15px] leading-relaxed">
                 Same input format, same output variables. Just swap the command.
               </p>
-              <div className="flex flex-wrap gap-1 bg-gray-100 p-1 rounded-lg w-fit mb-4">
+              <div className="flex gap-1 bg-gray-100 p-1 rounded-lg w-fit mb-4 max-sm:flex-wrap">
                 {Object.entries(LANG_LABELS).map(([id, label]) => (
                   <button
                     key={id}
@@ -944,7 +944,7 @@ policyengine-taxsim policyengine input.csv --disable-salt --assume-w2-wages --lo
             </div>
 
             {/* Variable Mappings */}
-            <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-x-auto">
+            <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
               {activeTab === 'input' ? renderInputVariables() : renderOutputVariables()}
             </div>
             {activeTab === 'output' && (

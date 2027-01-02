@@ -383,7 +383,7 @@ const CsvRunner = () => {
             <div className="flex items-center gap-3">
               <IconFileTypeCsv size={24} className="text-primary-500" />
               <div>
-                <p className="font-medium text-secondary-900">{fileName}</p>
+                <p className="font-medium text-secondary-900 max-sm:wrap-anywhere">{fileName}</p>
                 <p className="text-sm text-gray-400">
                   {fmt(rowCount)} {rowCount === 1 ? 'household' : 'households'}
                 </p>
@@ -402,7 +402,7 @@ const CsvRunner = () => {
           {warnings.length > 0 && (
             <div className="flex items-center gap-3 bg-amber-50 border border-amber-200 rounded-lg px-4 py-3">
               <IconAlertCircle size={18} className="text-amber-500 flex-shrink-0" />
-              <div className="text-sm text-amber-700">
+              <div className="text-sm text-amber-700 max-sm:wrap-anywhere">
                 {warnings.map((w, i) => (
                   <p key={i}>{w}</p>
                 ))}
@@ -430,7 +430,7 @@ const CsvRunner = () => {
                     >
                       {label}
                     </button>
-                    <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-3 py-2 bg-secondary-900 text-white text-xs rounded-lg opacity-0 group-hover:opacity-100 transition pointer-events-none w-40 sm:w-auto sm:whitespace-nowrap z-10">
+                    <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-3 py-2 bg-secondary-900 text-white text-xs rounded-lg opacity-0 group-hover:opacity-100 transition pointer-events-none whitespace-nowrap z-10 max-sm:w-40 max-sm:whitespace-normal">
                       {tip}
                       <div className="absolute top-full left-1/2 -translate-x-1/2 border-4 border-transparent border-t-secondary-900" />
                     </div>
@@ -474,13 +474,13 @@ const CsvRunner = () => {
             {emailSent ? (
               <div className="flex items-center justify-center gap-2 text-green-600 bg-green-50 rounded-lg px-4 py-3">
                 <IconCheck size={18} />
-                <span className="text-sm font-medium">
+                <span className="text-sm font-medium max-sm:wrap-anywhere">
                   Results will be emailed to {email} when processing completes.
                 </span>
               </div>
             ) : (
               <>
-                <div className="flex flex-wrap sm:flex-nowrap items-center justify-center gap-2 max-w-md mx-auto">
+                <div className="flex items-center gap-2 max-w-md mx-auto max-sm:flex-wrap max-sm:justify-center">
                   <input
                     type="email"
                     value={email}
@@ -583,7 +583,7 @@ const CsvRunner = () => {
           {error && (
             <div className="flex items-start gap-3 bg-red-50 border border-red-200 rounded-lg px-4 py-3">
               <IconAlertCircle size={20} className="text-red-500 flex-shrink-0 mt-0.5" />
-              <pre className="text-sm text-red-700 whitespace-pre-wrap font-mono">{error}</pre>
+              <pre className="text-sm text-red-700 whitespace-pre-wrap font-mono max-sm:wrap-anywhere">{error}</pre>
             </div>
           )}
 
